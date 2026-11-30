@@ -1043,7 +1043,9 @@ const clothOk = (src: string) => {
   const cloth = bodyOf(src, 'function ClothCover(');
   const old = bodyOf(src, 'function OldCover(');
   return cloth.includes('coverLayout(') && count(cloth, 'initialOf(') === 0 && old.length > 0 && count(src, 'initialOf(') === count(old, 'initialOf(') &&
-    /function Cover\([^]*?<ClothCover\b/.test(src);
+    /function Cover\([^]*?<ClothCover\b/.test(src) &&
+    // 크기 갈래: 옛 크기(row · card · head)만 옛 그림으로
+    src.includes('const isOld = (s: CoverSize | OldSize): s is OldSize => s in oldCover;') && src.includes('if (isOld(p.size)) return <OldCover');
 };
 test('REQ-456 · 표지 새 크기가 모두 coverLayout을 쓴다 — Cover.tsx 새 크기 갈래에서 initialOf( 0(넘침 물러남 0.4w는 coverLayout 안 한 갈래) · 심은 견본은 잡힌다', () => {
   const src = srcOf(COVER);
@@ -1052,6 +1054,8 @@ test('REQ-456 · 표지 새 크기가 모두 coverLayout을 쓴다 — Cover.tsx
   expect(clothOk(src.replace(cloth, cut(cloth, 'coverLayout(', 'initialOf(')))).toBe(false); // 새 갈래가 이니셜로 물러남
   expect(clothOk(src.replace(cloth, cut(cloth, /\{/, '{ const first = initialOf(p.title);')))).toBe(false); // 이니셜을 곁들임
   expect(clothOk(cut(src, /<ClothCover\b/g, '<OldCover'))).toBe(false); // 새 크기를 옛 그림으로 보냄
+  expect(clothOk(cut(src, 'if (isOld(p.size))', 'if (!isOld(p.size))'))).toBe(false); // 갈래 뒤집기
+  expect(clothOk(cut(src, 's is OldSize => s in oldCover;', 's is OldSize => true;'))).toBe(false); // 늘 옛 그림
 });
 
 // ── UI 개편 U3a-2 ──

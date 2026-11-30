@@ -25,6 +25,9 @@ test('REQ-456 · 짜임 — 단 수가 가장 적은 것 · 그중 가장 긴 �
   expect(cols('1984: 개정판!')).toEqual(['1984', '개정판']);
   expect(coverLayout('메밀꽃 필 무렵').columns[1]).toEqual({ chars: ['필', '무', '렵'], spaces: [1] });
   // 넘치면 첫 글자 하나를 0.4w로 — 한 단이 5를 넘는 짜임은 내지 않는다
+  // 3단 한도 6에 닿는 견본 — 5로 줄이면 16자 제목이 3단 대신 첫 글자로 떨어진다
+  expect(coverLayout('가나다라마바사아자차카타파하거너').columns.map((c) => c.chars.join(''))).toEqual(['가나다라마바', '사아자차카타', '파하거너']);
+  expect(coverLayout('가나다라마바사아자차카타파하거너').scale).toBe(0.16);
   const over = coverLayout('가나다라마바사아자차카타파하거너더러머버서어저');
   expect(over).toEqual({ columns: [{ chars: ['가'], spaces: [] }], scale: 0.4 });
   for (const t of ['메밀꽃필무렵가', '하늘과 바람과 별과 시', '정보처리기사 필기']) {
