@@ -46,6 +46,8 @@ export function GoalDial(p: {
   const jump = (i: number, close: boolean) => {
     user.current = false;
     go(i);
+    // 목록 밖 목표(웹 25분)는 가장 가까운 칸에서 시작한다 — 그 칸을 눌러도 go가 같은 칸이라 넘기므로 여기서 확정한다
+    if (close && p.choices[i].seconds !== p.current) p.onChange(p.choices[i].seconds);
     scroll.current?.scrollTo({ x: dialOffset(i, DIAL_CELL), animated: true });
     if (close) settle();
   };
@@ -68,7 +70,7 @@ export function GoalDial(p: {
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="하루 목표"
-        accessibilityValue={{ text: choice.title }}
+        accessibilityValue={{ text: choice.meta ? `${choice.title}, ${choice.meta}` : choice.title }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => jump(Math.min(n - 1, Math.max(0, at.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))), false)}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
