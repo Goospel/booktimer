@@ -1142,6 +1142,40 @@ test('U3b · 판독값 훅 · 액세서리는 useSecondTick 하나 · 홈 달성
   expect(count(cut(home, 'met: step.message !== null', 'met: progress.filled'), 'met: step.message !== null')).toBe(0);
 });
 
+// ── U3c ──
+// 대기 ↔ 측정 중 두 겹 교대는 Swap 하나(언어 1.7-2 키 · 1.7-9 판독값 · 1.7-10 작은 글 — 새 움직임 체계 0) · 사라지는 겹은 누름 · VoiceOver에서 빠진다(시작 직후 키 · 글이 두 번 읽히지 않게)
+// 곡선은 판 스프링 — 줄이기면 transitionFor가 transform은 바로 · opacity는 150ms(REQ-435). 작은 글은 계산 한 번(boxGoalText · textChunks needle n 1 그대로 — 사라지는 겹은 마지막 그림을 쥔다)
+const swapOk = (ui: string, key: string, home: string, readout: string) => {
+  const body = bodyOf(ui, 'export function Swap(');
+  return (
+    count(body, "const live = (which === 'run') === on;") === 1 && // 지금 상태의 겹이 산 겹 — 뒤집으면 사라진 겹이 읽히고 눌린다
+    body.includes("accessibilityElementsHidden={!live}") &&
+    body.includes("importantForAccessibility={live ? 'auto' : 'no-hide-descendants'}") &&
+    body.includes("pointerEvents={live ? 'auto' : 'none'}") &&
+    count(body, "transitionFor('plate', { reduced, prop: 'opacity' })") === 1 &&
+    count(body, "transitionFor('plate', { reduced, prop: 'transform' })") === 1 &&
+    count(ui, '<Swap on={p.swap} dist={SWAP.key}>') === 1 &&
+    count(key, 'swap={p.measuring}') === 1 &&
+    count(home, '<Swap on={measuring} dist={SWAP.caption}>') === 1 &&
+    count(readout, '<Swap on={live} dist={SWAP.still}>') === 1 &&
+    !readout.includes('1 - on.value') // 판독값이 따로 두 겹을 짓지 않는다
+  );
+};
+test('U3c · 측정 키 라벨 · 작은 글 · 판독값 교대는 Swap 하나 · 사라지는 겹은 누름 · VoiceOver 0 · 판 스프링(빠진 숨김 · 다른 곡선 · 따로 짓는 견본은 잡힌다)', () => {
+  const ui = srcOf(join('components', 'ui.tsx'));
+  const key = srcOf(join('components', 'gauge', 'MeasureKey.tsx'));
+  const home = srcOf(HOME);
+  const readout = srcOf(join('components', 'gauge', 'Readout.tsx'));
+  expect(swapOk(ui, key, home, readout)).toBe(true);
+  expect(swapOk(cut(ui, 'accessibilityElementsHidden={!live}', 'accessibilityElementsHidden={false}'), key, home, readout)).toBe(false); // 두 번 읽힌다
+  expect(swapOk(cut(ui, "pointerEvents={live ? 'auto' : 'none'}", "pointerEvents='auto'"), key, home, readout)).toBe(false); // 사라지는 겹이 누름을 먹는다
+  expect(swapOk(cut(ui, "const live = (which === 'run') === on;", "const live = (which === 'run') !== on;"), key, home, readout)).toBe(false); // 산 겹이 뒤집힘
+  expect(swapOk(cut(ui, "transitionFor('plate', { reduced, prop: 'transform' })", "transitionFor('tape', { reduced, prop: 'transform' })"), key, home, readout)).toBe(false);
+  expect(swapOk(ui, cut(key, 'swap={p.measuring}', ''), home, readout)).toBe(false); // 키 라벨이 바로 바뀐다
+  expect(swapOk(ui, key, cut(home, '<Swap on={measuring} dist={SWAP.caption}>', '<Swap on={measuring} dist={SWAP.key}>'), readout)).toBe(false); // 다른 거리
+  expect(swapOk(ui, key, home, `${readout}\nconst idle = useAnimatedStyle(() => ({ opacity: 1 - on.value }));`)).toBe(false);
+});
+
 // ── UI 개편 U4 ──
 
 // ── UI 개편 U5a ──

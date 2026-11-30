@@ -2,7 +2,7 @@
 // 다리 파일(계획 D17) — 안 옮긴 화면이 옛 단계 키(D2 · B2 …)를 넘기는 동안 legacy의 type · stageStyle · Stage로 그린다(BRIDGE_NAMES가 잠근다 · U9에서 Stage만).
 // 누름 크기는 레이아웃으로 확보한다 — hitSlop으로 채우지 않는다(REQ-56). 움직이는 값은 transform · opacity뿐(REQ-434).
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { Children, Fragment, type ReactNode, useEffect, useState } from 'react';
+import { Children, Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -26,7 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { a11yFlag } from '../lib/a11yFlag';
 import { animateTo, useReduced } from '../lib/animate';
-import { PRESS_FADE_MS, transitionFor } from '../lib/motion';
+import { PRESS_FADE_MS, SWAP, type SwapDist, swapY, transitionFor } from '../lib/motion';
 import { type Stage as LegacyStage, stageStyle, type } from '../theme/legacy';
 import { fade, shadow } from '../theme/surfaces';
 import { color, layout, radius, type Scheme, space, type Stage, stageStyle as plexStyle, type Weight, type as plexType } from '../theme/tokens';
@@ -192,6 +192,44 @@ function ScreenBody({ children, scroll, top, fade: edge, grow }: { children: Rea
   );
 }
 
+// ── 두 겹 교대(언어 1.7-2 측정 키 · 1.7-9 판독값 · 1.7-10 작은 글) ─────────────────
+// 대기 겹 ↔ 측정 중 겹을 같은 자리에서 opacity + translateY(SWAP 거리)로 바꾼다 — 판 스프링 · 줄이기면 transform 바로 · opacity 150ms(transitionFor).
+// 지금 겹만 흐름 · 누름 · VoiceOver에 있다. 사라지는 겹은 그 상태의 마지막 그림을 쥔 채 위에 겹친다(글을 다시 계산하지 않는다 — 작은 글 계약).
+// shortcut: 사라지는 겹은 지금 겹 폭으로 펴진다 — 두 겹 폭이 같을 때(측정 키 넉 자 라벨)만 안 들썩인다, 폭이 다른 라벨에 쓰면 긴 쪽 폭 잡이(시안 ksizer)를 둔다
+export function Swap({ on, dist, children }: { on: boolean; dist: SwapDist; children: ReactNode }) {
+  const reduced = useReduced();
+  const kept = useRef<{ idle: ReactNode; run: ReactNode }>({ idle: null, run: null });
+  kept.current[on ? 'run' : 'idle'] = children;
+  const op = useSharedValue(on ? 1 : 0);
+  const y = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    animateTo(op, on ? 1 : 0, transitionFor('plate', { reduced, prop: 'opacity' }));
+    animateTo(y, on ? 1 : 0, transitionFor('plate', { reduced, prop: 'transform' }));
+  }, [on]);
+  const idle = useAnimatedStyle(() => ({ opacity: 1 - op.value, transform: [{ translateY: swapY('idle', y.value, dist) }] }));
+  const run = useAnimatedStyle(() => ({ opacity: op.value, transform: [{ translateY: swapY('run', y.value, dist) }] }));
+  const layer = (which: 'idle' | 'run', style: typeof idle) => {
+    const live = (which === 'run') === on;
+    const node = kept.current[which];
+    return node === null ? null : (
+      <Animated.View
+        pointerEvents={live ? 'auto' : 'none'}
+        accessibilityElementsHidden={!live}
+        importantForAccessibility={live ? 'auto' : 'no-hide-descendants'}
+        style={[!live && { position: 'absolute', left: 0, right: 0, top: 0 }, style]}
+      >
+        {node}
+      </Animated.View>
+    );
+  };
+  return (
+    <View>
+      {layer('idle', idle)}
+      {layer('run', run)}
+    </View>
+  );
+}
+
 // ── 버튼 ──────────────────────────────────────────────────────────────────
 // kind 이름은 그대로(계획 D13 — 가드 bookButtons가 글자로 센다): ink = 채움 키 · outline = 보조 키 · text = 링크.
 // 눌림 = translateY 1 · scale .975(채움) / .98(보조) + 덮개 opacity 120ms(언어 1.7-2 · 3). 움직임 줄이기면 변형 없이 덮개만.
@@ -213,6 +251,8 @@ export function Button(p: {
   nav?: boolean;
   /** 안쪽 좌우 12(기본 16) — 키 셋이 폭을 나누는 쪽지 막대의 [키보드 내리기](언어 3.4 「padding 0 12」) */
   tight?: boolean;
+  /** 측정 키 — 이 값이 바뀌면 라벨 · 램프가 두 겹 위아래 10 엇갈린 opacity로 바뀐다(언어 1.7-2). 없으면 바로 바뀐다 */
+  swap?: boolean;
 }) {
   const kind = p.kind ?? 'outline';
   const padX = p.tight ? space[3] : space[4];
@@ -237,7 +277,8 @@ export function Button(p: {
     animateTo(veil, to, { type: 'timing', duration: reduced ? 150 : PRESS_FADE_MS, easing: 'linear' }); // 줄이기면 모든 전환이 opacity 150ms(언어 1.8)
   };
 
-  const content = (fg: typeof color.ink, w?: Weight) => (
+  const content = (fg: typeof color.ink, w?: Weight) => (p.swap === undefined ? row(fg, w) : <Swap on={p.swap} dist={SWAP.key}>{row(fg, w)}</Swap>);
+  const row = (fg: typeof color.ink, w?: Weight) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], opacity: p.busy ? 0 : 1 }}>
       {p.lamp ? (
         <View style={{ width: 6, height: 6, borderRadius: radius.round, backgroundColor: p.lamp === 'on' ? color.signal : color.lampOff, boxShadow: p.lamp === 'on' ? shadow(scheme, 'lamp') : undefined }} />
