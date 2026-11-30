@@ -277,9 +277,12 @@ export function Button(p: {
     animateTo(veil, to, { type: 'timing', duration: reduced ? 150 : PRESS_FADE_MS, easing: 'linear' }); // 줄이기면 모든 전환이 opacity 150ms(언어 1.8)
   };
 
-  const content = (fg: typeof color.ink, w?: Weight) => (p.swap === undefined ? row(fg, w) : <Swap on={p.swap} dist={SWAP.key}>{row(fg, w)}</Swap>);
+  // busy 투명은 Swap 바깥 — 그림 안에 구우면 시작 누름(setBusy → 쓰기 → notify)에서 대기 겹이 투명한 그림을 쥔 채 나간다
+  const content = (fg: typeof color.ink, w?: Weight) => (
+    <View style={{ opacity: p.busy ? 0 : 1 }}>{p.swap === undefined ? row(fg, w) : <Swap on={p.swap} dist={SWAP.key}>{row(fg, w)}</Swap>}</View>
+  );
   const row = (fg: typeof color.ink, w?: Weight) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], opacity: p.busy ? 0 : 1 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
       {p.lamp ? (
         <View style={{ width: 6, height: 6, borderRadius: radius.round, backgroundColor: p.lamp === 'on' ? color.signal : color.lampOff, boxShadow: p.lamp === 'on' ? shadow(scheme, 'lamp') : undefined }} />
       ) : null}
