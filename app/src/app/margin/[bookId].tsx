@@ -1,25 +1,29 @@
 // 쪽지 화면(책생글 「여백 + 블로그」 A1 — 설계 §5.1 · §5.5 · F1 사양 §4.4 · 그림 F-MARGIN-NOTE-*). 라우트 `margin/<책 id | none>?note=<id>`.
-// 틀은 v1 글쓰기 화면 그대로: 머리 → 질문 띠(고정) → (알림) → 본문(옮긴 문장 칸 · C2 띠 · 내 생각) → 아래 막대. 바깥 ScrollView는 없다(1b 실측).
+// 틀은 v1 글쓰기 화면 그대로: 머리 → 질문 띠 → (알림) → 본문(옮긴 문장 칸 · C2 띠 · 내 생각) → 아래 막대. 바깥 ScrollView는 없다(1b 실측).
+// 원고 모드(언어 3.4 · 대안 b): 키보드가 오르면 한 번 「쓰는 모드」 — 쓰는 띠 68 · 옮긴 문장 접힌 줄 · AI 키 보조. 배치는 lib/writeMode가 정한다.
 // 저장은 자동이다(1.5초 · 판 대조 · 기기 칸 `margin:` — J80) — [남기기]가 없다. 쪽지 행은 첫 저장 때 생긴다(J6). 그 전 글은 새 쪽지 칸에 있다.
 // 입력은 비제어다(한글 조합 보호 — value를 넘기지 않는다). AI는 질문만 한다 — 질문은 띠와 시트에만 있고 생각 칸으로 옮기는 길이 없다(REQ-221).
 // 들어올 때 키보드를 올리지 않는다 · 시트는 누른 뒤에만 뜬다(진입 직후 덮는 것 0 — C2 띠도 흐름 안).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   AppState,
   Keyboard,
   KeyboardAvoidingView,
-  Linking,
+  type KeyboardEvent,
+  LayoutAnimation,
+  type LayoutChangeEvent,
   Pressable,
   Share,
   TextInput,
   type TextInputInstance,
   View,
 } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, failText, library, margins, NetworkError, session, writing } from '../../api/client';
@@ -28,7 +32,7 @@ import { ConsentSheet } from '../../components/ConsentSheet';
 import { QuestionBand } from '../../components/QuestionBand';
 import { QuestionSheet } from '../../components/QuestionSheet';
 import { QuoteOnlyBand } from '../../components/QuoteOnlyBand';
-import { Button, Notice, readColumn, Screen, Txt, useStacked } from '../../components/ui';
+import { Button, Notice, readColumn, Screen, Txt, useBold, useStacked } from '../../components/ui';
 import { AI_OFFLINE, aiButton, ROUNDS_MAX, sendAiStep, singleFlight } from '../../lib/aiStep';
 import {
   adoptNewNote,
@@ -62,10 +66,15 @@ import {
   savedNotice,
   staleEmpty,
 } from '../../lib/marginSave';
+import { animateTo, useReduced } from '../../lib/animate';
+import { haptic, kindOf } from '../../lib/haptics';
 import { measureStore } from '../../lib/measureSync';
+import { transitionFor } from '../../lib/motion';
+import { openUrl } from '../../lib/openUrl';
 import { againArgs, bandHint, pickPatch, waitingText } from '../../lib/questions';
 import { quoteOnlyBand } from '../../lib/quoteOnlyBand';
-import { color, layout, line, space, type } from '../../theme/legacy';
+import { quoteLineLabel, type WriteFocus, writeMode } from '../../lib/writeMode';
+import { color, layout, space, stageStyle } from '../../theme/tokens';
 
 type NoticeState = { message: string; tone?: 'info' | 'error'; action?: { label: string; onPress: () => void } } | null;
 type Sync = ReturnType<typeof draftSync>;
@@ -103,6 +112,9 @@ export default function MarginNote() {
   const [sheet, setSheet] = useState<'questions' | 'consent' | null>(null);
   const [consentBusy, setConsentBusy] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
+  const [field, setField] = useState<WriteFocus>(null); // 포커스 칸 — 쓰는 모드 규칙 ①(키보드가 내려가면 writeMode가 읽지 않는다)
+  const [lift, setLift] = useState(78); // 판 0의 원고 끌어올림(띠가 잰다 — 큰 글자에서 캡션과 겹치지 않게)
+  const bold = useBold();
 
   const sync = useRef<Sync | null>(null);
   const userIdRef = useRef(0);
@@ -229,10 +241,22 @@ export default function MarginNote() {
     void load();
   }, [load]);
 
-  // 키보드가 있을 때만 「키보드 내리기」
+  // 키보드가 쓰는 모드를 바꾼다(「키보드 내리기」 · 쓰는 띠 · 접힌 줄 · AI 키 재료) — 그 커밋은 키보드 곡선 하나로 움직인다(KAV와 같은 설정 · 계획 D9 · REQ-474).
+  // 생기고 빠지는 것([키보드 내리기] · 띠 글 겹)은 같은 곡선의 opacity로
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboard(true));
-    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboard(false));
+    const curve = (e: KeyboardEvent) => {
+      if (!e.duration) return;
+      const type = LayoutAnimation.Types[e.easing as keyof typeof LayoutAnimation.Types] ?? 'keyboard';
+      LayoutAnimation.configureNext({ duration: e.duration, update: { duration: e.duration, type }, create: { type, property: 'opacity' }, delete: { type, property: 'opacity' } });
+    };
+    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+      curve(e);
+      setKeyboard(true);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', (e) => {
+      curve(e);
+      setKeyboard(false);
+    });
     return () => {
       show.remove();
       hide.remove();
@@ -482,6 +506,7 @@ export default function MarginNote() {
           serverRef.current = next;
           setNote(next);
         }
+        haptic(kindOf('questionArrive')); // 질문 도착 Light — 시트가 스스로 열리는 길(디텐트 selection은 손으로만 — Sheet)
         setSheet('questions'); // 누른 뒤의 결과라 진입 직후 덮기가 아니다
       } else if (r.kind === 'consent') {
         setConsent(false);
@@ -557,13 +582,31 @@ export default function MarginNote() {
       accessibilityState={{ disabled: !canExport }}
       disabled={!canExport}
       onPress={() => void exportNote()}
-      style={({ pressed }) => [{ minHeight: layout.hit, minWidth: layout.hit, paddingHorizontal: space[2], justifyContent: 'center' }, pressed && { opacity: 0.7 }]}
+      style={({ pressed }) => [{ minHeight: layout.hit, minWidth: layout.hit, paddingHorizontal: space[2], justifyContent: 'center' }, (pressed || !canExport) && { opacity: pressed ? 0.7 : 0.4 }]}
     >
-      <Txt v="L2" style={{ color: canExport ? color.ink : color.muted }}>
-        내보내기
-      </Txt>
+      <Txt v="key">내보내기</Txt>
     </Pressable>
   );
+
+  // 쓰는 모드(언어 3.4 규칙 넷) — 배치는 이 값에서만 나온다(글 길이 · 치는 중은 넣지 않는다, REQ-460)
+  const rounds = note?.questions.rounds.length ?? 0;
+  const mode = writeMode({ keyboard, focus: field, hasQuoteField: !!head?.field, picked: focus !== null, rounds, waiting: waiting !== null });
+  const flip = useFlipY(mode.quote, keyboard);
+  // 질문 시트가 열린 동안 아래 막대 opacity 0 · 누름 0 — 유리 밑으로 채움 키 면이 비치지 않게(언어 1.7-18 · M3)
+  const reduced = useReduced();
+  const sheetOver = sheet === 'questions';
+  const barOp = useSharedValue(1);
+  useEffect(() => {
+    animateTo(barOp, sheetOver ? 0 : 1, transitionFor('plate', { reduced, prop: 'opacity' }));
+  }, [sheetOver, reduced, barOp]);
+  const barStyle = useAnimatedStyle(() => ({ opacity: barOp.value }));
+  // 접힌 줄을 누르면 펼친 칸이 그려진 뒤에 포커스를 준다(숨긴 칸에 주지 않는다)
+  const quoteNext = useRef(false);
+  useEffect(() => {
+    if (!quoteNext.current || mode.quote === 'line') return;
+    quoteNext.current = false;
+    quoteInput.current?.focus();
+  });
 
   if (!head) {
     return (
@@ -578,7 +621,7 @@ export default function MarginNote() {
         ) : (
           <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'center' }}>
             <ActivityIndicator color={color.ink} />
-            <Txt v="L1" style={{ color: color.text }}>
+            <Txt v="aux" style={{ color: color.text2 }}>
               불러오는 중이에요
             </Txt>
           </View>
@@ -587,7 +630,6 @@ export default function MarginNote() {
     );
   }
 
-  const rounds = note?.questions.rounds.length ?? 0;
   // 건 블로그 문장 박스는 B1부터. offline = 기기 칸으로 연 기존 쪽지(서버 판이 오면 note가 선다 — REQ-393)
   const aiInput = { rounds, quote: quoteText, thought: thoughtText, boxes: 0, offline: route.noteId !== null && note === null };
   const ai = aiButton(aiInput);
@@ -597,116 +639,168 @@ export default function MarginNote() {
     Keyboard.dismiss();
     setSheet('questions');
   };
-  const input = { ...type.E1.style, color: color.ink, padding: 0 } as const;
+  const quoteEmpty = quoteText.trim() === '';
+  const openQuote = () => {
+    quoteNext.current = true;
+    setField('quote');
+  };
 
   return (
-    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: color.paper }}>
+    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: color.bg }}>
       <Stack.Screen options={{ title, headerRight }} />
       {/* KAV는 화면 y=0에서 시작한다(머리가 투명이라 위로 깔린다) — 오프셋 0이 키보드 틈 0이다(U-55 · U-61) */}
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0} style={{ flex: 1 }}>
         <View style={{ paddingTop: headerHeight + space[3] }}>
-          <QuestionBand question={focus} hint={bandHint(aiInput)} waiting={waitingText(waiting)} onPress={rounds > 0 ? openQuestions : undefined} />
+          <QuestionBand
+            question={focus}
+            hint={bandHint(aiInput)}
+            waiting={waitingText(waiting)}
+            onPress={rounds > 0 ? openQuestions : undefined}
+            pane={mode.pane}
+            compact={mode.band === 'compact'}
+            onLift={setLift}
+          />
         </View>
-        {notice ? (
-          <View style={[readColumn, { paddingHorizontal: layout.gutter, paddingTop: space[3] }]}>
-            <Notice message={notice.message} tone={notice.tone} action={notice.action} />
-          </View>
-        ) : null}
-        <View key={editorKey} style={[readColumn, { flex: 1, paddingHorizontal: layout.gutter, paddingTop: space[3], gap: space[3] }]}>
-          {head.field ? (
-            <View style={{ gap: space[1] }}>
+        <Lifted pane={mode.pane} lift={lift}>
+          {notice ? (
+            <View style={[readColumn, { paddingHorizontal: layout.gutter, paddingTop: space[3] }]}>
+              <Notice message={notice.message} tone={notice.tone} action={notice.action} />
+            </View>
+          ) : null}
+          <View key={editorKey} style={[readColumn, { flex: 1, paddingHorizontal: layout.gutter, paddingTop: space[4] }]}>
+            {/* 원고 칸(언어 1.7-22) — 라벨 줄 → 8 → 글. 생각에 포커스가 있는 동안 옮긴 문장은 접힌 줄 — 펼친 칸은 display로만 숨긴다(다시 마운트하면 비제어 입력이 처음 글로 돌아간다 · REQ-462) */}
+            {head.field ? (
+              <View style={{ display: mode.quote === 'line' ? 'none' : 'flex', gap: space[2] }}>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[2] }}>
+                  <Txt v="foot" w={500} style={{ color: color.text2, flex: 1 }} accessible={false} importantForAccessibility="no">
+                    책에서 옮긴 문장
+                  </Txt>
+                  <Txt v="tick" style={{ color: color.text2 }}>
+                    {`${quoteText.length}/200`}
+                  </Txt>
+                </View>
+                {/* 들여 12 + 1 ink 선 · 15/22 · 누름 44 · 최대 3줄 — 넘으면 칸이 스스로 스크롤(F1 §7-9) */}
+                <TextInput
+                  ref={quoteInput}
+                  accessibilityLabel="책에서 옮긴 문장"
+                  placeholder="밑줄 그은 문장을 옮겨 보세요"
+                  placeholderTextColor={color.text2}
+                  maxFontSizeMultiplier={2}
+                  maxLength={200}
+                  multiline
+                  scrollEnabled
+                  textAlignVertical="top"
+                  defaultValue={initial.quote}
+                  onChangeText={(t) => {
+                    quoteRef.current = t;
+                    setQuoteText(t);
+                    edit({ quote: t });
+                  }}
+                  onFocus={() => {
+                    setNotice(null);
+                    setField('quote');
+                  }}
+                  style={[stageStyle('quote', { bold }), { color: color.ink, padding: 0, minHeight: layout.hit, maxHeight: 88, paddingVertical: 11, paddingLeft: space[3], borderLeftWidth: 1, borderLeftColor: color.ink }]}
+                />
+                {head.bookTitle === null && head.quoteSource ? (
+                  <Txt v="foot" style={{ color: color.text2 }}>
+                    {head.quoteSource}
+                  </Txt>
+                ) : null}
+                {quoteEmpty ? (
+                  <Txt v="foot" style={{ color: color.text2 }}>
+                    카메라로 옮길 땐 밑줄 친 문장만 틀 안에 들어오게 가까이 비춰 주세요
+                  </Txt>
+                ) : null}
+              </View>
+            ) : null}
+            {/* 접힌 줄 — 누름 44(글 22를 가운데 · 위아래 −11) · 들여 12 + 1 ink 선 · 한 줄 말줄임 · 라벨은 전체 글(REQ-461) */}
+            {head.field ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={quoteLineLabel(quoteText)}
+                onPress={openQuote}
+                style={({ pressed }) => [{ display: mode.quote === 'line' ? 'flex' : 'none', minHeight: layout.hit, marginVertical: -11, justifyContent: 'center' }, pressed && { backgroundColor: color.pressInk }]}
+              >
+                <View style={{ paddingLeft: space[3], borderLeftWidth: 1, borderLeftColor: color.ink }}>
+                  <Txt v="quote" numberOfLines={1} style={quoteEmpty ? { color: color.text2 } : undefined}>
+                    {quoteEmpty ? '밑줄 그은 문장을 옮겨 보세요' : quoteText}
+                  </Txt>
+                </View>
+              </Pressable>
+            ) : null}
+            {quoteOnlyBand(aiInput) ? (
+              <View style={{ marginTop: space[4] }}>
+                <QuoteOnlyBand busy={waiting !== null} onPress={() => void runAi('ASK', null)} />
+              </View>
+            ) : null}
+            <Animated.View onLayout={flip.onLayout} style={[{ flex: 1, marginTop: head.field ? space[8] : 0, gap: space[2] }, flip.style]}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[2] }}>
-                <Txt v="L1" style={{ color: color.text, flex: 1 }} accessible={false} importantForAccessibility="no">
-                  책에서 옮긴 문장
+                <Txt v="foot" w={500} style={{ color: color.text2, flex: 1 }} accessible={false} importantForAccessibility="no">
+                  내 생각
                 </Txt>
-                <Txt v="T2" style={{ color: color.muted, fontVariant: ['tabular-nums'] }}>
-                  {`${quoteText.length}/200`}
+                <Txt v="foot" style={{ color: color.text2 }}>
+                  여백은 나만 봐요
                 </Txt>
               </View>
-              {/* 왼쪽 선 인용 모양 · 한 줄 44 · 최대 3줄(96) — 넘으면 칸이 스스로 스크롤(F1 §7-9) */}
               <TextInput
-                ref={quoteInput}
-                accessibilityLabel="책에서 옮긴 문장"
-                placeholder="밑줄 그은 문장을 옮겨 보세요"
-                placeholderTextColor={color.muted}
+                ref={textInput}
+                accessibilityLabel="내 생각"
+                accessibilityHint="여백은 나만 봐요"
+                placeholder={placeholder}
+                placeholderTextColor={color.text2}
                 maxFontSizeMultiplier={2}
-                maxLength={200}
+                maxLength={maxText}
                 multiline
                 scrollEnabled
                 textAlignVertical="top"
-                defaultValue={initial.quote}
+                defaultValue={initial.text}
                 onChangeText={(t) => {
-                  quoteRef.current = t;
-                  setQuoteText(t);
-                  edit({ quote: t });
+                  textRef.current = t;
+                  setThoughtText(t);
+                  edit({ text: t });
                 }}
-                onFocus={() => setNotice(null)}
-                style={[input, { minHeight: layout.hit, maxHeight: 96, paddingVertical: 9, paddingLeft: space[3], borderLeftWidth: line.bold, borderLeftColor: color.text }]}
+                onSelectionChange={(e) => {
+                  caret.current = e.nativeEvent.selection.end;
+                }}
+                onFocus={() => {
+                  setNotice(null);
+                  setField('thought');
+                }}
+                style={[stageStyle('body', { bold }), { color: color.ink, padding: 0, flex: 1 }]}
               />
-              {head.bookTitle === null && head.quoteSource ? (
-                <Txt v="T2" style={{ color: color.muted }}>
-                  {head.quoteSource}
-                </Txt>
-              ) : null}
-              {quoteText.trim() === '' ? (
-                <Txt v="L1" style={{ color: color.muted }}>
-                  카메라로 옮길 땐 밑줄 친 문장만 틀 안에 들어오게 가까이 비춰 주세요
-                </Txt>
-              ) : null}
-            </View>
-          ) : null}
-          {quoteOnlyBand(aiInput) ? <QuoteOnlyBand busy={waiting !== null} onPress={() => void runAi('ASK', null)} /> : null}
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[2] }}>
-            <Txt v="L1" style={{ color: color.text, flex: 1 }} accessible={false} importantForAccessibility="no">
-              내 생각
-            </Txt>
-            <Txt v="T2" style={{ color: color.muted }}>
-              여백은 나만 봐요
-            </Txt>
+            </Animated.View>
           </View>
-          <TextInput
-            ref={textInput}
-            accessibilityLabel="내 생각"
-            accessibilityHint="여백은 나만 봐요"
-            placeholder={placeholder}
-            placeholderTextColor={color.muted}
-            maxFontSizeMultiplier={2}
-            maxLength={maxText}
-            multiline
-            scrollEnabled
-            textAlignVertical="top"
-            defaultValue={initial.text}
-            onChangeText={(t) => {
-              textRef.current = t;
-              setThoughtText(t);
-              edit({ text: t });
-            }}
-            onSelectionChange={(e) => {
-              caret.current = e.nativeEvent.selection.end;
-            }}
-            onFocus={() => setNotice(null)}
-            style={[input, { flex: 1 }]}
-          />
-        </View>
-        {/* 아래 막대 — KeyboardAvoidingView 안의 보통 View(REQ-136 가드). 면(선 · 바탕)은 끝에서 끝, 단추 줄은 안쪽 단(REQ-104) */}
-        <View style={{ backgroundColor: color.paper, borderTopWidth: line.thin, borderTopColor: color.line, paddingVertical: space[3], marginTop: space[3] }}>
+        </Lifted>
+        {/* 아래 막대 — KeyboardAvoidingView 안의 보통 View(REQ-136 가드) · 8 + 48 + 8 · bg + 위 hairline. 면은 끝에서 끝, 키 줄은 안쪽 단(REQ-104).
+            키를 하나 더 받을 자리(말로 쓰기 — 별도 PR)는 이 줄의 앞쪽이다 */}
+        <Animated.View
+          pointerEvents={sheetOver ? 'none' : 'auto'}
+          accessibilityElementsHidden={sheetOver}
+          style={[{ backgroundColor: color.bg, borderTopWidth: 0.5, borderTopColor: color.line, paddingVertical: space[2], marginTop: space[3] }, barStyle]}
+        >
           <View
             style={[
               readColumn,
               {
                 flexDirection: 'row',
-                flexWrap: stacked ? 'wrap' : 'nowrap', // 큰 글자면 글자 단추 둘이 폭을 다 써 알약이 찌그러진다 — 알약을 아래 줄로
+                flexWrap: stacked ? 'wrap' : 'nowrap', // 큰 글자면 AI 키를 아래 줄로 — 키 셋이 폭을 나눠 글이 찌그러지지 않게
                 alignItems: 'center',
                 gap: space[2],
                 paddingHorizontal: layout.gutter,
               },
             ]}
           >
-            {keyboard ? <Button kind="text" label="키보드 내리기" onPress={() => Keyboard.dismiss()} /> : null}
-            {rounds > 0 ? <Button kind="text" label="질문 보기" onPress={openQuestions} /> : null}
-            <View style={stacked ? { flexBasis: '100%' } : { flex: 1 }}>
+            {keyboard ? <Button kind="outline" full label="키보드 내리기" onPress={() => Keyboard.dismiss()} /> : null}
+            {rounds > 0 ? (
+              <View style={{ flex: 1 }}>
+                <Button kind="outline" full label="질문 보기" onPress={openQuestions} />
+              </View>
+            ) : null}
+            <View style={stacked ? { flexBasis: '100%' } : { flex: rounds > 0 ? 1.3 : 1 }}>
               <Button
-                kind="ink"
+                kind={mode.aiKey}
+                full
                 label={ai.label}
                 disabled={ai.disabled}
                 busy={waiting !== null}
@@ -717,7 +811,7 @@ export default function MarginNote() {
               />
             </View>
           </View>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
 
       {note ? (
@@ -741,8 +835,49 @@ export default function MarginNote() {
           pending.current = null;
           setSheet(null);
         }}
-        onPrivacy={() => void Linking.openURL('https://booktimer.app/privacy')}
+        onPrivacy={() => void openUrl('https://booktimer.app/privacy')}
       />
     </SafeAreaView>
   );
+}
+
+/** 판 0이면 원고 묶음(알림 + 원고)을 안내 캡션 아래 16으로 끌어올린다(언어 3.4 원고 이동 — 레이아웃 자리는 그대로 · 아래로 늘여 생각 칸 아래끝은 막대 위 12).
+ *  판이 켜지고 꺼질 때만 판 스프링 — 잰 거리만 바뀌면(큰 글자) 바로. 처음 값은 마운트 때의 판이라 다시 연 쪽지가 열리며 움직이지 않는다 */
+function Lifted({ pane, lift, children }: { pane: boolean; lift: number; children: ReactNode }) {
+  const reduced = useReduced();
+  const to = pane ? 0 : -lift;
+  const y = useSharedValue(to);
+  const was = useRef(pane);
+  useLayoutEffect(() => {
+    if (was.current !== pane) animateTo(y, to, transitionFor('plate', { reduced, prop: 'transform' }));
+    else y.value = to;
+    was.current = pane;
+  }, [pane, to, reduced, y]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  return <Animated.View style={[{ flex: 1, marginBottom: pane ? 0 : -lift }, style]}>{children}</Animated.View>;
+}
+
+/** 키보드가 그대로인 커밋에서 trigger가 바뀌면(옮긴 문장 ↔ 생각 포커스 48) onLayout 앞뒤 y 차를 translateY로 받아 판 스프링으로 0까지(FLIP — transform만, REQ-434).
+ *  키보드가 함께 바뀐 커밋은 LayoutAnimation(키보드 곡선)이 맡는다 — 여기서는 돌지 않는다(계획 U6 · REQ-474) */
+function useFlipY(trigger: string, keyboard: boolean) {
+  const reduced = useReduced();
+  const y = useSharedValue(0);
+  const last = useRef<number | null>(null);
+  const prev = useRef({ trigger, keyboard });
+  const armed = useRef(false);
+  if (prev.current.trigger !== trigger || prev.current.keyboard !== keyboard) {
+    armed.current = prev.current.keyboard === keyboard;
+    prev.current = { trigger, keyboard };
+  }
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const onLayout = (e: LayoutChangeEvent) => {
+    const at = e.nativeEvent.layout.y;
+    if (armed.current && last.current !== null && last.current !== at) {
+      y.value = last.current - at;
+      animateTo(y, 0, transitionFor('plate', { reduced, prop: 'transform' }));
+    }
+    armed.current = false;
+    last.current = at;
+  };
+  return { style, onLayout };
 }

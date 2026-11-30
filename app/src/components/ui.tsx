@@ -38,7 +38,7 @@ const HAIR = 0.5;
 const useScheme = (): Scheme => (useColorScheme() === 'dark' ? 'dark' : 'light');
 
 // ── 굵은 텍스트 — 구독은 첫 Txt 렌더 때 한 번만(a11yFlag) ──
-const useBold = a11yFlag(() => AccessibilityInfo.isBoldTextEnabled(), 'boldTextChanged');
+export const useBold = a11yFlag(() => AccessibilityInfo.isBoldTextEnabled(), 'boldTextChanged');
 
 /** 개발 모드에서 누름 영역이 44 미만이면 알린다 — U-33 ④가 Metro 로그에서 센다(출시 번들엔 없다). */
 function hitCheck(label: string) {

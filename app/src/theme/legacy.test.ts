@@ -117,8 +117,6 @@ const LEGACY_IMPORTERS = [
   // U5b
   'src/app/book/[id].tsx',
   // U6
-  'src/app/margin/[bookId].tsx', 'src/components/QuestionBand.tsx', 'src/components/QuestionSheet.tsx',
-  'src/components/QuoteOnlyBand.tsx', 'src/components/ConsentSheet.tsx',
   // U7
   // U8
   'widgets/widgetColors.test.ts',
