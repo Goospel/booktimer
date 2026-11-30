@@ -128,6 +128,7 @@ export default function MarginNote() {
   const roundsRef = useRef(0);
   const caret = useRef(0);
   const restoreCaret = useRef<number | null>(null);
+  const kbUp = useRef(false); // 키보드 보임(곡선을 보임이 바뀔 때만 걸려고)
   const quoteInput = useRef<TextInputInstance>(null);
   const textInput = useRef<TextInputInstance>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -249,14 +250,14 @@ export default function MarginNote() {
       const type = LayoutAnimation.Types[e.easing as keyof typeof LayoutAnimation.Types] ?? 'keyboard';
       LayoutAnimation.configureNext({ duration: e.duration, update: { duration: e.duration, type }, create: { type, property: 'opacity' }, delete: { type, property: 'opacity' } });
     };
-    const show = Keyboard.addListener('keyboardWillShow', (e) => {
-      curve(e);
-      setKeyboard(true);
-    });
-    const hide = Keyboard.addListener('keyboardWillHide', (e) => {
-      curve(e);
-      setKeyboard(false);
-    });
+    const on = (up: boolean) => (e: KeyboardEvent) => {
+      if (up !== kbUp.current) curve(e); // 칸만 옮길 때 다시 오는 keyboardWillShow는 곡선을 걸지 않는다 — 남은 설정이 다음 접힘 커밋에 실리지 않게(KAV와 같은 조건)
+      kbUp.current = up;
+      setKeyboard(up);
+      if (!up) setField(null); // 남은 칸 값이 다음에 포커스 받는 칸을 숨기지 않게(VoiceOver처럼 누름이 없는 길)
+    };
+    const show = Keyboard.addListener('keyboardWillShow', on(true));
+    const hide = Keyboard.addListener('keyboardWillHide', on(false));
     return () => {
       show.remove();
       hide.remove();
@@ -698,6 +699,7 @@ export default function MarginNote() {
                     setQuoteText(t);
                     edit({ quote: t });
                   }}
+                  onPressIn={() => !keyboard && setField('quote')} // 손가락이 닿는 순간 = 네이티브 포커스 · keyboardWillShow보다 먼저 — 키보드 커밋이 이 칸으로 한 번에 그려진다(REQ-474)
                   onFocus={() => {
                     setNotice(null);
                     setField('quote');
@@ -765,6 +767,7 @@ export default function MarginNote() {
                 onSelectionChange={(e) => {
                   caret.current = e.nativeEvent.selection.end;
                 }}
+                onPressIn={() => !keyboard && setField('thought')} // 키보드가 오른 뒤엔 누름이 스크롤일 수 있어 onFocus에 맡긴다
                 onFocus={() => {
                   setNotice(null);
                   setField('thought');

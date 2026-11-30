@@ -1127,15 +1127,15 @@ function inputWrappers(s: string): string[] {
     for (let i = m.index! - 1; i >= 0; i--) {
       if (s[i] === '}') depth++;
       else if (s[i] === '{' && depth > 0) depth--;
-      else if (s[i] === '{') heads.push(s.slice(i, i + Math.max(1, s.slice(i).search(/[(<]/))));
+      else if (s[i] === '{' && !/(\)|=>)\s*$/.test(s.slice(Math.max(0, i - 200), i))) heads.push(s.slice(i, i + Math.max(1, s.slice(i).search(/[(<]/)))); // 바로 앞 토큰이 「)」 · 「=>」인 「{」 = 함수 몸통이라 뺀다
     }
   }
   return heads;
 }
-// 허용 목록 — TextInput을 감싸는 JSX 식은 `{head.field ? ` 하나 · 화면의 key 값은 editorKey 하나(「{」 바로 뒤 줄바꿈 = 함수 몸통이라 뺀다).
+// 허용 목록 — TextInput을 감싸는 JSX 식은 `{head.field ? ` 하나 · 화면의 key 값은 editorKey 하나(함수 몸통은 inputWrappers가 뺀다).
 // key 값은 한 겹 안쪽 중괄호(템플릿 `${…}`)까지 본다
 const remounts = (s: string) =>
-  inputWrappers(s).some((h) => !/^\{\s*\n/.test(h) && h !== '{head.field ? ') ||
+  inputWrappers(s).some((h) => h !== '{head.field ? ') ||
   [...s.matchAll(/\bkey=\{((?:[^{}]|\{[^{}]*\})*)\}/g)].some((m) => m[1] !== 'editorKey');
 test('REQ-462 · 접힘은 입력칸을 다시 마운트하지 않는다 — 옮긴 문장 · 생각 TextInput을 감싸는 조건식 · key에 writeMode 값이 없다(감싼 견본은 잡힌다)', () => {
   const s = srcOf(NOTE);
@@ -1150,6 +1150,7 @@ test('REQ-462 · 접힘은 입력칸을 다시 마운트하지 않는다 — 옮
   // 별칭(mode를 다른 이름에 담기) · 포커스 칸 key도 잡힌다 — 허용 목록이라 낱말을 바꿔도 빠지지 않는다
   expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, '$1{!collapsed && $2'))).toBe(true);
   expect(remounts(cut(s, /(<TextInput\s+ref=\{textInput\})/, '$1 key={String(field)}'))).toBe(true);
+  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{$1mode.aiKey === 'ink' && $2"))).toBe(true); // 「{」 바로 뒤 줄바꿈인 JSX 식도 잡힌다(함수 몸통만 뺀다)
 });
 
 // 진입 직후 덮는 것 0(T-183 · REQ-437) — 쪽지 화면 시트는 누른 결과로만 열린다: 마운트 때 시트 state는 null
@@ -1167,6 +1168,22 @@ test('REQ-450 · 쪽지 채움 키 — AI 키 = kind={mode.aiKey} 한 곳 · kin
   expect(noteKeysOk(s)).toBe(true);
   expect(noteKeysOk(cut(s, 'kind={mode.aiKey}', 'kind="ink"'))).toBe(false); // 쓰는 중에도 채움
   expect(noteKeysOk(cut(s, 'kind={mode.aiKey}', "kind={keyboard ? 'outline' : 'ink'}"))).toBe(false); // 화면이 스스로 판정
+});
+
+// 쓰는 모드 배선 — 키보드가 없을 때 누른 칸이 포커스 칸을 먼저 정하고(네이티브 포커스 · keyboardWillShow보다 먼저 — 남은 칸 값이 받는 칸을 숨기지 않게),
+// 키보드가 내려가면 비운다(VoiceOver처럼 누름이 없는 길). 키보드 곡선은 보임이 바뀔 때만(칸을 옮길 때 다시 오는 keyboardWillShow가 접힘 커밋에 실리지 않게 · REQ-474).
+// 접힌 줄 라벨은 전체 글(REQ-461) · 질문 시트 동안 막대 누름 0(M3)
+const NOTE_WRITE_WIRES = [
+  "onPressIn={() => !keyboard && setField('quote')}",
+  "onPressIn={() => !keyboard && setField('thought')}",
+  'if (!up) setField(null);',
+  'if (up !== kbUp.current) curve(e);',
+  'accessibilityLabel={quoteLineLabel(quoteText)}',
+  "pointerEvents={sheetOver ? 'none' : 'auto'}",
+  'accessibilityElementsHidden={sheetOver}',
+];
+test.each(NOTE_WRITE_WIRES)('REQ-474 · REQ-461 · M3 · 쪽지 화면 쓰는 모드 배선 한 번: %s', (needle) => {
+  expect(count(srcOf(NOTE), needle)).toBe(1);
 });
 
 // ── UI 개편 U7 ──
