@@ -15,12 +15,14 @@ export function useDrawn(ready = true): boolean {
   return drawn.current;
 }
 
-export function Appear({ late, children }: { late: boolean; children: ReactNode }) {
+/** rise = 그만큼 아래에서 올라온다(공부 시계 묶음 8 — 언어 3.6) · 줄이기면 opacity만 */
+export function Appear({ late, rise = 0, children }: { late: boolean; rise?: number; children: ReactNode }) {
   const reduced = useReduced();
   const op = useSharedValue(late ? 0 : 1);
   useEffect(() => {
     animateTo(op, 1, transitionFor('plate', { reduced, prop: 'opacity' }));
   }, []);
-  const style = useAnimatedStyle(() => ({ opacity: op.value }));
+  const lift = reduced ? 0 : rise;
+  const style = useAnimatedStyle(() => ({ opacity: op.value, transform: [{ translateY: lift * (1 - op.value) }] }));
   return <Animated.View style={style}>{children}</Animated.View>;
 }

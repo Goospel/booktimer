@@ -1143,6 +1143,31 @@ test('U3b · 판독값 훅 · 액세서리는 useSecondTick 하나 · 홈 달성
 });
 
 // ── UI 개편 U4 ──
+// 공부 측정 전 · 측정 중은 같은 하우징 1행이다(REQ-463 · 언어 3.6) — 측정 키는 그 1행의 채움 키 하나이고 라벨 · 램프만 바뀐다(폭 가득 「측정 종료」 0).
+// 틀 return은 둘(불러오는 중 · 화면) — 측정 중 이른 return으로 다른 틀을 그리면 키가 다른 자리에서 다시 생긴다(T-256 · 엄지가 키를 다시 찾는다).
+// 키는 Button 그대로다(MeasureKey는 라벨이 「읽기 시작」 하나 — 그 파일은 U3c 몫이라 이 PR이 고치지 않는다. 두 겹 교대는 U3c가 Button 안에서 홈 · 공부를 함께)
+const STUDY = join('app', '(tabs)', 'study.tsx');
+const STUDY_KEY = `<Button kind="ink" lamp={measuring ? 'on' : 'off'} label={measuring ? '측정 종료' : '공부 시작'}`;
+const studyOneRow = (s: string) =>
+  count(s, '<Housing') === 1 && count(s, STUDY_KEY) === 1 && count(s, 'lamp=') === 1 && !s.includes('label="측정 종료"') && count(s, '<TabScreen') === 2;
+test('REQ-463 · 공부 측정 전 · 측정 중이 같은 1행 부품을 그린다 — 하우징 1 · 측정 키 1(라벨 · 램프 교대) · 틀 return 둘(측정 중 폭 가득 측정 키 견본 · 이른 return으로 다른 틀을 그리는 견본은 잡힌다)', () => {
+  const s = srcOf(STUDY);
+  expect(studyOneRow(s)).toBe(true);
+  expect(studyOneRow(`${s}\n<Button kind="ink" full label="측정 종료" busy={busy} onPress={() => void stop()} />`)).toBe(false); // 폭 가득 종료 키
+  expect(studyOneRow(`${s}\nif (measuring) return (<TabScreen title="공부"><Housing>{clock}</Housing></TabScreen>);`)).toBe(false); // 측정 중 이른 return
+  expect(studyOneRow(cut(s, STUDY_KEY, `<Button kind="ink" label="측정 종료" onPress={stop} />\n${STUDY_KEY}`))).toBe(false); // 키 둘
+  expect(studyOneRow(cut(s, `lamp={measuring ? 'on' : 'off'}`, 'lamp="off"'))).toBe(false); // 램프가 측정을 따르지 않는다
+});
+
+// 공부 채움 키는 둘이고 동시에 보이지 않는다(REQ-450) — 하우징의 측정 키(책이 있거나 측정 중) · 빈 공부 서재의 「제목으로 찾기」(책이 없고 측정 전). 공부 서재의 담기 키는 보조
+const STUDY_EMPTY_FILL = 'kind="ink" full icon="magnifyingglass" label="제목으로 찾기"';
+const studyFillOk = (s: string) => count(s, 'kind="ink"') === 2 && count(s, STUDY_KEY) === 1 && count(s, STUDY_EMPTY_FILL) === 1;
+test('REQ-450 · 공부 채움 키 1(측정 키) · 빈 공부 서재 1(제목으로 찾기) — 공부 서재 담기 키가 채움이 된 견본은 잡힌다', () => {
+  const s = srcOf(STUDY);
+  expect(studyFillOk(s)).toBe(true);
+  expect(studyFillOk(cut(s, 'kind="outline" icon="magnifyingglass" label="제목으로 찾기"', 'kind="ink" icon="magnifyingglass" label="제목으로 찾기"'))).toBe(false);
+  expect(studyFillOk(cut(s, STUDY_EMPTY_FILL, 'kind="outline" full icon="magnifyingglass" label="제목으로 찾기"'))).toBe(false); // 빈 서재에 채움 키 0
+});
 
 // ── UI 개편 U5a ──
 // 유리 시트 위 마스크(계획 D14)는 목표 다이얼 한 곳 — MaskedView를 import하는 파일은 GoalDial.tsx 하나다(불투명 면 위는 바탕색 덮개 · U-276 물러남도 이 파일에서)
