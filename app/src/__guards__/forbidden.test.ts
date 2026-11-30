@@ -1205,6 +1205,97 @@ test('U-268 · 서재 href에 제목 · 표지를 싣고 책 화면이 bookSeed�
 });
 
 // ── UI 개편 U6 ──
+// 쓰는 띠(68)도 질문 자리다 — 「AI 질문」 배지를 단다(REQ-461 · 계약 8). 띠 누름의 VoiceOver 라벨은 펼친 띠 · 쓰는 띠가 한 식이다
+const BAND = join('components', 'QuestionBand.tsx');
+const BAND_LABEL = 'accessibilityLabel={p.question ? `AI 질문: ${p.question}. 지금 답하는 질문` : (p.waiting ?? p.hint)}';
+const compactBadge = (s: string) => bodyOf(s, 'function Compact(').includes('<AiBadge />') && count(s, '<Compact ') === 1 && count(s, BAND_LABEL) === 1;
+test('REQ-461 · 쓰는 띠도 AiBadge와 같은 라벨 꼴을 쓴다(compact 갈래에서 AiBadge를 뺀 견본 · 라벨을 따로 단 견본은 잡힌다)', () => {
+  const s = srcOf(BAND);
+  expect(compactBadge(s)).toBe(true);
+  const c = bodyOf(s, 'function Compact(');
+  expect(compactBadge(s.replace(c, cut(c, '<AiBadge />', '<Badge label="질문" />')))).toBe(false);
+  expect(compactBadge(cut(s, BAND_LABEL, 'accessibilityLabel={p.question ?? p.hint}'))).toBe(false);
+  expect(compactBadge(cut(s, '<Compact question={p.question} />', '<Txt v="aux">{p.question}</Txt>'))).toBe(false); // Compact를 죽은 코드로 둔 견본
+});
+
+// 접힘은 입력칸을 다시 마운트하지 않는다(REQ-462 — 비제어 입력이 defaultValue로 돌아가 쓰던 글 · 조합 음절이 사라진다).
+// 두 TextInput을 감싼 JSX 식의 머리(「{」부터 첫 「(」 · 「<」까지)와 key 값이 허용 목록 밖에 없다 — 숨김은 display로만
+function inputWrappers(s: string): string[] {
+  const heads: string[] = [];
+  for (const m of s.matchAll(/<TextInput\b/g)) {
+    let depth = 0;
+    for (let i = m.index! - 1; i >= 0; i--) {
+      if (s[i] === '}') depth++;
+      else if (s[i] === '{' && depth > 0) depth--;
+      else if (s[i] === '{' && !/(\)|=>)\s*$/.test(s.slice(Math.max(0, i - 200), i))) heads.push(s.slice(i, i + Math.max(1, s.slice(i).search(/[(<]/)))); // 바로 앞 토큰이 「)」 · 「=>」인 「{」 = 함수 몸통이라 뺀다
+    }
+  }
+  return heads;
+}
+// 허용 목록 — TextInput을 감싸는 JSX 식은 `{head.field ? ` 하나 · 화면의 key 값은 editorKey 하나(함수 몸통은 inputWrappers가 뺀다).
+// key 값은 한 겹 안쪽 중괄호(템플릿 `${…}`)까지 본다
+const remounts = (s: string) =>
+  inputWrappers(s).some((h) => h !== '{head.field ? ') ||
+  /\{head\.field \? (?!\(\s*<)/.test(s) || // 허용 머리 뒤는 바로 JSX — 안쪽 괄호의 삼항으로 언마운트하는 꼴을 막는다
+  [...s.matchAll(/\bkey=\{((?:[^{}]|\{[^{}]*\})*)\}/g)].some((m) => m[1] !== 'editorKey');
+test('REQ-462 · 접힘은 입력칸을 다시 마운트하지 않는다 — 옮긴 문장 · 생각 TextInput을 감싸는 조건식 · key에 writeMode 값이 없다(감싼 견본은 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(s.match(/<TextInput\b/g)).toHaveLength(2); // useRef<TextInputInstance>는 세지 않는다
+  expect(count(s, 'writeMode(')).toBe(1);
+  expect(inputWrappers(s).some((h) => h.includes('head.field'))).toBe(true); // 스캐너가 실제로 감싼 식을 읽는다(옮긴 문장 칸의 head.field 갈래)
+  expect(remounts(s)).toBe(false);
+  expect(remounts(cut(s, '{head.field ? (', "{head.field && mode.quote !== 'line' ? ("))).toBe(true);
+  expect(remounts(cut(s, /(<View\s+)key=\{editorKey\}/, '$1key={`${editorKey}-${mode.quote}`}'))).toBe(true);
+  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{mode.aiKey !== 'ink' && $2"))).toBe(true);
+  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{mode.quote === 'line' ? null : null}$1$2"))).toBe(false); // 감싸지 않은 옆 식은 걸리지 않는다
+  // 별칭(mode를 다른 이름에 담기) · 포커스 칸 key도 잡힌다 — 허용 목록이라 낱말을 바꿔도 빠지지 않는다
+  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, '$1{!collapsed && $2'))).toBe(true);
+  expect(remounts(cut(s, /(<TextInput\s+ref=\{textInput\})/, '$1 key={String(field)}'))).toBe(true);
+  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{$1mode.aiKey === 'ink' && $2"))).toBe(true); // 「{」 바로 뒤 줄바꿈인 JSX 식도 잡힌다(함수 몸통만 뺀다)
+  // 허용 머리 안쪽 괄호에 조건을 넣은 꼴도 잡힌다 — `{head.field ? (` 바로 뒤는 JSX여야 한다(U6 리뷰 3 Minor 1)
+  expect(remounts(cut(s, '{head.field ? (', "{head.field ? (mode.quote === 'line' ? null : "))).toBe(true);
+});
+// 띠 배선 — 쓰는 띠(규칙 ②)와 판(규칙 ③)이 writeMode 값을 받는다(U6 리뷰 3 Nit 2). pane은 띠와 Lifted 두 곳이다
+test('REQ-458 · REQ-459 · 쪽지 띠가 compact · pane을 writeMode에서 받는다(끊은 견본은 잡힌다)', () => {
+  const bandOk = (t: string) => count(t, "compact={mode.band === 'compact'}") === 1 && count(t, 'pane={mode.pane}') === 2;
+  const s = srcOf(NOTE);
+  expect(bandOk(s)).toBe(true);
+  expect(bandOk(cut(s, "compact={mode.band === 'compact'}", 'compact={false}'))).toBe(false);
+  expect(bandOk(cut(s, 'pane={mode.pane}', 'pane'))).toBe(false); // 띠 판 늘 켬
+});
+
+// 진입 직후 덮는 것 0(T-183 · REQ-437) — 쪽지 화면 시트는 누른 결과로만 열린다: 마운트 때 시트 state는 null
+const NOTE_SHEET = "useState<'questions' | 'consent' | null>(null)";
+test("REQ-437 · 쪽지 화면 마운트 때 시트 state는 null(심은 'questions' 처음 값은 잡힌다)", () => {
+  const s = srcOf(NOTE);
+  expect(count(s, NOTE_SHEET)).toBe(1);
+  expect(count(cut(s, NOTE_SHEET, "useState<'questions' | 'consent' | null>('questions')"), NOTE_SHEET)).toBe(0);
+});
+
+// 쪽지 채움 키는 AI 키 하나 · 그 재료는 writeMode가 고른다(키보드면 보조 — REQ-450 · M9). 화면에 kind="ink" 리터럴 0
+const noteKeysOk = (s: string) => count(s, 'kind="ink"') === 0 && count(s, 'kind={mode.aiKey}') === 1;
+test('REQ-450 · 쪽지 채움 키 — AI 키 = kind={mode.aiKey} 한 곳 · kind="ink" 리터럴 0(심은 견본은 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(noteKeysOk(s)).toBe(true);
+  expect(noteKeysOk(cut(s, 'kind={mode.aiKey}', 'kind="ink"'))).toBe(false); // 쓰는 중에도 채움
+  expect(noteKeysOk(cut(s, 'kind={mode.aiKey}', "kind={keyboard ? 'outline' : 'ink'}"))).toBe(false); // 화면이 스스로 판정
+});
+
+// 쓰는 모드 배선 — 키보드가 없을 때 누른 칸이 포커스 칸을 먼저 정하고(네이티브 포커스 · keyboardWillShow보다 먼저 — 남은 칸 값이 받는 칸을 숨기지 않게),
+// 키보드가 내려가면 비운다(VoiceOver처럼 누름이 없는 길). 키보드 곡선은 보임이 바뀔 때만(칸을 옮길 때 다시 오는 keyboardWillShow가 접힘 커밋에 실리지 않게 · REQ-474).
+// 접힌 줄 라벨은 전체 글(REQ-461) · 질문 시트 동안 막대 누름 0(M3)
+const NOTE_WRITE_WIRES = [
+  "onPressIn={() => !keyboard && setField('quote')}",
+  "onPressIn={() => !keyboard && setField('thought')}",
+  'if (!up) setField(null);',
+  'if (up !== kbUp.current) curve(e);',
+  'accessibilityLabel={quoteLineLabel(quoteText)}',
+  "pointerEvents={sheetOver ? 'none' : 'auto'}",
+  'accessibilityElementsHidden={sheetOver}',
+];
+test.each(NOTE_WRITE_WIRES)('REQ-474 · REQ-461 · M3 · 쪽지 화면 쓰는 모드 배선 한 번: %s', (needle) => {
+  expect(count(srcOf(NOTE), needle)).toBe(1);
+});
 
 // ── UI 개편 U7 ──
 // 채움 키는 화면당 0~1(언어 1.1-3 · REQ-450) — 설정 · 담기 · 로그인은 0(검색은 키보드 「찾기」 · 브랜드 버튼은 키 규칙 밖).
@@ -1220,15 +1311,15 @@ test('REQ-450 · 설정 · 담기 · 로그인 채움 키 0 — kind="ink" 리�
 });
 
 // D1 기기(2026-11-30) — Linking.openURL의 거부를 아무도 받지 않아 개발 빌드 빨간 알림(`Unable to open URL…`).
-// 링크는 lib/openUrl(거부 → false)로만 연다. 여백 쓰기(margin)는 U6이 화면을 옮기며 openUrl로 바꾸고 이 skip을 지운다
-const OPEN_URL: Row = { id: 'D1 openURL', pattern: /\bLinking\.openURL\(/, skip: [join('lib', 'openUrl.ts'), join('app', 'margin')], planted: "onPress={() => void Linking.openURL('https://booktimer.app/terms')}", strip: true };
+// 링크는 lib/openUrl(거부 → false)로만 연다. 여백 쓰기(margin)도 U6에서 openUrl로 옮겼다
+const OPEN_URL: Row = { id: 'D1 openURL', pattern: /\bLinking\.openURL\(/, skip: [join('lib', 'openUrl.ts')], planted: "onPress={() => void Linking.openURL('https://booktimer.app/terms')}", strip: true };
 test('D1 · 앱 소스에 Linking.openURL( 직접 호출 0 — openUrl로만(심은 견본 · await 꼴은 잡히고 주석은 안 잡힌다)', () => {
   expect(hits(OPEN_URL)).toEqual([]);
   const at = (text: string) => hits(OPEN_URL, [{ rel: join('app', 'planted.tsx'), text }]);
   expect(at(OPEN_URL.planted)).toHaveLength(1);
   expect(at('await Linking.openURL(`mailto:${CONTACT}`);')).toHaveLength(1);
   expect(at('// 옛 코드는 Linking.openURL(…)을 바로 불렀다')).toEqual([]);
-  for (const rel of [join('app', '(tabs)', 'settings.tsx'), join('app', '(auth)', 'login.tsx'), join('app', 'account-delete.tsx')]) {
+  for (const rel of [join('app', '(tabs)', 'settings.tsx'), join('app', '(auth)', 'login.tsx'), join('app', 'account-delete.tsx'), NOTE]) {
     expect([rel, count(srcOf(rel), 'openUrl(') > 0]).toEqual([rel, true]); // 링크가 있던 화면이 실제로 openUrl을 쓴다 — 링크를 지워 초록이 되지 않게
   }
 });

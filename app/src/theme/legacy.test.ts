@@ -116,8 +116,6 @@ const LEGACY_IMPORTERS = [
   // U5a
   // U5b
   // U6
-  'src/app/margin/[bookId].tsx', 'src/components/QuestionBand.tsx', 'src/components/QuestionSheet.tsx',
-  'src/components/QuoteOnlyBand.tsx', 'src/components/ConsentSheet.tsx',
   // U7
   // U8
   // U9 — 다리(BRIDGE_NAMES — U2b · U3a-1) · 옛 글꼴 · 자산 테스트
