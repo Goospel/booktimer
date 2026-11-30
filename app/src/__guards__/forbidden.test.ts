@@ -1069,10 +1069,15 @@ test('REQ-450 · 홈 채움 키 — 측정 키 하나(<MeasureKey 1회) · 여�
   expect(homeKeysOk(cut(s, 'kind={writeKeyKind(box !== null)}', "kind={box ? 'outline' : 'ink'}"))).toBe(false); // 화면이 스스로 판정
   expect(homeKeysOk(cut(s, '<MeasureKey', '<MeasureKey measuring={false} busy={false} onPress={() => undefined} />\n<MeasureKey'))).toBe(false); // 측정 키 둘
   expect(homeKeysOk(`${s}\n<Button kind="ink" label="이어 쓰기" onPress={() => go()} />`)).toBe(false); // 채움 키 둘째
+  // 그 하나가 정말 채움 키인가 — MeasureKey.tsx 쪽 kind="ink" 1회(리뷰 M-1 ②)
+  const key = srcOf(join('components', 'gauge', 'MeasureKey.tsx'));
+  const keyInk = (k: string) => count(k, 'kind="ink"') === 1;
+  expect(keyInk(key)).toBe(true);
+  expect(keyInk(cut(key, 'kind="ink"', 'kind="outline"'))).toBe(false); // 측정 키가 보조로 내려감
 });
 
 // 다이얼 가운데 · 테이프엔 판독 글이 없다(REQ-449 · 언어 1.10 ① ⑥) — 오늘 시간은 작은 글 · 이번 측정은 판독값이 진다(세 번째 시계 0)
-const noReadText = (dial: string, tape: string) => !/<(?:Txt|Text)\b/.test(dial) && !tape.includes('clockLabel(');
+const noReadText = (dial: string, tape: string) => !/<(?:Txt|Text)\b/.test(dial) && !tape.includes('clockLabel(') && !tape.includes('durationLabel(');
 test('REQ-449 · 다이얼 가운데 글 · 테이프 판독 글 없음 — Dial.tsx에 Txt · Text 0 · Tape.tsx에 clockLabel( 0(심은 견본은 잡힌다)', () => {
   const dial = srcOf(join('components', 'gauge', 'Dial.tsx'));
   const tape = srcOf(join('components', 'gauge', 'Tape.tsx'));
@@ -1080,6 +1085,7 @@ test('REQ-449 · 다이얼 가운데 글 · 테이프 판독 글 없음 — Dial
   expect(noReadText(`${dial}\n<Txt v="gauge">32</Txt>`, tape)).toBe(false);
   expect(noReadText(`${dial}\n<Text>/60</Text>`, tape)).toBe(false);
   expect(noReadText(dial, `${tape}\n<Txt v="tick">{clockLabel(today)}</Txt>`)).toBe(false);
+  expect(noReadText(dial, `${tape}\n<Txt v="tick">{durationLabel(today)}</Txt>`)).toBe(false); // 「32분」 꼴 판독 글(리뷰 M-1 ③)
 });
 
 // ── UI 개편 U3b ──

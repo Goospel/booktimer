@@ -25,12 +25,15 @@ export function dialSegments(todaySeconds: number, goal: number, measuring: bool
   return Array.from({ length: DIAL }, (_, i) => ({ fill: i < filled ? 'ink' : 'empty', signal: measuring && i === filled }));
 }
 
-/** 연속 표식 — 지난 막대 = 서버 연속(어제까지) 12개까지 · 오늘 막대 = 채움 / 측정 중 signal / 빈. goalParts().streak가 없으면 null */
-export function streakBars(p: GoalArgs, goalStreak: number): { past: number; today: 'empty' | 'signal' | 'filled'; text: string } | null {
+/**
+ * 연속 표식 — 지난 막대 = 보일 연속에서 오늘 몫(채웠으면 1)을 뺀 수 · 12개까지 · 오늘 막대 = 채움 / 측정 중 signal / 빈. goalParts().streak가 없으면 null
+ * 서버 goalStreak은 끝난 몫으로 오늘을 채웠으면 오늘부터 센다 — 서버 값이 아니라 보일 연속(goalProgress)에서 거꾸로 내야 막대 수 = 글자 숫자다(리뷰 I-1)
+ */
+export function streakBars(p: GoalArgs): { past: number; today: 'empty' | 'signal' | 'filled'; text: string } | null {
   const text = goalParts(p).streak;
   if (!text) return null;
   const today = p.progress.filled ? 'filled' : p.measuring ? 'signal' : 'empty';
-  return { past: Math.min(Math.max(goalStreak, 0), 12), today, text };
+  return { past: Math.min(Math.max(p.progress.streak - (p.progress.filled ? 1 : 0), 0), 12), today, text };
 }
 
 /** 1초 = 8pt · 1분 = 480pt(언어 1.7-7) */

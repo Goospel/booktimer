@@ -125,7 +125,7 @@ export default function Home() {
   const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} /> : null;
   // 한 return — 갈래마다 다른 틀이면 fiber 재사용 함정(T-256). 알림 칸은 하나이고 자리만 둘이다(박스가 있으면 박스 바로 아래 — F1 §4.1-1)
   return (
-    <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs, dash.graph.goalStreak ?? 0)} />}>
+    <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs)} />}>
       <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6], gap: space[4] }}>
         {box ? (
           <Box box={box} text={text} label={label} elapsed={elapsed} busy={busy} stacked={stacked} today={progress.todaySeconds} goal={dash.todayGoalSeconds} onMeasure={() => void measureButton?.()} />
@@ -152,7 +152,7 @@ const toLibrary = () => router.navigate('/library');
 function DateLine({ now, streak }: { now: number; streak: ReturnType<typeof streakBars> }) {
   return (
     <View style={{ minHeight: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
-      <Txt v="foot" style={{ color: color.text2, fontVariant: ['tabular-nums'] }}>
+      <Txt v="foot" style={{ flexShrink: 1, color: color.text2, fontVariant: ['tabular-nums'] }}>
         {headerDateLabel(now)}
       </Txt>
       {streak ? <StreakBars {...streak} /> : null}
