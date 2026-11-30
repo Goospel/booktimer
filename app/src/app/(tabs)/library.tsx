@@ -1,24 +1,30 @@
-// 서재(PR-G 사양 §5.1 · §5.2 — 피그마 R7 S-LIB · S-LIB-EMPTY). 독서 서재 책만 세 단(읽는 중 → 다 읽음 → 읽고 싶어요).
-// 책이 있는 서재의 주 동작은 「책 열기」라 검정 알약이 없다 — 빈 서재에서만 「제목으로 찾기」가 검정(§8-4).
+// 서재(언어 3.5 · 2절 — 확정 시안 G-shelf). 독서 서재 책만 세 단(읽는 중 → 다 읽음 → 읽고 싶어요) — 가로 선반 · 읽는 중 표지 XL · 그 밖 L.
+// 책이 있는 서재의 주 동작은 「책 열기」라 채움 키가 없다 — 빈 서재에서만 「제목으로 찾기」가 채움 키(REQ-450 · §8-4).
 // 맨 아래 「책 없는 여백」(책생글 A1 — J75 · C9 · F1 §4.2-4) — 0개면 단째 숨김. 빈 서재에도 단다(새 계정이 책 없이 쓴 쪽지 — U-148).
 // 맨 위(「서재」 바로 아래) 하루 목표 줄 · 목표 시트(책생글 A2 — J66 · F1 §4.2-2 · §4.2-5) — 빈 서재에도 둔다(D6). 시트는 줄을 눌러야 열린다.
 // 목표 · 연속은 측정 가게를 구독해 보이는 대시보드로 그린다(새 요청 0 — 홈 박스와 같은 값).
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { library, margins, reading } from '../../api/client';
 import type { MarginSummary, MyBookSummary } from '../../api/types';
 import { Cover } from '../../components/Cover';
+import { GoalDial } from '../../components/GoalDial';
+import { Icon } from '../../components/Icon';
 import { confirmRemoveNote, NoteRow } from '../../components/NoteRow';
 import { Sheet } from '../../components/Sheet';
-import { Button, Notice, Row, Screen, Txt, useStacked } from '../../components/ui';
-import { goalChoices, libraryGoalLine, progressOf } from '../../lib/goalProgress';
+import { TabScreen } from '../../components/TabScreen';
+import { Button, Notice, RowGroup, SectionLabel, Txt, useStacked } from '../../components/ui';
+import { goalChoices, goalLinePieces, libraryGoalLine, progressOf, streakBars } from '../../lib/goalProgress';
 import { booklessSection, noteHref, pendingLeave, savedNotice } from '../../lib/marginSave';
 import { confirmedOf, loadDashboard, measureStore } from '../../lib/measureSync';
-import { bookMeta, shelfSections } from '../../lib/shelf';
+import { bookMeta, metaChunks, shelfSections } from '../../lib/shelf';
 import { effectiveDashboard } from '../../lib/visibleDashboard';
-import { color, layout, line, space } from '../../theme/legacy';
+import { color, cover, layout, radius, space, type } from '../../theme/tokens';
+
+const gutter = { paddingHorizontal: layout.gutter };
+const tnum = { color: color.text2, fontVariant: ['tabular-nums' as const] };
 
 export default function Library() {
   const [books, setBooks] = useState<MyBookSummary[] | null>(null);
@@ -29,6 +35,8 @@ export default function Library() {
   const now = Date.now(); // shortcut: 보이는 순간의 날로 굴린 값 — 서재에 머문 채 자정을 넘기면 다음 렌더(포커스 · 가게 변화)까지 앞날 글이다
   const dash = snap?.base ? effectiveDashboard(snap.base, snap.ledger, now, confirmedOf(snap)).d : null;
   const [goalOpen, setGoalOpen] = useState(false);
+  const [goalKey, setGoalKey] = useState(0); // 열 때마다 다이얼을 지금 목표 칸에서 새로 시작한다
+  const pick = useRef<number | null>(null); // 다이얼에서 고르고 아직 확정하지 않은 값
   const [goalError, setGoalError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -65,130 +73,183 @@ export default function Library() {
     }
     await loadDashboard().catch(() => undefined); // 가게가 바뀌어 홈 박스 작은 글도 곧바로 따라온다
   }
+  // 다이얼이 놓인 뒤(450ms) · 시트를 끌어 닫을 때 — 고른 값이 있으면 확정(시안 commitDial), 없으면 닫기만
+  const commitGoal = () => {
+    const s = pick.current;
+    pick.current = null;
+    if (s === null) setGoalOpen(false);
+    else void chooseGoal(s);
+  };
+  const openGoal = () => {
+    pick.current = null;
+    setGoalKey((k) => k + 1);
+    setGoalOpen(true);
+  };
 
-  const line = dash ? libraryGoalLine({ progress: progressOf(dash, now), goal: dash.todayGoalSeconds, measuring: !!dash.hasActiveSession && !!dash.activeStartedAt }) : null;
+  const goal = dash && { progress: progressOf(dash, now), goal: dash.todayGoalSeconds, measuring: !!dash.hasActiveSession && !!dash.activeStartedAt };
+  const line = goal ? libraryGoalLine(goal) : null;
   // 줄 · 시트는 기준 값(가게)이 있을 때만 — 옛 홈 목표 줄 · 시트 그대로 자리만 서재(F1 §4.2-2 · §4.2-5)
   const goalLine =
-    line === null ? null : (
+    !goal || line === null ? null : (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${line}, 바꾸기`} // 보이는 단서를 이름에도 — 음성 제어가 「바꾸기」로 찾는다
         accessibilityHint="하루 목표를 바꿔요"
-        onPress={() => setGoalOpen(true)}
+        onPress={openGoal}
         style={({ pressed }) => [
-          { minHeight: layout.hit, justifyContent: 'center', gap: stacked ? space[1] : space[3] },
-          !stacked && { flexDirection: 'row', alignItems: 'center' },
-          pressed && { backgroundColor: color.pressed },
+          gutter,
+          { minHeight: layout.hit, justifyContent: 'center', gap: space[1] },
+          !stacked && { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] },
+          pressed && { backgroundColor: color.pressInk },
         ]}
       >
-        {/* 줄이 글처럼만 보여 목표 바꾸는 곳을 못 찾았다(2026-10-25 실기기) — 오른쪽 「바꾸기 ›」 단서. 큰 글자면 아래로 쌓는다 */}
-        <Txt v="Q2" style={[{ color: color.text }, !stacked && { flex: 1 }]}>
-          {line}
-        </Txt>
-        <Txt v="L1" style={{ color: color.muted }} accessible={false}>
-          바꾸기 ›
-        </Txt>
+        {/* 글은 libraryGoalLine을 「 · 」에서 나눈 조각 그대로 — 구분점 자리에 연속 막대(언어 1.11 S9). 큰 글자로 접히면 막대는 뒤 조각에 붙어 간다 */}
+        <GoalPieces pieces={goalLinePieces(line)} bars={streakBars(goal.progress, goal.measuring)} />
+        {/* 줄이 글처럼만 보여 목표 바꾸는 곳을 못 찾았다(2026-10-25 실기기) — 오른쪽 이동 링크 꼴 단서 */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+          <Txt v="aux" style={{ color: color.text2 }}>
+            바꾸기
+          </Txt>
+          <Icon name="chevron.right" tint={color.text2} />
+        </View>
       </Pressable>
     );
-  const goalBand = goalError ? <Notice tone="error" message={goalError} /> : null;
+  const goalBand = goalError ? (
+    <View style={[gutter, { marginTop: space[2] }]}>
+      <Notice tone="error" message={goalError} />
+    </View>
+  ) : null;
   const goalSheet = dash ? (
-    <Sheet open={goalOpen} onClose={() => setGoalOpen(false)}>
-      <Txt v="H2">하루 목표</Txt>
-      <Txt v="L1" style={{ color: color.text }}>
-        오늘부터 바뀌어요 — 오늘 채웠는지도 새 목표로 봐요
-      </Txt>
+    <Sheet open={goalOpen} onClose={commitGoal}>
       <View>
-        {goalChoices(dash.todayGoalSeconds).map((c) => (
-          <Row key={c.seconds} title={c.title} meta={c.meta} selected={c.selected} onPress={() => void chooseGoal(c.seconds)} />
-        ))}
+        <Txt v="title">하루 목표</Txt>
+        <Txt v="aux" style={{ color: color.text2, marginTop: space[1] }}>
+          오늘부터 바뀌어요 — 오늘 채웠는지도 새 목표로 봐요
+        </Txt>
+        <GoalDial
+          key={goalKey}
+          choices={goalChoices(dash.todayGoalSeconds)}
+          current={dash.todayGoalSeconds}
+          onChange={(s) => {
+            pick.current = s;
+          }}
+          onSettle={commitGoal}
+        />
       </View>
     </Sheet>
   ) : null;
 
   if (!books) {
     return (
-      <Screen>
-        <Txt v="D2">서재</Txt>
-        {loadError ? (
-          <Notice tone="error" message={loadError} action={{ label: '다시 불러오기', onPress: () => void load() }} />
-        ) : (
-          <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'center' }}>
-            <ActivityIndicator color={color.ink} />
-            <Txt v="L1" style={{ color: color.text }}>
-              불러오는 중이에요
-            </Txt>
-          </View>
-        )}
-      </Screen>
+      <TabScreen title="서재">
+        <View style={[gutter, { paddingTop: space[4] }]}>
+          {loadError ? (
+            <Notice tone="error" message={loadError} action={{ label: '다시 불러오기', onPress: () => void load() }} />
+          ) : (
+            <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'center' }}>
+              <ActivityIndicator color={color.ink} />
+              <Txt v="aux" style={{ color: color.text2 }}>
+                불러오는 중이에요
+              </Txt>
+            </View>
+          )}
+        </View>
+      </TabScreen>
     );
   }
 
   if (books.length === 0) {
     return (
-      <Screen scroll>
-        <Txt v="D2">서재</Txt>
+      <TabScreen title="서재">
         {goalLine}
         {goalBand}
-        <View style={{ marginTop: space[12] - space[4] }}>
-          <Txt v="Q1">아직 담은 책이 없어요</Txt>
-          <Txt v="L1" style={{ color: color.text, marginTop: space[2] }}>
+        <View style={[gutter, { paddingTop: space[8] }]}>
+          <Txt v="row">아직 담은 책이 없어요</Txt>
+          <Txt v="aux" style={{ color: color.text2, marginTop: space[2] }}>
             제목으로 찾거나, 책 뒤표지의 바코드를 비춰 담을 수 있어요
           </Txt>
           <View style={{ marginTop: space[6], gap: space[3] }}>
-            <Button kind="ink" label="제목으로 찾기" onPress={toAdd} />
-            <Button kind="outline" label="바코드로 담기" onPress={toScan} />
+            <Button kind="ink" full icon="magnifyingglass" label="제목으로 찾기" onPress={toAdd} />
+            <Button kind="outline" full icon="barcode.viewfinder" label="바코드로 담기" onPress={toScan} />
           </View>
         </View>
         <Bookless list={bookless} onRemoved={removeBookless} />
         {goalSheet}
-      </Screen>
+      </TabScreen>
     );
   }
 
   return (
-    <Screen scroll>
-      <Txt v="D2">서재</Txt>
+    <TabScreen title="서재">
       {goalLine}
       {goalBand}
-      <View style={{ flexDirection: stacked ? 'column' : 'row', gap: stacked ? space[3] : space[4] }}>
+      <View style={[gutter, { paddingTop: space[2], flexDirection: stacked ? 'column' : 'row', gap: space[2] }]}>
         <View style={stacked ? undefined : { flex: 1 }}>
-          <Button kind="outline" label="제목으로 찾기" onPress={toAdd} />
+          <Button kind="outline" icon="magnifyingglass" label="제목으로 찾기" onPress={toAdd} />
         </View>
         <View style={stacked ? undefined : { flex: 1 }}>
-          <Button kind="outline" label="바코드로 담기" onPress={toScan} />
+          <Button kind="outline" icon="barcode.viewfinder" label="바코드로 담기" onPress={toScan} />
         </View>
       </View>
-      <View style={{ marginTop: space[4], gap: layout.sectionGap }}>
-        {shelfSections(books).map((s) => (
-          <View key={s.status} style={{ gap: space[3] }}>
-            <View
-              accessible
-              accessibilityRole="header"
-              accessibilityLabel={`${s.title}, ${s.books.length}권`}
-              style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space[2] }}
-            >
-              <Txt v="H1">{s.title}</Txt>
-              <Txt v="L1" style={{ color: color.muted }}>
-                {s.books.length}권
-              </Txt>
-            </View>
-            {s.books.length === 0 ? (
-              <Txt v="L1" style={{ color: color.text }}>
-                {s.empty}
-              </Txt>
-            ) : (
-              <View>
-                {s.books.map((b) => (
-                  <ShelfRow key={b.id} book={b} />
-                ))}
-              </View>
-            )}
+      {shelfSections(books).map((s) => (
+        <View key={s.status} style={{ paddingTop: layout.sectionGap }}>
+          <View style={gutter}>
+            <SectionLabel label={s.title} count={`${s.books.length}권`} />
           </View>
-        ))}
-      </View>
+          {s.books.length === 0 ? (
+            <Txt v="aux" style={[gutter, { color: color.text2 }]}>
+              {s.empty}
+            </Txt>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginTop: space[2] }}
+              contentContainerStyle={[gutter, { gap: space[4], alignItems: 'flex-start' }]}
+            >
+              {s.books.map((b) => (
+                <ShelfBook key={b.id} book={b} size={s.status === 'READING' ? 'XL' : 'L'} />
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      ))}
       <Bookless list={bookless} onRemoved={removeBookless} />
       {goalSheet}
-    </Screen>
+    </TabScreen>
+  );
+}
+
+/** 목표 줄 글 — 첫 조각 · [연속 막대 8 뒤 조각](연속이 있을 때만 — 없으면 칸째 없다). 한 줄 text2 한 색(이 줄의 일은 목표 바꾸기다 — S9) */
+function GoalPieces({ pieces, bars }: { pieces: string[]; bars: ReturnType<typeof streakBars> }) {
+  const [first, ...rest] = pieces;
+  return (
+    <View style={{ flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[3] }}>
+      <Txt v="aux" style={tnum}>
+        {first}
+      </Txt>
+      {rest.length > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
+          <StreakBars {...bars} />
+          <Txt v="aux" style={tnum}>
+            {rest.join(' · ')}
+          </Txt>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** 연속 막대(언어 1.7-11 그림) — 1.5×8 · 간격 2.5 · 지난 날 mark · 오늘 = 빈 line / 측정 중 signal / 채움 mark. VoiceOver는 줄 글을 읽으니 따로 읽히지 않는다 */
+function StreakBars({ past, today }: ReturnType<typeof streakBars>) {
+  const bar = { width: 1.5, height: 8 };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2.5 }}>
+      {Array.from({ length: past }, (_, i) => (
+        <View key={i} style={[bar, { backgroundColor: color.mark }]} />
+      ))}
+      <View style={[bar, { backgroundColor: today === 'live' ? color.signal : today === 'filled' ? color.mark : color.line }]} />
+    </View>
   );
 }
 
@@ -199,20 +260,10 @@ function Bookless({ list, onRemoved }: { list: MarginSummary[]; onRemoved: (id: 
   const section = booklessSection(list);
   if (!section) return null;
   return (
-    <View style={{ marginTop: layout.sectionGap - space[4], gap: space[3] }}>{/* 화면 틀 사이 16 + 16 = 단 사이 32 */}
-      <View
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel={`책 없는 여백, ${section.count}`}
-        style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space[2] }}
-      >
-        <Txt v="H1">책 없는 여백</Txt>
-        <Txt v="L1" style={{ color: color.muted }}>
-          {section.count}
-        </Txt>
-      </View>
+    <View style={[gutter, { paddingTop: layout.sectionGap }]}>
+      <SectionLabel label="책 없는 여백" count={section.count} />
       {error ? <Notice tone="error" message={error} /> : null}
-      <View>
+      <RowGroup>
         {list.map((m) => (
           <NoteRow
             key={m.id}
@@ -228,48 +279,44 @@ function Bookless({ list, onRemoved }: { list: MarginSummary[]; onRemoved: (id: 
                 })}
           />
         ))}
-      </View>
+      </RowGroup>
     </View>
   );
 }
 
-/** 서재 행 — 표지가 있어 Row가 아니다. 행 하나 = 접근성 요소 하나(REQ-122). */
-function ShelfRow({ book }: { book: MyBookSummary }) {
+/** 선반 책 — 표지 + 제목 13/18 500 한 줄 + 메타 조각 2줄까지. 책 하나 = 접근성 요소 하나(REQ-122 — 이름에 저자까지) */
+function ShelfBook({ book, size }: { book: MyBookSummary; size: 'XL' | 'L' }) {
   const meta = bookMeta(book);
-  const label = [book.title, book.author, meta].filter(Boolean).join(', ');
+  const maxMeta = 2 * 18 * Math.min(useWindowDimensions().fontScale, type.foot.maxScale); // 각주 줄 18 두 줄 — 큰 글자면 줄 높이도 따라 커진다
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={[book.title, book.author, meta].filter(Boolean).join(', ')}
       accessibilityHint="책 화면을 열어요"
       onPress={() => router.push(`/book/${book.id}`)}
-      style={({ pressed }) => [
-        {
-          flexDirection: 'row',
-          gap: space[3],
-          paddingVertical: space[3],
-          borderBottomWidth: line.thin,
-          borderBottomColor: color.line,
-        },
-        pressed && { backgroundColor: color.pressed },
-      ]}
+      style={{ width: cover[size].width }}
     >
-      <Cover title={book.title} coverUrl={book.coverUrl} size="row" />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Txt v="H3" numberOfLines={2}>
-          {book.title}
-        </Txt>
-        {book.author ? (
-          <Txt v="L1" style={{ color: color.text }}>
-            {book.author}
+      {({ pressed }) => (
+        <>
+          <View>
+            <Cover title={book.title} coverUrl={book.coverUrl} size={size} />
+            {pressed ? <View style={[StyleSheet.absoluteFill, { borderRadius: radius.s, backgroundColor: color.pressInk }]} /> : null}
+          </View>
+          <Txt v="foot" w={500} numberOfLines={1} style={{ marginTop: space[2] }}>
+            {book.title}
           </Txt>
-        ) : null}
-        {meta ? (
-          <Txt v="T2" style={{ color: color.muted }}>
-            {meta}
-          </Txt>
-        ) : null}
-      </View>
+          {meta ? (
+            // 「 · 」에서만 줄이 바뀐다 — 조각이 표지 폭보다 길면 그 조각 안에서 접힌다(언어 1.11 S4)
+            <View style={{ marginTop: 2, maxHeight: maxMeta, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', columnGap: space[1] }}>
+              {metaChunks(meta).map((m) => (
+                <Txt key={m} v="foot" style={tnum}>
+                  {m}
+                </Txt>
+              ))}
+            </View>
+          ) : null}
+        </>
+      )}
     </Pressable>
   );
 }

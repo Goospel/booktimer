@@ -526,7 +526,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   | U3a-2 | `feat/app-ui-home-gauge` | 홈 정지 그림(하우징 · 판독값 · 다이얼 · 테이프 · 블로그 칸 · 빈 홈) · `lib/gauge.ts` | 대기 |
   | U3b | `feat/app-ui-home-motion` | 홈 움직임(자리 굴림 · 테이프 · 바늘 · 다이얼 딸깍 · 달성 알림 · 햅틱) · `BottomAccessory` · 탭 최소화 | 대기 |
   | U4 | `feat/app-ui-study` | 공부 iPhone · iPad 두 칸 · 공부 서재 행 → D2 | 대기 |
-  | U5a | `feat/app-ui-shelf` | 서재(목표 줄 · 가로 선반 · 빈 서재) · 목표 시트 가로 눈금 다이얼(MaskedView) | 대기 |
+  | U5a | `feat/app-ui-shelf` | 서재(목표 줄 · 가로 선반 · 빈 서재) · 목표 시트 가로 눈금 다이얼(MaskedView) | 🔜 PR 올림(머지 전 · reviewer 필수) — 서재 `TabScreen`(큰 제목 「서재」) · 목표 줄(`libraryGoalLine` 한 번 → 「 · 」 조각 + 연속 막대 · 「바꾸기」) · 담기 보조 키 둘(SF 찾기 · 바코드) · 단 셋 가로 선반(읽는 중 XL · 그 밖 L · 메타 조각 2줄) · 빈 서재(채움 「제목으로 찾기」 · 보조 「바코드로 담기」) · 쪽지 행 새 토큰(행 사이 선) · 목표 시트 `GoalDial`(칸 72 snap · 양 끝 56 MaskedView · 놓고 450ms 확정 · VoiceOver adjustable) · `lib/goalDial.ts` · `goalLinePieces` · `streakBars` · `metaChunks` · 가드 D14(MaskedView import 한 곳). 다크에서 안 보이던 서재 글자(옛 legacy 글자색 2.02:1)를 새 토큰으로(text2 7.35:1). 기기 확인은 D3(U-276 · U-269 · U-233 · U-235 ①) |
   | U5b | `feat/app-ui-book-zoom` | 책 화면(씻김 · XXL · 각인 판) · 줌 · 맥락 메뉴 · 사진 표지 평균색 | 대기 |
   | U6 | `feat/app-ui-margin-write` | 여백 쓰기(쓰는 창 b · 쓰는 띠 · 질문 시트) | 대기 |
   | U7 | `feat/app-ui-add-settings-login` | 책 담기 · 설정 · 로그인(소개 줄 = 스토어 부제) · 계정 삭제 → D3 | 대기 |

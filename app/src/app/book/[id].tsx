@@ -9,7 +9,7 @@ import { ApiError, failText, library, margins } from '../../api/client';
 import type { BookLine, MarginSummary, ShelfStatus } from '../../api/types';
 import { Cover } from '../../components/Cover';
 import { confirmRemoveNote, NoteRow } from '../../components/NoteRow';
-import { Badge, base, Button, Notice, Screen, Txt, useStacked } from '../../components/ui';
+import { Badge, base, Button, Notice, RowGroup, Screen, Txt, useStacked } from '../../components/ui';
 import { durationLabel } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { noteHref, pendingLeave, savedNotice } from '../../lib/marginSave';
@@ -174,7 +174,7 @@ export default function Book() {
           ) : null}
         </View>
         {notes.length > 0 ? (
-          <View>
+          <RowGroup>
             {notes.map((m) => (
               <NoteRow
                 key={m.id}
@@ -183,7 +183,7 @@ export default function Book() {
                 onDelete={() => confirmRemoveNote(m.id, { removed: () => setNotes((l) => l.filter((x) => x.id !== m.id)), failed: (message) => setNotice({ message, tone: 'error' }) })}
               />
             ))}
-          </View>
+          </RowGroup>
         ) : (
           // 검정 알약은 위 「여백에 글쓰기」 하나 — 빈 묶음 안에 두지 않는다
           <View style={{ marginTop: space[3] }}>

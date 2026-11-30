@@ -1,4 +1,4 @@
-import { boxGoalLabel, boxGoalText, goalChoices, goalProgress, type GoalProgress, goalStatus, isStaleDay, libraryGoalLine, midnightRereadDelay, nextMidnightOf, progressOf, REREAD_MS, shouldReread, textChunks, todayDashboard } from './goalProgress';
+import { boxGoalLabel, boxGoalText, goalChoices, goalLinePieces, goalProgress, type GoalProgress, goalStatus, isStaleDay, libraryGoalLine, midnightRereadDelay, nextMidnightOf, progressOf, REREAD_MS, shouldReread, streakBars, textChunks, todayDashboard } from './goalProgress';
 import type { ContributionDay, Dashboard } from '../api/types';
 
 // 범위 보충 §3.4 · REQ-90 — 오늘 초 = 끝난 몫 + 진행 중 몫(기기 자정부터 · 6시간 상한).
@@ -142,6 +142,24 @@ test('REQ-271 · 서재 목표 줄 — 읽은 날 「하루 목표 30분 · 5일
   expect(lines).toEqual(['하루 목표 30분 · 5일째', '하루 목표 30분', '하루 목표 없음', '하루 목표 30분', '하루 목표 30분 · 5일째', '하루 목표 없음']);
   for (const l of lines) expect(l).not.toContain('하루 하루');
 });
+test('REQ-271 · goalLinePieces — 「하루 목표 1시간 · 12일째」 = 두 조각 · 연속 없으면 한 조각 · 글은 libraryGoalLine 그대로(이어 붙이면 원문)', () => {
+  const two = libraryGoalLine({ progress: P({ todaySeconds: 12 * MIN, streak: 12 }), goal: 60 * MIN, measuring: false });
+  expect(goalLinePieces(two)).toEqual(['하루 목표 1시간', '12일째']);
+  expect(goalLinePieces(libraryGoalLine({ progress: P({}), goal: 45 * MIN, measuring: false }))).toEqual(['하루 목표 45분']);
+  expect(goalLinePieces('하루 목표 없음')).toEqual(['하루 목표 없음']);
+  expect(goalLinePieces('하루 목표 1시간·12일째')).toEqual(['하루 목표 1시간·12일째']); // 띄어 쓴 구분점에서만 나눈다(양성 대조)
+  for (const l of [two, '하루 목표 30분', '하루 목표 없음']) expect(goalLinePieces(l).join(' · ')).toBe(l);
+});
+
+test('1.7-11 · 서재 연속 막대 — 지난 날 = 보인 연속 − 오늘 채움(최대 12) · 오늘 막대 = 채움 ▸ 측정 중 ▸ 빈', () => {
+  expect(streakBars(P({ streak: 12 }), false)).toEqual({ past: 12, today: 'empty' });
+  expect(streakBars(P({ streak: 5 }), true)).toEqual({ past: 5, today: 'live' });
+  expect(streakBars(P({ streak: 6, filled: true }), true)).toEqual({ past: 5, today: 'filled' }); // 채움이 측정 중을 이긴다
+  expect(streakBars(P({ streak: 1, filled: true }), false)).toEqual({ past: 0, today: 'filled' });
+  expect(streakBars(P({ streak: 30 }), false)).toEqual({ past: 12, today: 'empty' });
+  expect(streakBars(P({ streak: 30, filled: true }), false)).toEqual({ past: 12, today: 'filled' });
+});
+
 test('REQ-90 · progressOf — 진행 중 몫은 독서 측정 중일 때만 얹는다(홈 · 서재 같은 입력)', () => {
   const d = (o: Partial<Dashboard>) =>
     ({ todayReadSeconds: 20 * MIN, todayGoalSeconds: 30 * MIN, hasActiveSession: true, activeStartedAt: new Date(at(20)).toISOString(), graph: { goalStreak: 4 }, ...o }) as unknown as Dashboard;

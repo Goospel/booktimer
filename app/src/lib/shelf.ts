@@ -18,3 +18,9 @@ export function bookMeta(b: { seconds: number; storyCount: number }): string | u
   const parts = [b.seconds >= 60 ? `${durationLabel(b.seconds)} 읽음` : null, b.storyCount > 0 ? `여백 ${b.storyCount}` : null];
   return parts.filter(Boolean).join(' · ') || undefined;
 }
+
+/** 메타를 「 · 」 조각으로(언어 1.11 S4) — 구분점은 NBSP로 앞 조각 끝에 붙어 다음 줄 첫머리로 넘어가지 않는다 */
+export function metaChunks(meta: string | undefined): string[] {
+  const parts = meta ? meta.split(' · ') : [];
+  return parts.map((s, i) => (i < parts.length - 1 ? `${s} ·` : s));
+}
