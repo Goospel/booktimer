@@ -119,7 +119,6 @@ const LEGACY_IMPORTERS = [
   // U6
   // U7
   // U8
-  'widgets/widgetColors.test.ts',
   // U9 — 다리(BRIDGE_NAMES — U2b · U3a-1) · 옛 글꼴 · 자산 테스트
   'src/components/ui.tsx', 'src/components/Cover.tsx', 'src/theme/fonts.ts', 'assets.test.ts',
 ];
