@@ -1,6 +1,7 @@
 // 홈 계기 정지 그림(앱 UI 개편 U3a-2 — 언어 1.7-6 · 7 · 10 · 11 · 1.10). 시안 G-home.dc.html 자체 점검(407~428행)을 앱 lib로 옮긴 견본이다.
-import { dialSegments, headerDateLabel, smallTextParts, streakBars, tapeWindow } from './gauge';
+import { dialSegments, headerDateLabel, rollSlots, smallTextParts, streakBars, tapeWindow, tickHaptic } from './gauge';
 import { goalProgress, nextMidnightOf, textChunks } from './goalProgress';
+import { pickOne } from './haptics';
 
 const HOUR = 3600;
 const NOW = new Date(2026, 10, 19, 20, 0).getTime();
@@ -110,5 +111,62 @@ describe('작은 글(1.7-10)', () => {
     expect(smallTextParts('오늘 32분')).toEqual([{ text: '오늘 32분', strong: false }]);
     expect(smallTextParts('하루 목표 1시간')).toEqual([{ text: '하루 목표 1시간', strong: false }]);
     for (const t of ['1시간 12분 / 1시간 30분', '오늘 0분', '하루 목표 30분']) expect(smallTextParts(t).map((c) => c.text)).toEqual(textChunks(t));
+  });
+});
+
+// U3b — 판독값 자리 굴림 · 다이얼 새 칸 · 달성 햅틱(시안 G-home.dc.html 378-393 · 411-415행 assert)
+describe('판독값 자리 굴림(REQ-455 · 1.7-9)', () => {
+  // 자리는 오른쪽부터 — 0 초 · 1 초 십 · 2 콜론 · 3 분 · 4 분 십 · 5 콜론 · 6 시
+  const roll = (from: string, to: string) => rollSlots(rollSlots(null, from), to);
+  test('REQ-455 · rollSlots — 9→0은 끝 칸으로 굴린 뒤 되돌림 · 자리 수가 늘면 새 자리는 굴리지 않는다 · 시 자리 · 콜론', () => {
+    const a = roll('0:09', '0:10'); // 시안 411행
+    expect(a).toHaveLength(7);
+    expect(a[0]).toMatchObject({ idx: 10, anim: true }); // 9 → 끝 칸의 0으로 앞으로
+    expect(a[1]).toMatchObject({ idx: 1, anim: true, top: 6 }); // 초 십의 자리는 0~5 기둥
+    expect(a[3].used && !a[4].used).toBe(true);
+    const b = roll('9:59', '10:00'); // 시안 413행
+    expect(b[4]).toMatchObject({ used: true, anim: false, idx: 1 }); // 새 자리는 opacity로만
+    expect([b[3].idx, b[1].idx, b[0].idx]).toEqual([10, 6, 10]); // 분 9→0 · 초 십 5→0(0~5 기둥의 끝 칸) · 초 9→0
+    const c = roll('59:59', '1:00:00'); // 시안 415행
+    expect(c[6]).toMatchObject({ used: true, anim: false, idx: 1 });
+    expect(c[5]).toMatchObject({ colon: true, used: true });
+    expect(c[4].idx).toBe(6);
+    // 끝 칸에 선 자리가 그대로면 소리 없이 첫 칸(0)으로 — 다음 굴림이 0에서 출발한다
+    expect(rollSlots(b, '10:01')[3]).toMatchObject({ idx: 0, anim: false });
+    expect(rollSlots(b, '10:01')[0]).toMatchObject({ idx: 1, anim: true });
+  });
+
+  test('REQ-455 · 첫 읽기는 굴리지 않는다 · 값이 줄면(고침) 굴리지 않고 바로 · clockLabel 꼴(두 자리 고정 「00:06」 꼴은 잡힌다)', () => {
+    const first = rollSlots(null, '12:34');
+    expect(first.filter((s) => !s.colon && s.used).map((s) => s.idx)).toEqual([4, 3, 2, 1]);
+    expect(first.some((s) => s.anim)).toBe(false);
+    expect(roll('0:15', '0:13')[0]).toMatchObject({ idx: 3, anim: false });
+    const six = rollSlots(null, '0:06');
+    expect(six.filter((s) => s.used).length).toBe(4); // 「0:06」 = 자리 넷(콜론 포함) — 「00:06」이면 다섯
+    expect(six[4].used).toBe(false);
+    expect(rollSlots(null, '00:06')[4].used).toBe(true); // 양성 대조 — 두 자리 고정 꼴이 들어오면 분 십의 자리가 선다
+  });
+});
+
+describe('다이얼 새 칸 · 달성 햅틱(1.9)', () => {
+  const live = { rolled: false, cached: false, measuring: true };
+  test('1.9 · tickHaptic — 새 칸은 selection · 달성은 success(같은 순간 하나) · 첫 읽기 · 굴린 값 · 디스크 값 · 목표 없음엔 []', () => {
+    expect(tickHaptic(599, 600, HOUR, live)).toEqual(['dialSegment']); // 한 칸 = 10분
+    expect(tickHaptic(600, 601, HOUR, live)).toEqual([]);
+    expect(tickHaptic(449, 450, 45 * 60, live)).toEqual(['dialSegment']); // 목표 45분 = 칸 7분 30초
+    const met = tickHaptic(HOUR - 1, HOUR, HOUR, live);
+    expect(met).toEqual(['dialSegment', 'goalMet']); // 여섯째 칸과 달성이 같은 순간
+    expect(pickOne(met)).toBe('goalMet'); // success가 selection을 덮는다
+    expect(tickHaptic(HOUR, HOUR + 600, HOUR, live)).toEqual([]); // 넘친 몫은 칸이 아니다 · 달성은 한 번
+    expect(tickHaptic(null, 600, HOUR, live)).toEqual([]); // 첫 읽기
+    expect(tickHaptic(599, HOUR, HOUR, { ...live, rolled: true })).toEqual([]); // 굴린 값
+    expect(tickHaptic(599, HOUR, HOUR, { ...live, cached: true })).toEqual([]); // 디스크 값
+    expect(tickHaptic(599, 600, 0, live)).toEqual([]); // 목표 없음
+  });
+
+  test('1.9 · 측정 전엔 칸 딸깍이 없다 · 달성은 goalNoticeStep과 같은 입력(측정 밖의 새 값에서도 채움 전환이면 success)', () => {
+    expect(tickHaptic(599, 600, HOUR, { ...live, measuring: false })).toEqual([]);
+    expect(tickHaptic(1800, HOUR, HOUR, { ...live, measuring: false })).toEqual(['goalMet']);
+    expect(tickHaptic(HOUR, HOUR + 1, HOUR, live)).toEqual([]); // 이미 채운 날
   });
 });

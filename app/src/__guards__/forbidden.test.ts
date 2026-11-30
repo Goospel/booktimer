@@ -1089,6 +1089,34 @@ test('REQ-449 · 다이얼 가운데 글 · 테이프 판독 글 없음 — Dial
 });
 
 // ── UI 개편 U3b ──
+// 액세서리는 측정 중일 때만(REQ-477 · 언어 1.10 ④) — 탭 틀이 측정 가게 판정(useMeasureAccessory → accessoryOf)이 있을 때만 단다 · 「측정 종료」 단추 0(사양 결정 6)
+const accessoryOk = (layout: string, acc: string) =>
+  layout.includes('const acc = useMeasureAccessory();') &&
+  count(layout, '<NativeTabs.BottomAccessory>') === 1 &&
+  /\{acc \? \(\s*<NativeTabs\.BottomAccessory>\s*<Accessory acc=\{acc\} \/>/.test(layout) &&
+  layout.includes('minimizeBehavior="onScrollDown"') &&
+  acc.includes('accessoryOf(effectiveDashboard(') &&
+  !/stopMeasure|측정 종료/.test(acc);
+test('REQ-477 · 액세서리는 측정 중일 때만 · 탭 최소화 onScrollDown · 액세서리에 측정 종료 0(늘 다는 견본 · 종료 단추 견본은 잡힌다)', () => {
+  const layout = srcOf(join('app', '(tabs)', '_layout.tsx'));
+  const acc = srcOf(join('components', 'Accessory.tsx'));
+  expect(accessoryOk(layout, acc)).toBe(true);
+  expect(accessoryOk(cut(layout, /\{acc \? \(\s*<NativeTabs\.BottomAccessory>/, '{true ? (<NativeTabs.BottomAccessory>'), acc)).toBe(false); // 늘 단다
+  expect(accessoryOk(cut(layout, 'minimizeBehavior="onScrollDown"', ''), acc)).toBe(false);
+  expect(accessoryOk(layout, `${acc}\n<Button kind="text" label="측정 종료" onPress={() => void stopMeasure(deps, 'reading')} />`)).toBe(false);
+  expect(accessoryOk(layout, cut(acc, 'accessoryOf(effectiveDashboard(', 'accessoryOf(('))).toBe(false); // 보이는 대시보드를 건너뜀
+});
+
+// 하우징 안 달성 알림의 글은 lib 하나(REQ-178 — goalNoticeStep → goalBody) — 홈 · 테이프가 달성 글을 짓지 않는다
+test('REQ-178 · 홈 · 테이프에 달성 글자 0 — goalBody · 「목표를 채웠어요」(심은 견본은 잡힌다)', () => {
+  const own = (s: string) => !/goalBody|목표를 채웠어요/.test(s);
+  for (const rel of [HOME, join('components', 'gauge', 'Tape.tsx')]) {
+    const s = srcOf(rel);
+    expect(own(s)).toBe(true);
+    expect(own(`${s}\nsetGoalNote(goalBody(progress.streak));`)).toBe(false);
+    expect(own(`${s}\nsetGoalNote('오늘 목표를 채웠어요');`)).toBe(false);
+  }
+});
 
 // ── UI 개편 U4 ──
 
