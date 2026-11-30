@@ -1,5 +1,5 @@
 // 서재 세 단(REQ-121 · 122 — PR-G 사양 §5.1). 낱말은 앱 것이고 서버 statusLabel이 아니다.
-import { bookMeta, SECTIONS, shelfSections } from './shelf';
+import { bookMeta, metaChunks, SECTIONS, shelfSections } from './shelf';
 
 type B = { id: number; status: 'READING' | 'FINISHED' | 'WANT_TO_READ'; statusLabel?: string };
 
@@ -40,4 +40,13 @@ test('REQ-122 · 메타는 읽은 시간과 여백 수를 「 · 」로 잇고 0
 
 test('REQ-122 · 둘 다 0이면 메타가 없다', () => {
   expect(bookMeta({ seconds: 0, storyCount: 0 })).toBeUndefined();
+});
+
+test('S4 · metaChunks — 「 · 」에서만 나누고 구분점은 앞 조각 끝(NBSP) · 조각 하나면 그대로', () => {
+  expect(metaChunks('2시간 40분 읽음 · 여백 3')).toEqual(['2시간 40분 읽음 ·', '여백 3']);
+  expect(metaChunks('12분 읽음')).toEqual(['12분 읽음']);
+  expect(metaChunks(undefined)).toEqual([]);
+  expect(metaChunks('a·b')).toEqual(['a·b']); // 띄어 쓴 구분점에서만(양성 대조)
+  const m = bookMeta({ seconds: 4 * 3600 + 5 * 60, storyCount: 6 })!;
+  expect(metaChunks(m).join(' ').replace(/ /g, ' ')).toBe(m); // 글은 bookMeta 그대로
 });

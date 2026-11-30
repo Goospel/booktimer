@@ -115,7 +115,6 @@ const LEGACY_IMPORTERS = [
   // U4
   'src/app/(tabs)/study.tsx',
   // U5a
-  'src/app/(tabs)/library.tsx', 'src/components/NoteRow.tsx',
   // U5b
   'src/app/book/[id].tsx',
   // U6
