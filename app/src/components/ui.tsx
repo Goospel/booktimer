@@ -211,8 +211,11 @@ export function Button(p: {
   lamp?: 'off' | 'on';
   /** 이동 링크(text2 + 갈매기 — 「더 보기」 · 「바꾸기」). 없으면 동작 링크(ink 500) */
   nav?: boolean;
+  /** 안쪽 좌우 12(기본 16) — 키 셋이 폭을 나누는 쪽지 막대의 [키보드 내리기](언어 3.4 「padding 0 12」) */
+  tight?: boolean;
 }) {
   const kind = p.kind ?? 'outline';
+  const padX = p.tight ? space[3] : space[4];
   const off = p.disabled || p.busy;
   const scheme = useScheme();
   const reduced = useReduced();
@@ -260,7 +263,7 @@ export function Button(p: {
       onLayout={hitCheck(p.label)}
       style={[p.full && base.full, p.disabled && { opacity: 0.4 }]}
     >
-      <Animated.View style={[base[kind], p.full && base.full, lift]}>
+      <Animated.View style={[base[kind], p.tight && { paddingHorizontal: padX }, p.full && base.full, lift]}>
         {link ? null : (
           <>
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.m, backgroundColor: color.bg2, borderWidth: HAIR, borderColor: color.line, boxShadow: shadow(scheme, 'key') }, keyStyle]} />
@@ -274,7 +277,7 @@ export function Button(p: {
           <>
             <Animated.View style={keyStyle}>{content(color.ink)}</Animated.View>
             {/* absolute 겹은 키의 paddingHorizontal을 받지 않는다 — 흐름 겹과 줄바꿈 폭을 맞춘다 */}
-            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[4] }, fillStyle]}>
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingHorizontal: padX }, fillStyle]}>
               {content(color.onFill)}
             </Animated.View>
           </>

@@ -7,6 +7,7 @@ import { ActivityIndicator, type LayoutChangeEvent, Pressable, StyleSheet, View 
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { animateTo, useReduced } from '../lib/animate';
+import { liftOf } from '../lib/writeMode';
 import { transitionFor } from '../lib/motion';
 import { color, layout, space } from '../theme/tokens';
 import { Icon } from './Icon';
@@ -66,16 +67,18 @@ export function QuestionBand(p: {
   const paneStyle = useAnimatedStyle(() => ({ opacity: pane.value }));
 
   const caption = !p.pane && !p.question && !p.waiting;
-  const box = useRef({ band: 0, caption: 0 });
+  const box = useRef({ band: 0, captionY: 0, captionH: 0 });
   const lift = () => {
-    if (box.current.band > 0 && box.current.caption > 0) p.onLift?.(box.current.band - box.current.caption);
+    const n = liftOf(box.current.band, box.current.captionY, box.current.captionH);
+    if (n !== null) p.onLift?.(n);
   };
   const onBand = (e: LayoutChangeEvent) => {
     box.current.band = e.nativeEvent.layout.height;
     lift();
   };
   const onCaption = (e: LayoutChangeEvent) => {
-    box.current.caption = e.nativeEvent.layout.y + e.nativeEvent.layout.height + space[3]; // Layer의 위 12 안쪽
+    box.current.captionY = e.nativeEvent.layout.y;
+    box.current.captionH = e.nativeEvent.layout.height;
     lift();
   };
 

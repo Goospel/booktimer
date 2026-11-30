@@ -297,6 +297,7 @@ export default function MarginNote() {
     if (c === null) return;
     restoreCaret.current = null;
     requestAnimationFrame(() => {
+      setField('thought'); // pick과 같은 까닭(REQ-474)
       textInput.current?.focus();
       textInput.current?.setSelection(c, c);
     });
@@ -554,6 +555,7 @@ export default function MarginNote() {
     // 시트가 내려간 뒤 생각 칸 끝에 커서
     setTimeout(() => {
       const n = textRef.current.length;
+      setField('thought'); // onFocus보다 keyboardWillShow가 먼저 와도 키보드 커밋이 접힌 줄로 한 번에 그려지게(REQ-474)
       textInput.current?.focus();
       textInput.current?.setSelection(n, n);
     }, 350);
@@ -791,7 +793,7 @@ export default function MarginNote() {
               },
             ]}
           >
-            {keyboard ? <Button kind="outline" full label="키보드 내리기" onPress={() => Keyboard.dismiss()} /> : null}
+            {keyboard ? <Button kind="outline" full tight label="키보드 내리기" onPress={() => Keyboard.dismiss()} /> : null}
             {rounds > 0 ? (
               <View style={{ flex: 1 }}>
                 <Button kind="outline" full label="질문 보기" onPress={openQuestions} />

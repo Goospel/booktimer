@@ -1108,17 +1108,18 @@ test('D14 · MaskedView import는 components/GoalDial.tsx 하나뿐(다른 파�
 // 쓰는 띠(68)도 질문 자리다 — 「AI 질문」 배지를 단다(REQ-461 · 계약 8). 띠 누름의 VoiceOver 라벨은 펼친 띠 · 쓰는 띠가 한 식이다
 const BAND = join('components', 'QuestionBand.tsx');
 const BAND_LABEL = 'accessibilityLabel={p.question ? `AI 질문: ${p.question}. 지금 답하는 질문` : (p.waiting ?? p.hint)}';
-const compactBadge = (s: string) => bodyOf(s, 'function Compact(').includes('<AiBadge />') && count(s, BAND_LABEL) === 1;
+const compactBadge = (s: string) => bodyOf(s, 'function Compact(').includes('<AiBadge />') && count(s, '<Compact ') === 1 && count(s, BAND_LABEL) === 1;
 test('REQ-461 · 쓰는 띠도 AiBadge와 같은 라벨 꼴을 쓴다(compact 갈래에서 AiBadge를 뺀 견본 · 라벨을 따로 단 견본은 잡힌다)', () => {
   const s = srcOf(BAND);
   expect(compactBadge(s)).toBe(true);
   const c = bodyOf(s, 'function Compact(');
   expect(compactBadge(s.replace(c, cut(c, '<AiBadge />', '<Badge label="질문" />')))).toBe(false);
   expect(compactBadge(cut(s, BAND_LABEL, 'accessibilityLabel={p.question ?? p.hint}'))).toBe(false);
+  expect(compactBadge(cut(s, '<Compact question={p.question} />', '<Txt v="aux">{p.question}</Txt>'))).toBe(false); // Compact를 죽은 코드로 둔 견본
 });
 
 // 접힘은 입력칸을 다시 마운트하지 않는다(REQ-462 — 비제어 입력이 defaultValue로 돌아가 쓰던 글 · 조합 음절이 사라진다).
-// 두 TextInput을 감싼 JSX 식의 머리(「{」부터 첫 「(」 · 「<」까지)와 key 값에 쓰는 모드 값(mode)이 없다 — 숨김은 display로만
+// 두 TextInput을 감싼 JSX 식의 머리(「{」부터 첫 「(」 · 「<」까지)와 key 값이 허용 목록 밖에 없다 — 숨김은 display로만
 function inputWrappers(s: string): string[] {
   const heads: string[] = [];
   for (const m of s.matchAll(/<TextInput\b/g)) {
@@ -1131,9 +1132,11 @@ function inputWrappers(s: string): string[] {
   }
   return heads;
 }
+// 허용 목록 — TextInput을 감싸는 JSX 식은 `{head.field ? ` 하나 · 화면의 key 값은 editorKey 하나(「{」 바로 뒤 줄바꿈 = 함수 몸통이라 뺀다).
 // key 값은 한 겹 안쪽 중괄호(템플릿 `${…}`)까지 본다
 const remounts = (s: string) =>
-  inputWrappers(s).some((h) => /\bmode\b/.test(h)) || [...s.matchAll(/\bkey=\{((?:[^{}]|\{[^{}]*\})*)\}/g)].some((m) => /\bmode\b/.test(m[1]));
+  inputWrappers(s).some((h) => !/^\{\s*\n/.test(h) && h !== '{head.field ? ') ||
+  [...s.matchAll(/\bkey=\{((?:[^{}]|\{[^{}]*\})*)\}/g)].some((m) => m[1] !== 'editorKey');
 test('REQ-462 · 접힘은 입력칸을 다시 마운트하지 않는다 — 옮긴 문장 · 생각 TextInput을 감싸는 조건식 · key에 writeMode 값이 없다(감싼 견본은 잡힌다)', () => {
   const s = srcOf(NOTE);
   expect(s.match(/<TextInput\b/g)).toHaveLength(2); // useRef<TextInputInstance>는 세지 않는다
@@ -1144,6 +1147,9 @@ test('REQ-462 · 접힘은 입력칸을 다시 마운트하지 않는다 — 옮
   expect(remounts(cut(s, /(<View\s+)key=\{editorKey\}/, '$1key={`${editorKey}-${mode.quote}`}'))).toBe(true);
   expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{mode.aiKey !== 'ink' && $2"))).toBe(true);
   expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{mode.quote === 'line' ? null : null}$1$2"))).toBe(false); // 감싸지 않은 옆 식은 걸리지 않는다
+  // 별칭(mode를 다른 이름에 담기) · 포커스 칸 key도 잡힌다 — 허용 목록이라 낱말을 바꿔도 빠지지 않는다
+  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, '$1{!collapsed && $2'))).toBe(true);
+  expect(remounts(cut(s, /(<TextInput\s+ref=\{textInput\})/, '$1 key={String(field)}'))).toBe(true);
 });
 
 // 진입 직후 덮는 것 0(T-183 · REQ-437) — 쪽지 화면 시트는 누른 결과로만 열린다: 마운트 때 시트 state는 null

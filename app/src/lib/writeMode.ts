@@ -27,6 +27,11 @@ export function writeMode(p: WriteInput): WriteMode {
   };
 }
 
+/** 판 0의 원고 끌어올림 = 띠 높이 − 캡션 아래끝. captionY는 onLayout y(부모 Layer의 위 안쪽 여백 12를 이미 담는다) · 아직 안 쟀으면 null */
+export function liftOf(bandH: number, captionY: number, captionH: number): number | null {
+  return bandH > 0 && captionH > 0 ? bandH - (captionY + captionH) : null;
+}
+
 /** 접힌 줄의 VoiceOver 라벨 — 화면 글은 한 줄 말줄임이어도 라벨은 전체 글(REQ-461) */
 export function quoteLineLabel(quote: string): string {
   return quote.trim() === '' ? '책에서 옮긴 문장' : `책에서 옮긴 문장: ${quote}`;

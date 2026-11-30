@@ -1,5 +1,5 @@
 // 쪽지 쓰는 모드(언어 3.4 「쓰는 모드 규칙」 넷 · 3.4b-9 I4.1 · 대안 b — 계획 U6).
-import { quoteLineLabel, writeMode, type WriteInput } from './writeMode';
+import { liftOf, quoteLineLabel, writeMode, type WriteInput } from './writeMode';
 
 const base: WriteInput = { keyboard: false, focus: null, hasQuoteField: true, picked: false, rounds: 0, waiting: false };
 const at = (p: Partial<WriteInput>) => writeMode({ ...base, ...p });
@@ -46,4 +46,12 @@ test('REQ-461 · 접힌 옮긴 문장 라벨은 「책에서 옮긴 문장: 」 
   expect(quoteLineLabel(q)).not.toBe(`책에서 옮긴 문장: ${q.slice(0, 26)}…`);
   expect(quoteLineLabel('')).toBe('책에서 옮긴 문장');
   expect(quoteLineLabel('  \n')).toBe('책에서 옮긴 문장');
+});
+
+test('판 0 끌어올림 — 띠 높이 − 캡션 아래끝(onLayout y는 Layer 위 12를 이미 담는다) · 기본 글자 112 · 12 · 22 → 78(초기값과 같아 마운트 튐 0)', () => {
+  expect(liftOf(112, 12, 22)).toBe(78);
+  expect(liftOf(112, 12, 22)).not.toBe(66); // 위 12를 두 번 센 견본은 잡힌다
+  expect(liftOf(150, 12, 44)).toBe(94); // 큰 글자 — 띠도 캡션도 자란다
+  expect(liftOf(0, 12, 22)).toBeNull(); // 아직 안 쟀다
+  expect(liftOf(112, 12, 0)).toBeNull();
 });
