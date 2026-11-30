@@ -1118,6 +1118,21 @@ test('U-268 · 줌 출발은 서재 · 도착은 책 화면 한 곳씩 · 닫기
   expect(zoomOk([...ALL, { rel: BOOK.replace('[id]', 'planted'), text: 'usePreventZoomTransitionDismissal({});' }])).toBe(false);
 });
 
+// U5b 리뷰 I1 — 도착 표적은 첫 렌더부터 있어야 한다. 불러오는 중 갈래가 일찍 돌아가면 표적이 없어 UIKit이 표지를 화면 전체로 키운다
+// (LinkZoomTransition.swift alignmentRectProvider → nil). 그래서 Book 본체에서 표적 앞의 `return (`은 화면을 그리는 하나뿐이어야 한다
+const targetFirst = (s: string) => {
+  const t = stripComments(s);
+  const at = t.indexOf('<Link.AppleZoomTarget>');
+  return at > 0 && count(t.slice(t.indexOf('export default function Book'), at), 'return (') === 1;
+};
+test('U-268 · 책 화면 줌 표적은 불러오기 전에도 그려진다 — 표적 앞 일찍 돌아가는 갈래 0(심은 견본은 잡힌다)', () => {
+  const real = srcOf(BOOK);
+  expect(targetFirst(real)).toBe(true);
+  const at = real.indexOf('\n  return (', real.indexOf('export default function Book')) + 1;
+  expect(at).toBeGreaterThan(1);
+  expect(targetFirst(`${real.slice(0, at)}  if (!book) {\n    return (\n      <Screen stacked />\n    );\n  }\n${real.slice(at)}`)).toBe(false);
+});
+
 // ── UI 개편 U6 ──
 
 // ── UI 개편 U7 ──

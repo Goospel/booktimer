@@ -21,7 +21,7 @@ import { useCoverTone } from '../../lib/coverTone';
 import { goalChoices, goalLinePieces, libraryGoalLine, progressOf, streakBars } from '../../lib/goalProgress';
 import { booklessSection, noteHref, pendingLeave, savedNotice } from '../../lib/marginSave';
 import { confirmedOf, loadDashboard, measureStore } from '../../lib/measureSync';
-import { bookMeta, metaChunks, SECTIONS, shelfSections } from '../../lib/shelf';
+import { bookHref, bookMeta, metaChunks, SECTIONS, shelfSections } from '../../lib/shelf';
 import { effectiveDashboard } from '../../lib/visibleDashboard';
 import { color, cover, layout, radius, space, type } from '../../theme/tokens';
 
@@ -294,10 +294,12 @@ function Bookless({ list, onRemoved }: { list: MarginSummary[]; onRemoved: (id: 
  *  누르면 표지가 책 머리로 커지는 시스템 줌 · 길게 누르면 시스템 맥락 메뉴(미리보기 카드 + 상태 셋 · 여백에 글쓰기 — 있는 기능의 지름길만, 책 빼기 없음) */
 function ShelfBook({ book, size, onStatus }: { book: MyBookSummary; size: 'XL' | 'L'; onStatus: (id: number, next: ShelfStatus) => void }) {
   const meta = bookMeta(book);
-  const maxMeta = 2 * 18 * Math.min(useWindowDimensions().fontScale, type.foot.maxScale); // 각주 줄 18 두 줄 — 큰 글자면 줄 높이도 따라 커진다
+  const { fontScale } = useWindowDimensions();
+  const line = (v: 'row' | 'aux' | 'foot', h: number) => h * Math.min(fontScale, type[v].maxScale); // 큰 글자면 줄 높이도 따라 커진다
+  const maxMeta = 2 * line('foot', 18); // 각주 줄 18 두 줄
   const wash = useCoverTone(book); // 사진 표지 평균색을 서재에서 먼저 구한다 — 책 화면 머리가 바로 쓴다
   return (
-    <Link href={`/book/${book.id}`} asChild>
+    <Link href={bookHref(book)} asChild>
       <Link.Trigger>
         <Pressable
           accessibilityRole="button"
@@ -331,7 +333,7 @@ function ShelfBook({ book, size, onStatus }: { book: MyBookSummary; size: 'XL' |
         </Pressable>
       </Link.Trigger>
       {/* 미리보기 카드(시안 .pv — 폭 250 · 위 156 씻김 안 표지 L · 아래 bg 면 12 16) · 줄은 시스템 글꼴(맥락 메뉴 — 언어 1.3.1) */}
-      <Link.Preview style={{ width: 250, height: 156 + 24 + 24 + (book.author ? 22 : 0) + (meta ? 18 : 0), backgroundColor: color.bg }}>
+      <Link.Preview style={{ width: 250, height: 156 + 24 + line('row', 24) + (book.author ? line('aux', 22) : 0) + (meta ? line('foot', 18) : 0), backgroundColor: color.bg }}>
         <View style={{ height: 156, alignItems: 'center', justifyContent: 'center', backgroundColor: wash }}>
           <Cover title={book.title} coverUrl={book.coverUrl} size="L" />
         </View>

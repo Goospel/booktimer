@@ -24,3 +24,17 @@ export function metaChunks(meta: string | undefined): string[] {
   const parts = meta ? meta.split(' · ') : [];
   return parts.map((s, i) => (i < parts.length - 1 ? `${s} ·` : s));
 }
+
+type Param = string | string[] | undefined;
+const first = (v: Param) => (Array.isArray(v) ? v[0] : v);
+
+/** 서재 → 책 화면 href — 제목 · 표지 주소를 실어 책 머리(줌 도착 표적)가 불러오기 전 첫 프레임부터 제 표지 · 씻김을 그린다(U5b 리뷰 I1) */
+export function bookHref(b: { id: number; title: string; coverUrl: string | null }) {
+  return { pathname: '/book/[id]' as const, params: { id: String(b.id), title: b.title, ...(b.coverUrl ? { cover: b.coverUrl } : {}) } };
+}
+
+/** bookHref가 실은 것 — 다른 길(알림 · 담기 · 깊은 링크)로 와 제목이 없으면 null */
+export function bookSeed(p: { title?: Param; cover?: Param }): { title: string; coverUrl: string | null } | null {
+  const title = first(p.title);
+  return title ? { title, coverUrl: first(p.cover) || null } : null;
+}

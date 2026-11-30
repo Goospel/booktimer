@@ -14,7 +14,7 @@ import type { BookLine, MarginSummary, ShelfStatus } from '../../api/types';
 import { Cover } from '../../components/Cover';
 import { confirmRemoveNote, NoteRow } from '../../components/NoteRow';
 import { OwlPlate } from '../../components/OwlPlate';
-import { Badge, base, Button, Notice, readColumn, RowGroup, Screen, SectionLabel, Txt, useStacked } from '../../components/ui';
+import { Badge, base, Button, Notice, readColumn, RowGroup, SectionLabel, Txt, useStacked } from '../../components/ui';
 import { animateTo, useReduced } from '../../lib/animate';
 import { arrivalSlots } from '../../lib/arrivalRoll';
 import { useCoverTone } from '../../lib/coverTone';
@@ -24,7 +24,7 @@ import { noteHref, pendingLeave, savedNotice } from '../../lib/marginSave';
 import { startFromBook } from '../../lib/measureStart';
 import { loadDashboard, measureStore } from '../../lib/measureSync';
 import { transitionFor } from '../../lib/motion';
-import { SECTIONS } from '../../lib/shelf';
+import { bookSeed, SECTIONS } from '../../lib/shelf';
 import { fade, shadow, washEdge } from '../../theme/surfaces';
 import { color, cover, layout, radius, space, type } from '../../theme/tokens';
 
@@ -35,8 +35,10 @@ const EDGE = 71; // 위 가장자리(언어 1.7-26)
 const tnum = { fontVariant: ['tabular-nums' as const] };
 
 export default function Book() {
-  const id = Number(useLocalSearchParams<{ id: string }>().id);
+  const params = useLocalSearchParams<{ id: string; title?: string; cover?: string }>();
+  const id = Number(params.id);
   const [book, setBook] = useState<BookLine | null>(null);
+  const head = book ?? bookSeed(params); // 서재가 실어 준 제목 · 표지 — 불러오기 전 첫 프레임의 표지 · 씻김(줌 도착 표적)
   const [notes, setNotes] = useState<MarginSummary[]>([]);
   const [loadError, setLoadError] = useState<{ message: string; notFound: boolean } | null>(null);
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -44,7 +46,7 @@ export default function Book() {
   const [starting, setStarting] = useState(false);
   const stacked = useStacked();
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const wash = useCoverTone(book);
+  const wash = useCoverTone(head);
   const insets = useSafeAreaInsets();
   const headTop = insets.top + space[8]; // 표지 위끝 = 상태 바 + 32(시안 y 80)
   const headHeight = headTop + cover.XXL.height + space[6];
@@ -95,31 +97,7 @@ export default function Book() {
     else if (r.started) router.dismissTo('/');
   }
 
-  if (!book) {
-    return (
-      <Screen stacked>
-        {loadError ? (
-          <Notice
-            tone="error"
-            message={loadError.message}
-            action={
-              loadError.notFound
-                ? { label: '서재로 돌아가기', onPress: () => router.back() }
-                : { label: '다시 불러오기', onPress: () => void load() }
-            }
-          />
-        ) : (
-          <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'center' }}>
-            <ActivityIndicator color={color.ink} />
-            <Txt v="aux" style={{ color: color.text2 }}>
-              불러오는 중이에요
-            </Txt>
-          </View>
-        )}
-      </Screen>
-    );
-  }
-
+  // 머리(줌 도착 표적)는 book 유무와 상관없이 한 번만 그린다 — 일찍 돌아가면 줌 시작 때 표적이 없어 표지가 화면 전체로 커진다(U5b 리뷰 I1 · 가드 U-268)
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
       <ScrollView
@@ -131,108 +109,131 @@ export default function Book() {
         {/* 씻김 머리 — 책 색은 표지와 이 면에만(원칙 4). 위 가장자리부터 표지 아래까지 · 아래 hairline */}
         <View style={{ height: headHeight, paddingTop: headTop, alignItems: 'center', backgroundColor: wash, borderBottomWidth: HAIR, borderBottomColor: color.line }}>
           <Link.AppleZoomTarget>
-            <View>
-              <Cover title={book.title} coverUrl={book.coverUrl} size="XXL" />
+            <View style={{ width: cover.XXL.width, height: cover.XXL.height }}>
+              {head ? <Cover title={head.title} coverUrl={head.coverUrl} size="XXL" /> : null}
             </View>
           </Link.AppleZoomTarget>
         </View>
 
         <View style={[readColumn, { paddingHorizontal: layout.gutter, paddingTop: space[5] }]}>
-          {notice ? (
-            <View style={{ marginBottom: space[4] }}>
-              <Notice message={notice.message} tone={notice.tone} />
-            </View>
-          ) : null}
-          <Txt v="title" numberOfLines={2} style={{ textAlign: 'center' }}>
-            {book.title}
-          </Txt>
-          {book.author ? (
-            <Txt v="aux" style={{ color: color.text2, textAlign: 'center', marginTop: space[1] }}>
-              {book.author}
-            </Txt>
-          ) : null}
-          {book.readSeconds >= 60 ? <ReadLine seconds={book.readSeconds} arrived={arrived} /> : null}
-          {book.isPublic ? (
-            <View style={{ marginTop: space[2], alignItems: 'center' }}>
-              <Badge label="공개 책" />
-            </View>
-          ) : null}
-
-          {/* 분할 키(언어 1.7-21) — 칸 셋 · 사이 8 · 고른 칸 = 눌린 칸(면 bg · 1 mark · 그림자 2″ · 600). 큰 글자면 세로 · 바꾸는 중 0.4 */}
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel="읽기 상태"
-            style={[{ marginTop: space[5], flexDirection: stacked ? 'column' : 'row', gap: space[2] }, statusBusy && { opacity: 0.4 }]}
-          >
-            {SECTIONS.map((s) => {
-              const selected = book.status === s.status;
-              return (
-                <Pressable
-                  key={s.status}
-                  accessibilityRole="radio"
-                  accessibilityLabel={s.title}
-                  accessibilityHint={selected ? undefined : '책 상태를 바꿔요'}
-                  accessibilityState={{ selected, disabled: statusBusy }}
-                  disabled={statusBusy}
-                  onPress={() => void changeStatus(s.status)}
-                  style={[
-                    base.segment,
-                    { borderRadius: radius.m, paddingHorizontal: space[1] },
-                    !stacked && { flex: 1 },
-                    selected
-                      ? { backgroundColor: color.bg, borderWidth: 1, borderColor: color.mark, boxShadow: shadow(scheme, 'pressed') }
-                      : { backgroundColor: color.bg2, borderWidth: HAIR, borderColor: color.line, boxShadow: shadow(scheme, 'key') },
-                  ]}
-                >
-                  {({ pressed }) => (
-                    <>
-                      {pressed && !selected ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.m, backgroundColor: color.pressInk }]} /> : null}
-                      <Txt v="key" w={selected ? 600 : undefined} numberOfLines={1} style={{ color: selected ? color.ink : color.text2 }}>
-                        {s.title}
-                      </Txt>
-                    </>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* 같은 일(새 쪽지)을 홈과 같은 말로 — 사용자 확정 2026-10-31(확인 질문 1). 보조 [읽기 시작] = 이 책으로 측정을 열고 홈으로(확인 질문 2 · REQ-275). 분할 키와 24로 가른다(개정 1 S2) */}
-          <View style={{ marginTop: space[6], flexDirection: stacked ? 'column' : 'row', gap: space[2] }}>
-            <View style={stacked ? undefined : { flex: 1.35 }}>
-              <Button kind="ink" label="여백에 글쓰기" icon="pencil" full onPress={() => router.push(noteHref(book.id))} />
-            </View>
-            <View style={stacked ? undefined : { flex: 1 }}>
-              <Button kind="outline" label="읽기 시작" lamp="off" full busy={starting} onPress={() => void startReading()} />
-            </View>
-          </View>
-
-          <View style={{ marginTop: space[8] }}>
-            <SectionLabel label="여백" count={notes.length > 0 ? `${notes.length}개` : undefined} />
-            {notes.length > 0 ? (
-              <RowGroup>
-                {notes.map((m) => (
-                  <NoteRow
-                    key={m.id}
-                    m={m}
-                    onPress={() => router.push(noteHref(book.id, m.id))}
-                    onDelete={() => confirmRemoveNote(m.id, { removed: () => setNotes((l) => l.filter((x) => x.id !== m.id)), failed: (message) => setNotice({ message, tone: 'error' }) })}
-                  />
-                ))}
-              </RowGroup>
+          {!book ? (
+            loadError ? (
+              <Notice
+                tone="error"
+                message={loadError.message}
+                action={
+                  loadError.notFound
+                    ? { label: '서재로 돌아가기', onPress: () => router.back() }
+                    : { label: '다시 불러오기', onPress: () => void load() }
+                }
+              />
             ) : (
-              // 채움 키는 위 「여백에 글쓰기」 하나 — 빈 묶음 안에 두지 않는다
-              <View style={{ marginTop: space[2] }}>
-                <OwlPlate size={56} />
-                <Txt v="row" style={{ marginTop: space[4] }}>
-                  아직 남긴 여백이 없어요
-                </Txt>
-                <Txt v="aux" style={{ color: color.text2, marginTop: space[2] }}>
-                  읽다가 마음에 남은 문장이나 생각을 적어 두세요. 쪽지를 쓰다가 AI에게 질문을 받을 수 있어요
+              <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'center', justifyContent: 'center' }}>
+                <ActivityIndicator color={color.ink} />
+                <Txt v="aux" style={{ color: color.text2 }}>
+                  불러오는 중이에요
                 </Txt>
               </View>
-            )}
-          </View>
+            )
+          ) : (
+            <>
+              {notice ? (
+                <View style={{ marginBottom: space[4] }}>
+                  <Notice message={notice.message} tone={notice.tone} />
+                </View>
+              ) : null}
+              <Txt v="title" numberOfLines={2} style={{ textAlign: 'center' }}>
+                {book.title}
+              </Txt>
+              {book.author ? (
+                <Txt v="aux" style={{ color: color.text2, textAlign: 'center', marginTop: space[1] }}>
+                  {book.author}
+                </Txt>
+              ) : null}
+              {book.readSeconds >= 60 ? <ReadLine seconds={book.readSeconds} arrived={arrived} /> : null}
+              {book.isPublic ? (
+                <View style={{ marginTop: space[2], alignItems: 'center' }}>
+                  <Badge label="공개 책" />
+                </View>
+              ) : null}
+
+              {/* 분할 키(언어 1.7-21) — 칸 셋 · 사이 8 · 고른 칸 = 눌린 칸(면 bg · 1 mark · 그림자 2″ · 600). 큰 글자면 세로 · 바꾸는 중 0.4 */}
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel="읽기 상태"
+                style={[{ marginTop: space[5], flexDirection: stacked ? 'column' : 'row', gap: space[2] }, statusBusy && { opacity: 0.4 }]}
+              >
+                {SECTIONS.map((s) => {
+                  const selected = book.status === s.status;
+                  return (
+                    <Pressable
+                      key={s.status}
+                      accessibilityRole="radio"
+                      accessibilityLabel={s.title}
+                      accessibilityHint={selected ? undefined : '책 상태를 바꿔요'}
+                      accessibilityState={{ selected, disabled: statusBusy }}
+                      disabled={statusBusy}
+                      onPress={() => void changeStatus(s.status)}
+                      style={[
+                        base.segment,
+                        { borderRadius: radius.m, paddingHorizontal: space[1] },
+                        !stacked && { flex: 1 },
+                        selected
+                          ? { backgroundColor: color.bg, borderWidth: 1, borderColor: color.mark, boxShadow: shadow(scheme, 'pressed') }
+                          : { backgroundColor: color.bg2, borderWidth: HAIR, borderColor: color.line, boxShadow: shadow(scheme, 'key') },
+                      ]}
+                    >
+                      {({ pressed }) => (
+                        <>
+                          {pressed && !selected ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.m, backgroundColor: color.pressInk }]} /> : null}
+                          <Txt v="key" w={selected ? 600 : undefined} numberOfLines={1} style={{ color: selected ? color.ink : color.text2 }}>
+                            {s.title}
+                          </Txt>
+                        </>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {/* 같은 일(새 쪽지)을 홈과 같은 말로 — 사용자 확정 2026-10-31(확인 질문 1). 보조 [읽기 시작] = 이 책으로 측정을 열고 홈으로(확인 질문 2 · REQ-275). 분할 키와 24로 가른다(개정 1 S2) */}
+              <View style={{ marginTop: space[6], flexDirection: stacked ? 'column' : 'row', gap: space[2] }}>
+                <View style={stacked ? undefined : { flex: 1.35 }}>
+                  <Button kind="ink" label="여백에 글쓰기" icon="pencil" full onPress={() => router.push(noteHref(book.id))} />
+                </View>
+                <View style={stacked ? undefined : { flex: 1 }}>
+                  <Button kind="outline" label="읽기 시작" lamp="off" full busy={starting} onPress={() => void startReading()} />
+                </View>
+              </View>
+
+              <View style={{ marginTop: space[8] }}>
+                <SectionLabel label="여백" count={notes.length > 0 ? `${notes.length}개` : undefined} />
+                {notes.length > 0 ? (
+                  <RowGroup>
+                    {notes.map((m) => (
+                      <NoteRow
+                        key={m.id}
+                        m={m}
+                        onPress={() => router.push(noteHref(book.id, m.id))}
+                        onDelete={() => confirmRemoveNote(m.id, { removed: () => setNotes((l) => l.filter((x) => x.id !== m.id)), failed: (message) => setNotice({ message, tone: 'error' }) })}
+                      />
+                    ))}
+                  </RowGroup>
+                ) : (
+                  // 채움 키는 위 「여백에 글쓰기」 하나 — 빈 묶음 안에 두지 않는다
+                  <View style={{ marginTop: space[2] }}>
+                    <OwlPlate size={56} />
+                    <Txt v="row" style={{ marginTop: space[4] }}>
+                      아직 남긴 여백이 없어요
+                    </Txt>
+                    <Txt v="aux" style={{ color: color.text2, marginTop: space[2] }}>
+                      읽다가 마음에 남은 문장이나 생각을 적어 두세요. 쪽지를 쓰다가 AI에게 질문을 받을 수 있어요
+                    </Txt>
+                  </View>
+                )}
+              </View>
+            </>
+          )}
         </View>
       </ScrollView>
       {/* 위 가장자리 71 — 씻김 머리 위에선 씻김색 · 지나면 바탕색(언어 1.7-26) · 아래 120(쌓는 화면은 앱이) */}
@@ -282,7 +283,7 @@ function RollDigit({ to, run, line }: { to: number; run: boolean; line: number }
   const reduced = useReduced();
   const y = useSharedValue(0);
   useEffect(() => {
-    if (run) animateTo(y, -to * line, transitionFor('plate', { reduced, prop: 'transform' }));
+    if (run || reduced) animateTo(y, -to * line, transitionFor('plate', { reduced, prop: 'transform' }));
   }, [run, to, line, reduced, y]);
   const roll = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   return (
