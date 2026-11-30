@@ -57,6 +57,11 @@ export function fade(scheme: Scheme, side: FadeSide): string {
   }
 }
 
+/** 위 가장자리 71을 씻김 머리 위에서는 씻김색으로(언어 1.7-26 — 책 화면) · wash = theme/wash의 #RRGGBB */
+export function washEdge(wash: string): string {
+  return `linear-gradient(to bottom, ${wash} 0px, ${wash} 47px, ${wash}00 71px)`;
+}
+
 /** 테이프 눈금 띠(언어 1.7-7 · 시안 G-home:130) — 한 주기 타일 셋을 띠 아래에 붙여 가로로만 되풀이: 1분 ink 1.5×20 / 480 · 10초 text2 1×12 / 80 · 1초 tick1 1×6 / 8 */
 export function tapeTicks(scheme: Scheme) {
   const { ink, text2, tick1 } = palette[scheme];

@@ -1155,6 +1155,54 @@ test('D14 · MaskedView import는 components/GoalDial.tsx 하나뿐(다른 파�
 });
 
 // ── UI 개편 U5b ──
+// 서재 표지 → 책 머리는 시스템 줌이다(언어 3.5 · 계획 9절) — 출발 Link.AppleZoom은 서재 한 곳 · 도착 Link.AppleZoomTarget은 책 화면 한 곳.
+// 하나를 지우면 줌이 소리 없이 보통 밀어 넣기가 된다. 끌어 닫기는 시스템 몸짓 그대로 — 막는 훅(usePreventZoomTransitionDismissal)은 쓰지 않는다
+const zoomOk = (all: { rel: string; text: string }[]) => {
+  const src = (rel: string) => stripComments(all.find((f) => f.rel === rel)?.text ?? '');
+  return count(src(LIBRARY), '<Link.AppleZoom>') === 1 && count(src(BOOK), '<Link.AppleZoomTarget>') === 1 &&
+    all.filter((f) => !f.rel.startsWith(SELF) && stripComments(f.text).includes('usePreventZoomTransitionDismissal')).length === 0;
+};
+test('U-268 · 줌 출발은 서재 · 도착은 책 화면 한 곳씩 · 닫기 몸짓을 막지 않는다(지운 견본 · 막는 훅을 심은 견본은 잡힌다)', () => {
+  expect(zoomOk(ALL)).toBe(true);
+  const swap = (rel: string, from: string, to: string) => ALL.map((f) => (f.rel === rel ? { ...f, text: f.text.split(from).join(to) } : f));
+  expect(zoomOk(swap(LIBRARY, '<Link.AppleZoom>', '<View>'))).toBe(false);
+  expect(zoomOk(swap(BOOK, '<Link.AppleZoomTarget>', '<View>'))).toBe(false);
+  expect(zoomOk([...ALL, { rel: BOOK.replace('[id]', 'planted'), text: 'usePreventZoomTransitionDismissal({});' }])).toBe(false);
+});
+
+// U5b 리뷰 I1 — 도착 표적은 첫 렌더부터 있어야 한다. 불러오는 중 갈래가 일찍 돌아가면 표적이 없어 UIKit이 표지를 화면 전체로 키운다
+// (LinkZoomTransition.swift alignmentRectProvider → nil). 그래서 Book 본체에서 표적 앞의 `return (`은 화면을 그리는 하나뿐이어야 한다
+const targetFirst = (s: string) => {
+  const t = stripComments(s);
+  const at = t.indexOf('<Link.AppleZoomTarget>');
+  const before = t.slice(t.indexOf('export default function Book'), at);
+  // 맨 바깥(들여쓰기 2칸) return은 화면을 그리는 하나뿐 — 안쪽 함수의 return은 4칸이라 섞이지 않는다
+  const topReturns = (before.match(/^ {2}(?:if\b[^\n]*)?return\b/gm) ?? []).length;
+  // 표적 바로 앞 몇 줄에 조건 감쌈(`? (` · `? <` · `&&`)이 없다
+  const near = before.split('\n').slice(-4).join('\n');
+  return at > 0 && count(before, 'return (') === 1 && topReturns === 1 && !/\?\s*[(<]|&&/.test(near);
+};
+test('U-268 · 책 화면 줌 표적은 불러오기 전에도 그려진다 — 표적 앞 일찍 돌아가는 갈래 0(심은 견본은 잡힌다)', () => {
+  const real = srcOf(BOOK);
+  expect(targetFirst(real)).toBe(true);
+  const at = real.indexOf('\n  return (', real.indexOf('export default function Book')) + 1;
+  expect(at).toBeGreaterThan(1);
+  expect(targetFirst(`${real.slice(0, at)}  if (!book) {\n    return (\n      <Screen stacked />\n    );\n  }\n${real.slice(at)}`)).toBe(false);
+  expect(targetFirst(`${real.slice(0, at)}  if (!book) return null;\n${real.slice(at)}`)).toBe(false); // 한 줄로 일찍 돌아감
+  const T = '<Link.AppleZoomTarget>';
+  const wrapped = real.replace(T, `{book ? (\n          ${T}`).replace('</Link.AppleZoomTarget>', '</Link.AppleZoomTarget>\n        ) : null}');
+  expect(wrapped).not.toBe(real);
+  expect(targetFirst(wrapped)).toBe(false); // 표적을 book 조건으로 감쌈
+});
+// U5b 리뷰 2회차 Minor 2 — 첫 프레임부터 표지 · 씻김: 서재가 제목 · 표지를 href로 실어 주고 책 화면이 그것을 첫 값으로 쓴다
+test('U-268 · 서재 href에 제목 · 표지를 싣고 책 화면이 bookSeed로 받는다(지운 견본은 잡힌다)', () => {
+  const wired = (lib: string, book: string) => stripComments(lib).includes('href={bookHref(') && stripComments(book).includes('bookSeed(params)');
+  const lib = srcOf(LIBRARY);
+  const book = srcOf(BOOK);
+  expect(wired(lib, book)).toBe(true);
+  expect(wired(lib.replace('href={bookHref(book)}', 'href={`/book/${book.id}`}'), book)).toBe(false);
+  expect(wired(lib, book.replace('book ?? bookSeed(params)', 'book'))).toBe(false);
+});
 
 // ── UI 개편 U6 ──
 
