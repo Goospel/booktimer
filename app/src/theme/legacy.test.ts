@@ -197,10 +197,24 @@ describe('legacy importer 목록(REQ-471)', () => {
     expect(extra("import * as L from '../theme/legacy';")).toEqual(['src/components/ui.tsx: *']); // namespace 꼴
     expect(extra("import legacy from '../theme/legacy';")).toEqual(['src/components/ui.tsx: default']); // default 꼴
   });
+
+  test('REQ-471 · 다리 파일 Cover.tsx는 legacy에서 cover · Stage만 가져온다(color를 심은 견본은 잡힌다)', () => {
+    const P = 'src/components/Cover.tsx';
+    const all = scanned();
+    const src = all.find((f) => f.path === P)!.text;
+    expect(BRIDGE_NAMES[P]).toEqual(['cover', 'Stage']);
+    expect(importedNames(src).sort()).toEqual(['Stage', 'cover']); // 옛 표지 크기(cover) · 옛 이니셜 단계(Stage) 둘
+    const planted = all.map((f) => (f.path === P ? { ...f, text: f.text.replace(/import \{([^}]*)\} from '\.\.\/theme\/legacy'/, "import { color,$1} from '../theme/legacy'") } : f));
+    expect(planted.find((f) => f.path === P)!.text).not.toBe(src); // 심기가 실제로 들어갔다
+    expect(bridgeLeaks(planted)).toEqual([`${P}: color`]);
+  });
 });
 
 // 다리 파일(안 옮긴 화면의 옛 단계 · 옛 표지 크기를 그려 주는 파일)이 legacy에서 가져와도 되는 이름 — U3a-1이 Cover.tsx를 더한다 · U9에서 지운다
-const BRIDGE_NAMES: Record<string, string[]> = { 'src/components/ui.tsx': ['type', 'stageStyle', 'Stage'] };
+const BRIDGE_NAMES: Record<string, string[]> = {
+  'src/components/ui.tsx': ['type', 'stageStyle', 'Stage'],
+  'src/components/Cover.tsx': ['cover', 'Stage'], // U3a-1 — 옛 크기 row · card · head의 상자와 이니셜 단계
+};
 /** legacy import 문들이 가져오는 이름(`type X` · `X as Y`는 X · `* as X`는 '*' · default는 'default') */
 function importedNames(text: string): string[] {
   const re = /import\s+(?:type\s+)?([^'";]*?)\s*from\s*['"](?:\.{1,2}\/)+(?:src\/)?(?:theme\/)?legacy['"]/g;
