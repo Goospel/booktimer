@@ -118,7 +118,7 @@ export const goalLinePieces = (line: string): string[] => line.split(' · ');
 
 /** 연속 막대(언어 1.7-11) — 지난 날 = 보인 연속에서 오늘 채움을 뺀 수(최대 12) · 오늘 막대 = 채움 ▸ 측정 중 ▸ 빈 */
 export function streakBars(progress: GoalProgress, measuring: boolean): { past: number; today: 'filled' | 'live' | 'empty' } {
-  const past = Math.min(12, progress.streak - (progress.filled ? 1 : 0));
+  const past = Math.min(12, Math.max(0, progress.streak - (progress.filled ? 1 : 0)));
   return { past, today: progress.filled ? 'filled' : measuring ? 'live' : 'empty' };
 }
 

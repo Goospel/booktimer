@@ -111,7 +111,6 @@ test('REQ-55 · fontsReady는 성공이면 참 · 실패면 참 · 진행 중이
 const LEGACY_IMPORTERS = [
   // U2b
   // U3a-2
-  'src/app/(tabs)/index.tsx',
   // U4
   'src/app/(tabs)/study.tsx',
   // U5a

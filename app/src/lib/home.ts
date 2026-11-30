@@ -7,6 +7,8 @@ import { cachedBook } from './marginSave';
 export interface HomeBox {
   bookId: number | null;
   title: string;
+  /** 하우징 저자 줄 — 원장 제목만 · 책 없이 재면 null(언어 1.10 ⑨) */
+  author: string | null;
   coverUrl: string | null;
   cover: boolean;
 }
@@ -18,12 +20,15 @@ export interface HomeBox {
 export function homeBox(d: Dashboard, measuring: boolean): HomeBox | null {
   if (measuring) {
     const a = d.activeBook;
-    if (a) return { bookId: a.id, title: a.title, coverUrl: a.coverUrl, cover: true };
-    return d.activeBookTitle ? { bookId: null, title: d.activeBookTitle, coverUrl: null, cover: true } : { bookId: null, title: '읽는 중', coverUrl: null, cover: false };
+    if (a) return { bookId: a.id, title: a.title, author: a.author, coverUrl: a.coverUrl, cover: true };
+    return d.activeBookTitle ? { bookId: null, title: d.activeBookTitle, author: null, coverUrl: null, cover: true } : { bookId: null, title: '읽는 중', author: null, coverUrl: null, cover: false };
   }
   const b = (d.recentBookId === null ? null : cachedBook(d, d.recentBookId)) ?? d.readingBooks[0] ?? d.wantToReadBooks[0] ?? d.finishedBooks?.[0] ?? null;
-  return b ? { bookId: b.id, title: b.title, coverUrl: b.coverUrl, cover: true } : null;
+  return b ? { bookId: b.id, title: b.title, author: b.author, coverUrl: b.coverUrl, cover: true } : null;
 }
+
+/** 홈 「여백에 글쓰기」 키(REQ-450 — 채움 키 화면당 하나) — 박스가 있으면 측정 키가 채움이라 보조, 빈 홈이면 채움 */
+export const writeKeyKind = (hasBox: boolean): 'ink' | 'outline' => (hasBox ? 'outline' : 'ink');
 
 /** 홈 블로그 칸(D14 · REQ-273 · F1 §4.1-3) — 최신 3편(제목 · 「이름 · 날짜」). 0편이면 빈 문구 · 못 읽었으면(null) 줄도 문구도 없다 — 「더 보기」는 화면이 늘 단다 */
 export function blogSection(posts: BlogPostRow[] | null): { rows: { id: number; title: string; meta: string }[]; empty: string | null } {

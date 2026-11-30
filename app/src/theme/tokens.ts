@@ -85,8 +85,9 @@ export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 12: 48 } a
 export const layout = { gutter: 20, sectionGap: 32, hit: 44, keyFull: 48, readMax: 640, studyTwoCol: 1144 } as const;
 
 export const cover = {
+  // 6번째는 #A0522D에서 어둡게(사용자 결정 2026-11-30) — 160° 빛 + 결이 겹친 글자 자리에서도 fg와 4.5 이상(cover.test). 웹 books/pure.ts와는 이제 다르다
   palette: [
-    '#7A2E28', '#233A57', '#2F4B3A', '#5B3A55', '#2C5C5E', '#A0522D',
+    '#7A2E28', '#233A57', '#2F4B3A', '#5B3A55', '#2C5C5E', '#8B4727',
     '#3E4A56', '#5A4632', '#4F5A2E', '#6B2C3E', '#2E3F66', '#3F5B45',
   ],
   fg: '#F5F0E6',

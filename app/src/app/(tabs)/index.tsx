@@ -1,17 +1,26 @@
-// 홈(책생글 A2 — F1 §4.1 안A · §4.6). 한 틀: 맨 위 얇은 종이 박스(표지 · 제목 · 「›」 · 외곽선 [읽기 시작]/[측정 종료] · 작은 글 — 빈 곳은 서재 탭)
-// → 알림 → 검정 「여백에 글쓰기」(박스 책 · 없으면 책 없는 쪽지) → 블로그 최신 3편 + 「더 보기」. 책이 하나도 없으면 박스 대신 소개 · 담기 단추(측정 중이면 박스가 위).
-// 날짜 줄 · 목표 줄 · 목표 시트 · 「다른 책」 · 큰 시계는 없다(목표 줄 · 시트는 서재 맨 위 — J66). 진입 직후 화면을 덮는 것은 0이다. 밀린 시간(부채)은 읽지도 그리지도 않는다(REQ-91).
+// 홈(앱 UI 개편 U3a-2 — 언어 3.3 홈 3판 · 1.7 · 1.10). 탭 틀(큰 제목 「오늘」 · 날짜 줄 오른쪽 연속) → 하우징 하나(1행 표지 M · 제목 · 저자 ↔ 측정 키 /
+// 2행 판독값 + 작은 글 ↔ 다이얼 / 3행 테이프 — 빈 곳은 서재 탭) → 알림 → 보조 키 「여백에 글쓰기」(박스 책 · 없으면 책 없는 쪽지) → 블로그 최신 3편 + 「더 보기」.
+// 책이 하나도 없으면 하우징 대신 소개 · 채움 키 「여백에 글쓰기」 · 담기 키 둘(측정 중이면 하우징이 위). 채움 키는 화면당 하나(REQ-450).
+// 목표 줄 · 목표 시트 · 「다른 책」은 없다(서재 맨 위 — J66). 진입 직후 화면을 덮는 것은 0이다. 밀린 시간(부채)은 읽지도 그리지도 않는다(REQ-91).
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
 import { blog, reading } from '../../api/client';
 import type { BlogPostRow } from '../../api/types';
 import { Cover } from '../../components/Cover';
-import { Button, Notice, Row, Screen, Txt, useStacked } from '../../components/ui';
-import { clockLabel, durationLabel } from '../../lib/format';
+import { Dial } from '../../components/gauge/Dial';
+import { Housing } from '../../components/gauge/Housing';
+import { MeasureKey } from '../../components/gauge/MeasureKey';
+import { Readout } from '../../components/gauge/Readout';
+import { StreakBars } from '../../components/gauge/StreakBars';
+import { Tape } from '../../components/gauge/Tape';
+import { Icon } from '../../components/Icon';
+import { TabScreen } from '../../components/TabScreen';
+import { Button, Notice, Row, RowGroup, SectionLabel, Txt, useStacked } from '../../components/ui';
+import { dialSegments, headerDateLabel, smallTextParts, streakBars } from '../../lib/gauge';
 import { boxGoalLabel, boxGoalText, progressOf, SESSION_CAP_MS, textChunks } from '../../lib/goalProgress';
-import { blogSection, type HomeBox, homeBox } from '../../lib/home';
+import { blogSection, type HomeBox, homeBox, writeKeyKind } from '../../lib/home';
 import { noteHref, savedNotice } from '../../lib/marginSave';
 import { ALREADY_STOPPED, startMeasure, stopMeasure } from '../../lib/measureStart';
 import { measureStore } from '../../lib/measureSync';
@@ -21,7 +30,7 @@ import { goalNoticeStep } from '../../lib/reminders';
 import { useMeasureDashboard } from '../../lib/useMeasureDashboard';
 import { useMeasureShortcut } from '../../lib/useMeasureShortcut';
 import { useWidgetIntent } from '../../lib/useWidgetIntent';
-import { color, cover, layout, space } from '../../theme/legacy';
+import { color, cover, layout, space } from '../../theme/tokens';
 
 type NoticeState = { message: string; tone?: 'info' | 'error' } | null;
 
@@ -92,18 +101,20 @@ export default function Home() {
 
   if (!dash || !progress) {
     return (
-      <Screen>
-        {loadError ? (
-          <Notice tone="error" message={loadError} action={{ label: '다시 불러오기', onPress: () => void load() }} />
-        ) : (
-          <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'center' }}>
-            <ActivityIndicator color={color.ink} />
-            <Txt v="L1" style={{ color: color.text }}>
-              불러오는 중이에요
-            </Txt>
-          </View>
-        )}
-      </Screen>
+      <TabScreen title="오늘" line={<DateLine now={now} streak={null} />}>
+        <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6] }}>
+          {loadError ? (
+            <Notice tone="error" message={loadError} action={{ label: '다시 불러오기', onPress: () => void load() }} />
+          ) : (
+            <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'center' }}>
+              <ActivityIndicator color={color.ink} />
+              <Txt v="aux" style={{ color: color.text2 }}>
+                불러오는 중이에요
+              </Txt>
+            </View>
+          )}
+        </View>
+      </TabScreen>
     );
   }
 
@@ -114,101 +125,116 @@ export default function Home() {
   const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} /> : null;
   // 한 return — 갈래마다 다른 틀이면 fiber 재사용 함정(T-256). 알림 칸은 하나이고 자리만 둘이다(박스가 있으면 박스 바로 아래 — F1 §4.1-1)
   return (
-    <Screen scroll>
-      {box ? <Box box={box} text={text} label={label} elapsed={elapsed} busy={busy} stacked={stacked} onMeasure={() => void measureButton?.()} /> : null}
-      {box ? noticeBand : null}
-      {rest === null ? <Intro /> : null}
-      {box ? null : noticeBand}
-      <Button kind="ink" label="여백에 글쓰기" onPress={() => router.push(noteHref(box?.bookId ?? null))} />
-      {rest === null ? <AddRow stacked={stacked} /> : null}
-      {rest === null && !measuring ? (
-        <>
-          <View style={{ height: layout.sectionGap }} />
-          <Button kind="text" label="책 없이 시간만 재기" busy={busy} onPress={() => void start(null, null)} />
-        </>
-      ) : null}
+    <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs)} />}>
+      <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6], gap: space[4] }}>
+        {box ? (
+          <Box box={box} text={text} label={label} elapsed={elapsed} busy={busy} stacked={stacked} today={progress.todaySeconds} goal={dash.todayGoalSeconds} onMeasure={() => void measureButton?.()} />
+        ) : null}
+        {box ? noticeBand : null}
+        {rest === null ? <Intro /> : null}
+        {box ? null : noticeBand}
+        <Button kind={writeKeyKind(box !== null)} full icon="pencil" label="여백에 글쓰기" onPress={() => router.push(noteHref(box?.bookId ?? null))} />
+        {rest === null ? <AddRow stacked={stacked} /> : null}
+        {rest === null && !measuring ? (
+          <View style={{ marginTop: space[4] }}>
+            <Button kind="text" label="책 없이 시간만 재기" busy={busy} onPress={() => void start(null, null)} />
+          </View>
+        ) : null}
+      </View>
       <Blog posts={posts} />
-    </Screen>
+    </TabScreen>
   );
 }
 
 const toLibrary = () => router.navigate('/library');
 
-/**
- * 홈 맨 위 박스(F1 §4.1 안A — paper2 · 모서리 0 · 안쪽 12 · 사이 16 · 높이 114). 면 전체 = 서재 탭, 안의 단추는 따로.
- * VoiceOver: 바깥 면은 요소가 아니고 제목 줄(제목 · 작은 글) · 단추 · (측정 중) 시계가 요소다(D7). 단추 둘레 8은 박스 누르기에서 뺀다(빗나간 탭 — hitSlop 금지).
- */
-function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | null; busy: boolean; stacked: boolean; onMeasure: () => void }) {
-  const { box, text, elapsed } = p;
+/** 큰 제목 위 한 줄 — 날짜(13/18 text2) · 오른쪽 연속 표식(값이 없는 날은 칸째 없다 — 언어 1.7-11) */
+function DateLine({ now, streak }: { now: number; streak: ReturnType<typeof streakBars> }) {
   return (
-    <Pressable accessible={false} onPress={toLibrary} style={{ backgroundColor: color.paper2 }}>
-      {({ pressed }) => (
-        <View style={[{ flexDirection: 'row', gap: space[4], padding: space[3] }, pressed && { backgroundColor: color.pressed }]}>
-          {box.cover ? <Cover title={box.title} coverUrl={box.coverUrl} size="card" /> : null}
-          <View style={{ flex: 1, minHeight: cover.card.height, justifyContent: 'space-between', gap: space[3] }}>
-            <View
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel={`${box.title}, ${p.label}`}
-              accessibilityHint="서재를 열어요"
-              onAccessibilityTap={toLibrary}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}
-            >
-              <Txt v="H3" numberOfLines={1} style={{ flex: 1 }}>
-                {box.title}
+    <View style={{ minHeight: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
+      <Txt v="foot" style={{ flexShrink: 1, color: color.text2, fontVariant: ['tabular-nums'] }}>
+        {headerDateLabel(now)}
+      </Txt>
+      {streak ? <StreakBars {...streak} /> : null}
+    </View>
+  );
+}
+
+/**
+ * 하우징 안(언어 1.7-1 — 틀은 Housing). 면 전체 = 서재 탭, 안의 키는 따로(둘레 8은 MeasureKey가 뺀다).
+ * VoiceOver: 바깥 면은 요소가 아니고 제목 줄(제목 · 작은 글) · 저자 · 키 · (측정 중) 판독값 · 다이얼이 요소다(D7). 작은 글 조각은 제목 줄 라벨이 읽는다.
+ */
+function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | null; busy: boolean; stacked: boolean; today: number; goal: number; onMeasure: () => void }) {
+  const { box, text, elapsed } = p;
+  const measuring = elapsed !== null;
+  const strong = smallTextParts(text).map((c) => c.strong);
+  const segments = dialSegments(p.today, p.goal, measuring);
+  return (
+    <Housing onPress={toLibrary}>
+      <View style={{ flexDirection: 'row', gap: space[3] }}>
+        {box.cover ? <Cover title={box.title} coverUrl={box.coverUrl} size="M" /> : null}
+        <View style={{ flex: 1, minWidth: 0, minHeight: cover.M.height, justifyContent: 'space-between', gap: space[2] }}>
+          <View
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={`${box.title}, ${p.label}`}
+            accessibilityHint="서재를 열어요"
+            onAccessibilityTap={toLibrary}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+          >
+            <Txt v="housing" numberOfLines={p.stacked ? 2 : 1} style={{ flexShrink: 1 }}>
+              {box.title}
+            </Txt>
+            <Icon name="chevron.right" tint={color.text2} />
+          </View>
+          <View style={p.stacked ? { gap: space[2] } : { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[2] }}>
+            {box.author ? (
+              <Txt v="foot" numberOfLines={1} style={[{ color: color.text2 }, !p.stacked && { flex: 1 }]}>
+                {box.author}
               </Txt>
-              <Txt v="L1" style={{ color: color.muted }} accessible={false}>
-                ›
-              </Txt>
-            </View>
-            <View style={p.stacked ? { gap: space[3], alignItems: 'flex-start' } : { flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
-              <View onStartShouldSetResponder={() => true} style={{ padding: space[2], margin: -space[2] }}>
-                <Button kind="outline" label={elapsed === null ? '읽기 시작' : '측정 종료'} busy={p.busy} onPress={p.onMeasure} />
-              </View>
-              {elapsed === null ? (
-                <View style={[{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space[1] }, !p.stacked && { flex: 1 }]}>
-                  {textChunks(text).map((s) => (
-                    <Txt key={s} v="T2" style={{ color: color.muted }} accessible={false}>
-                      {s}
-                    </Txt>
-                  ))}
-                </View>
-              ) : (
-                <View style={p.stacked ? undefined : { flex: 1 }}>
-                  <Txt v="H3" accessibilityLabel={`측정 중, ${durationLabel(elapsed)}`} style={{ fontVariant: ['tabular-nums'] }}>
-                    {clockLabel(elapsed)}
-                  </Txt>
-                  <Txt v="T2" style={{ color: color.muted }} accessible={false}>
-                    {text}
-                  </Txt>
-                </View>
-              )}
-            </View>
+            ) : null}
+            <MeasureKey measuring={measuring} busy={p.busy} onPress={p.onMeasure} />
           </View>
         </View>
-      )}
-    </Pressable>
+      </View>
+      <View style={{ marginTop: space[4], flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
+        <View style={{ flex: 1 }}>
+          <Readout elapsed={elapsed} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space[1] }}>
+            {textChunks(text).map((s, i) => (
+              <Txt key={s} v="aux" w={strong[i] ? 500 : undefined} accessible={false} style={{ color: strong[i] ? color.ink : color.text2 }}>
+                {s}
+              </Txt>
+            ))}
+          </View>
+        </View>
+        {segments ? <Dial segments={segments} todaySeconds={p.today} goal={p.goal} /> : null}
+      </View>
+      <Tape todaySeconds={p.today} goal={p.goal} measuring={measuring} />
+    </Housing>
   );
 }
 
-/** 새 계정 빈 홈 소개(결정 라 안A — F1 §4.1 「새 계정 빈 홈」) */
+/** 새 계정 빈 홈 소개(결정 라 안A — F1 §4.1 「새 계정 빈 홈」 · 문구 그대로 — REQ-478) */
 function Intro() {
   return (
-    <>
-      <Txt v="D2">읽은 것을 내 글로</Txt>
-      <Txt v="Q1" style={{ color: color.text }}>
+    <View style={{ gap: space[2] }}>
+      <Txt v="row" accessibilityRole="header">
+        읽은 것을 내 글로
+      </Txt>
+      <Txt v="aux" style={{ color: color.text2 }}>
         {`마음에 남은 문장과 생각을 여백에 적어 두세요. AI가 질문을 건네고, 다듬은 글은 ${SPACE}에 올려요`}
       </Txt>
-      <View style={{ gap: space[2], marginVertical: space[2] }}>
-        <Txt v="B2">1 읽는 책을 서재에 담아요</Txt>
-        <Txt v="B2">2 남은 문장과 생각을 여백에 적어요</Txt>
-        <Txt v="B2">{`3 다듬은 글을 ${SPACE}에 올려요`}</Txt>
+      <View style={{ gap: space[2], marginTop: space[2] }}>
+        <Txt v="aux">1 읽는 책을 서재에 담아요</Txt>
+        <Txt v="aux">2 남은 문장과 생각을 여백에 적어요</Txt>
+        <Txt v="aux">{`3 다듬은 글을 ${SPACE}에 올려요`}</Txt>
       </View>
-    </>
+    </View>
   );
 }
 
-/** 빈 홈 담기 입구 — 외곽선 둘 나란히(큰 글자면 세로 — 서재 담기 입구와 같은 꼴) */
+/** 빈 홈 담기 입구 — 보조 키 둘 나란히(큰 글자면 세로 — 서재 담기 입구와 같은 꼴) */
 function AddRow({ stacked }: { stacked: boolean }) {
   return (
     <View style={{ flexDirection: stacked ? 'column' : 'row', gap: stacked ? space[3] : space[4] }}>
@@ -222,29 +248,24 @@ function AddRow({ stacked }: { stacked: boolean }) {
   );
 }
 
-/** 블로그 칸(D14 · REQ-273 — F1 §4.1-3). 「더 보기」는 0편 · 못 읽음에도 조건 없이 단다(블로그 페이지가 글쓰기 입구다) */
+/** 블로그 칸(D14 · REQ-273 — 언어 1.7-12 · 14). 섹션 라벨 오른쪽 「더 보기」는 0편 · 못 읽음에도 조건 없이 단다(블로그 페이지가 글쓰기 입구다) */
 function Blog({ posts }: { posts: BlogPostRow[] | null }) {
   const s = blogSection(posts);
   return (
-    <View style={{ gap: space[2] }}>
-      <Txt v="H3" accessibilityRole="header">
-        {SPACE}
-      </Txt>
+    <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[8] }}>
+      <SectionLabel label={SPACE} link={{ label: '더 보기', onPress: () => router.push('/blog') }} />
       {s.rows.length > 0 ? (
-        <View>
+        <RowGroup>
           {s.rows.map((r) => (
             <Row key={r.id} title={r.title} meta={r.meta} onPress={() => router.push(`/blog/${r.id}`)} />
           ))}
-        </View>
+        </RowGroup>
       ) : null}
       {s.empty ? (
-        <Txt v="L1" style={{ color: color.text }}>
+        <Txt v="aux" style={{ color: color.text2 }}>
           {s.empty}
         </Txt>
       ) : null}
-      <View style={{ alignItems: 'flex-start' }}>
-        <Button kind="text" label="더 보기" onPress={() => router.push('/blog')} />
-      </View>
     </View>
   );
 }

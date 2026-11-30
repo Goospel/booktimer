@@ -32,8 +32,9 @@ export function shadow(scheme: Scheme, layer: ShadowLayer): string {
 }
 
 /** top = 위 71(47까지 꽉) · nav = 내비 가림 115(91까지 꽉 — opacity는 부품이) · bottom = 아래 120(96부터 꽉 — 쌓는 화면만, 탭 화면은 시스템)
- *  · left · right = 테이프 양 끝 56(하우징 면 bg2 → 투명). 높이 · 폭은 부품이 그 값으로 둔다(1.7-26 · 1.7-7) */
-export type FadeSide = 'top' | 'nav' | 'bottom' | 'left' | 'right';
+ *  · left · right = 테이프 양 끝 56(하우징 면 bg2 → 투명) · rollTop · rollBottom = 판독값 자리 위아래 8(시안 .roll mask — 하우징이 불투명이라 덮개로, D14).
+ *  높이 · 폭은 부품이 그 값으로 둔다(1.7-26 · 1.7-7 · 1.7-9) */
+export type FadeSide = 'top' | 'nav' | 'bottom' | 'left' | 'right' | 'rollTop' | 'rollBottom';
 
 export function fade(scheme: Scheme, side: FadeSide): string {
   const { bg, bg2 } = palette[scheme];
@@ -49,7 +50,23 @@ export function fade(scheme: Scheme, side: FadeSide): string {
       return `linear-gradient(to right, ${bg2}, ${bg2}00)`;
     case 'right':
       return `linear-gradient(to left, ${bg2}, ${bg2}00)`;
+    case 'rollTop':
+      return `linear-gradient(to bottom, ${bg2}, ${bg2}00)`;
+    case 'rollBottom':
+      return `linear-gradient(to top, ${bg2}, ${bg2}00)`;
   }
+}
+
+/** 테이프 눈금 띠(언어 1.7-7 · 시안 G-home:130) — 한 주기 타일 셋을 띠 아래에 붙여 가로로만 되풀이: 1분 ink 1.5×20 / 480 · 10초 text2 1×12 / 80 · 1초 tick1 1×6 / 8 */
+export function tapeTicks(scheme: Scheme) {
+  const { ink, text2, tick1 } = palette[scheme];
+  const tile = (c: string, w: number) => `linear-gradient(to right, ${c} 0px, ${c} ${w}px, ${c}00 ${w}px, ${c}00 100%)`;
+  return {
+    backgroundImage: `${tile(ink, 1.5)}, ${tile(text2, 1)}, ${tile(tick1, 1)}`,
+    backgroundSize: '480px 20px, 80px 12px, 8px 6px',
+    backgroundRepeat: 'repeat-x, repeat-x, repeat-x',
+    backgroundPosition: 'left bottom, left bottom, left bottom',
+  };
 }
 
 const LIGHT_160 = 'linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,0) 42%, rgba(0,0,0,.16))';

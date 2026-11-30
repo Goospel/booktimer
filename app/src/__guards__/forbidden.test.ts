@@ -1059,6 +1059,34 @@ test('REQ-456 · 표지 새 크기가 모두 coverLayout을 쓴다 — Cover.tsx
 });
 
 // ── UI 개편 U3a-2 ──
+// 홈 채움 키는 하우징의 측정 키 하나다(REQ-450 · 언어 1.1-3) — 「여백에 글쓰기」 kind는 writeKeyKind가 고른다(박스가 있으면 보조 · 빈 홈이면 채움). 화면에 kind="ink" 리터럴 0
+const HOME = join('app', '(tabs)', 'index.tsx');
+const homeKeysOk = (s: string) => count(s, '<MeasureKey') === 1 && count(s, 'kind="ink"') === 0 && count(s, 'kind={writeKeyKind(box !== null)}') === 1;
+test('REQ-450 · 홈 채움 키 — 측정 키 하나(<MeasureKey 1회) · 여백에 글쓰기 = writeKeyKind · kind="ink" 리터럴 0(심은 견본은 잡힌다)', () => {
+  const s = srcOf(HOME);
+  expect(homeKeysOk(s)).toBe(true);
+  expect(homeKeysOk(cut(s, 'kind={writeKeyKind(box !== null)}', 'kind="ink"'))).toBe(false); // 늘 채움
+  expect(homeKeysOk(cut(s, 'kind={writeKeyKind(box !== null)}', "kind={box ? 'outline' : 'ink'}"))).toBe(false); // 화면이 스스로 판정
+  expect(homeKeysOk(cut(s, '<MeasureKey', '<MeasureKey measuring={false} busy={false} onPress={() => undefined} />\n<MeasureKey'))).toBe(false); // 측정 키 둘
+  expect(homeKeysOk(`${s}\n<Button kind="ink" label="이어 쓰기" onPress={() => go()} />`)).toBe(false); // 채움 키 둘째
+  // 그 하나가 정말 채움 키인가 — MeasureKey.tsx 쪽 kind="ink" 1회(리뷰 M-1 ②)
+  const key = srcOf(join('components', 'gauge', 'MeasureKey.tsx'));
+  const keyInk = (k: string) => count(k, 'kind="ink"') === 1;
+  expect(keyInk(key)).toBe(true);
+  expect(keyInk(cut(key, 'kind="ink"', 'kind="outline"'))).toBe(false); // 측정 키가 보조로 내려감
+});
+
+// 다이얼 가운데 · 테이프엔 판독 글이 없다(REQ-449 · 언어 1.10 ① ⑥) — 오늘 시간은 작은 글 · 이번 측정은 판독값이 진다(세 번째 시계 0)
+const noReadText = (dial: string, tape: string) => !/<(?:Txt|Text)\b/.test(dial) && !tape.includes('clockLabel(') && !tape.includes('durationLabel(');
+test('REQ-449 · 다이얼 가운데 글 · 테이프 판독 글 없음 — Dial.tsx에 Txt · Text 0 · Tape.tsx에 clockLabel( 0(심은 견본은 잡힌다)', () => {
+  const dial = srcOf(join('components', 'gauge', 'Dial.tsx'));
+  const tape = srcOf(join('components', 'gauge', 'Tape.tsx'));
+  expect(noReadText(dial, tape)).toBe(true);
+  expect(noReadText(`${dial}\n<Txt v="gauge">32</Txt>`, tape)).toBe(false);
+  expect(noReadText(`${dial}\n<Text>/60</Text>`, tape)).toBe(false);
+  expect(noReadText(dial, `${tape}\n<Txt v="tick">{clockLabel(today)}</Txt>`)).toBe(false);
+  expect(noReadText(dial, `${tape}\n<Txt v="tick">{durationLabel(today)}</Txt>`)).toBe(false); // 「32분」 꼴 판독 글(리뷰 M-1 ③)
+});
 
 // ── UI 개편 U3b ──
 

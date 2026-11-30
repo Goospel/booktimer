@@ -1,6 +1,6 @@
 // 홈 판정(책생글 A2 — F1 §4.1 · §4.6 · REQ-226 · 270 · 273). 목록마다 다른 id · 제목을 둬 「어느 목록을 읽었나」를 가른다.
 import type { BlogPostRow, BookOption, Dashboard } from '../api/types';
-import { blogSection, homeBox } from './home';
+import { blogSection, homeBox, writeKeyKind } from './home';
 import { noteHref } from './marginSave';
 
 const book = (id: number, title: string, coverUrl: string | null = null): BookOption => ({ id, title, coverUrl, author: null });
@@ -27,9 +27,9 @@ function dash(p: Partial<Dashboard> = {}): Dashboard {
 }
 
 test('REQ-270 · 박스의 책(측정 전) — 최근에 잰 책(다 읽음 · 읽고 싶어요도) · 서재에 없으면 읽는 중 첫 책 · 읽는 중이 없으면 읽고 싶어요 · 그것도 없으면 다 읽음 첫 책 · 세 목록이 다 비면 null(빈 홈)', () => {
-  expect(homeBox(dash({ recentBookId: 3 }), false)).toEqual({ bookId: 3, title: '수레바퀴 아래서', coverUrl: 'https://img/3', cover: true });
+  expect(homeBox(dash({ recentBookId: 3 }), false)).toEqual({ bookId: 3, title: '수레바퀴 아래서', author: null, coverUrl: 'https://img/3', cover: true });
   expect(homeBox(dash({ recentBookId: 2 }), false)?.bookId).toBe(2);
-  expect(homeBox(dash({ recentBookId: 99 }), false)).toEqual({ bookId: 1, title: '데미안', coverUrl: 'https://img/1', cover: true });
+  expect(homeBox(dash({ recentBookId: 99 }), false)).toEqual({ bookId: 1, title: '데미안', author: null, coverUrl: 'https://img/1', cover: true });
   expect(homeBox(dash({ readingBooks: [] }), false)?.bookId).toBe(2);
   expect(homeBox(dash({ readingBooks: [], wantToReadBooks: [] }), false)?.bookId).toBe(3);
   expect(homeBox(dash({ readingBooks: [], wantToReadBooks: [], finishedBooks: [], recentBookId: 5 }), false)).toBeNull();
@@ -40,9 +40,25 @@ test('REQ-270 · 박스의 책(측정 전) — 최근에 잰 책(다 읽음 · �
 
 test('REQ-270 · 측정 중 박스 — 재는 책(activeBook) · 서재에 없는 책이면 원장 제목만(천 표지 · 책 칸 null) · 책 없이 재면 표지 없이 「읽는 중」', () => {
   const on = { hasActiveSession: true, activeStartedAt: '2026-11-12T10:00:00Z' };
-  expect(homeBox(dash({ ...on, activeBook: want[0], activeBookTitle: '싯다르타', recentBookId: 1 }), true)).toEqual({ bookId: 2, title: '싯다르타', coverUrl: null, cover: true });
-  expect(homeBox(dash({ ...on, activeBook: null, activeBookTitle: '지운 책' }), true)).toEqual({ bookId: null, title: '지운 책', coverUrl: null, cover: true });
-  expect(homeBox(dash({ ...on, activeBook: null, activeBookTitle: null, readingBooks: [], wantToReadBooks: [], finishedBooks: [] }), true)).toEqual({ bookId: null, title: '읽는 중', coverUrl: null, cover: false });
+  expect(homeBox(dash({ ...on, activeBook: want[0], activeBookTitle: '싯다르타', recentBookId: 1 }), true)).toEqual({ bookId: 2, title: '싯다르타', author: null, coverUrl: null, cover: true });
+  expect(homeBox(dash({ ...on, activeBook: null, activeBookTitle: '지운 책' }), true)).toEqual({ bookId: null, title: '지운 책', author: null, coverUrl: null, cover: true });
+  expect(homeBox(dash({ ...on, activeBook: null, activeBookTitle: null, readingBooks: [], wantToReadBooks: [], finishedBooks: [] }), true)).toEqual({ bookId: null, title: '읽는 중', author: null, coverUrl: null, cover: false });
+});
+
+test('REQ-270 · homeBox는 책 저자를 싣는다 — 측정 중 재는 책 · 측정 전 그 책 · 원장 제목만이면 null', () => {
+  const hesse = { id: 7, title: '데미안', coverUrl: null, author: '헤르만 헤세' };
+  const kafka = { id: 8, title: '성', coverUrl: null, author: '프란츠 카프카' };
+  const on = { hasActiveSession: true, activeStartedAt: '2026-11-12T10:00:00Z' };
+  expect(homeBox(dash({ ...on, activeBook: kafka, activeBookTitle: '성', readingBooks: [hesse], recentBookId: 7 }), true)?.author).toBe('프란츠 카프카'); // 재는 책 — 최근 책이 아니다
+  expect(homeBox(dash({ readingBooks: [hesse], recentBookId: 7 }), false)?.author).toBe('헤르만 헤세');
+  expect(homeBox(dash({ readingBooks: [hesse, kafka], recentBookId: 8 }), false)?.author).toBe('프란츠 카프카');
+  expect(homeBox(dash({ ...on, activeBook: null, activeBookTitle: '지운 책', readingBooks: [hesse] }), true)?.author).toBeNull(); // 원장 제목만
+  expect(homeBox(dash({ ...on, activeBook: null, activeBookTitle: null }), true)?.author).toBeNull(); // 책 없이 재기
+});
+
+test('REQ-450 · 홈 채움 키 — 박스가 있으면 측정 키 하나(여백에 글쓰기 = 보조) · 빈 홈은 여백에 글쓰기 하나', () => {
+  expect(writeKeyKind(true)).toBe('outline');
+  expect(writeKeyKind(false)).toBe('ink');
 });
 
 test('REQ-226 · 박스 책 없으면 margin/none — 빈 홈 · 책 없이 재는 중 · 서재에 없는 책 → /margin/none, 박스 책 1 → /margin/1', () => {
