@@ -108,6 +108,7 @@ test('REQ-503 · 한도를 넘으면 들은 말 뒤를 자르고 자른 수를 �
   const r = appendSpoken('1234567', 'a😀', 10); // 자리 2 = 'a' + 높은 서로게이트 — 반쪽을 남기지 않는다
   expect(r).toEqual({ text: '1234567 a', cut: 2 });
   expect(/[\uD800-\uDBFF]$/.test(r.text)).toBe(false);
+  expect(appendSpoken('12345678', '😀', 10)).toEqual({ text: '12345678', cut: 2 }); // 반쪽을 빼니 자리 0 — 이음표만 붙이지 않는다
 });
 
 test('REQ-505 · 듣기 설정은 ko-KR · 기기 안 인식 필수 · 연속 · 중간 결과 · 문장부호 · 받아쓰기 힌트 · 대안 1 · 어휘 힌트는 제목 · 저자(빈 값은 뺀다) · 무음 멈춤 30초', () => {
