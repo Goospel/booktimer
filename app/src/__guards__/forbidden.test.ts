@@ -1079,5 +1079,30 @@ test('D14 · MaskedView import는 components/GoalDial.tsx 하나뿐(다른 파�
 // ── UI 개편 U6 ──
 
 // ── UI 개편 U7 ──
+// 채움 키는 화면당 0~1(언어 1.1-3 · REQ-450) — 설정 · 담기 · 로그인은 0(검색은 키보드 「찾기」 · 브랜드 버튼은 키 규칙 밖).
+// 계정 삭제는 세지 않는다 — 앱 계정 · 웹 계정 갈래가 서로 배타라 리터럴 2가 화면의 1이다(수동 D3 · 버리는 계정)
+const NO_FILL = [join('app', 'add.tsx'), join('app', '(tabs)', 'settings.tsx'), join('app', '(auth)', 'login.tsx')];
+test('REQ-450 · 설정 · 담기 · 로그인 채움 키 0 — kind="ink" 리터럴 0(심은 견본은 잡힌다)', () => {
+  for (const rel of NO_FILL) expect([rel, count(srcOf(rel), 'kind="ink"')]).toEqual([rel, 0]);
+  for (const rel of NO_FILL) {
+    const src = srcOf(rel);
+    const planted = src.replace('kind="outline"', 'kind="ink"');
+    expect([rel, planted !== src, count(planted, 'kind="ink"')]).toEqual([rel, true, 1]); // 화면마다 보조 키가 있어 심기가 실제로 들어간다
+  }
+});
+
+// D1 기기(2026-11-30) — Linking.openURL의 거부를 아무도 받지 않아 개발 빌드 빨간 알림(`Unable to open URL…`).
+// 링크는 lib/openUrl(거부 → false)로만 연다. 여백 쓰기(margin)는 U6이 화면을 옮기며 openUrl로 바꾸고 이 skip을 지운다
+const OPEN_URL: Row = { id: 'D1 openURL', pattern: /\bLinking\.openURL\(/, skip: [join('lib', 'openUrl.ts'), join('app', 'margin')], planted: "onPress={() => void Linking.openURL('https://booktimer.app/terms')}", strip: true };
+test('D1 · 앱 소스에 Linking.openURL( 직접 호출 0 — openUrl로만(심은 견본 · await 꼴은 잡히고 주석은 안 잡힌다)', () => {
+  expect(hits(OPEN_URL)).toEqual([]);
+  const at = (text: string) => hits(OPEN_URL, [{ rel: join('app', 'planted.tsx'), text }]);
+  expect(at(OPEN_URL.planted)).toHaveLength(1);
+  expect(at('await Linking.openURL(`mailto:${CONTACT}`);')).toHaveLength(1);
+  expect(at('// 옛 코드는 Linking.openURL(…)을 바로 불렀다')).toEqual([]);
+  for (const rel of [join('app', '(tabs)', 'settings.tsx'), join('app', '(auth)', 'login.tsx'), join('app', 'account-delete.tsx')]) {
+    expect([rel, count(srcOf(rel), 'openUrl(') > 0]).toEqual([rel, true]); // 링크가 있던 화면이 실제로 openUrl을 쓴다 — 링크를 지워 초록이 되지 않게
+  }
+});
 
 // ── UI 개편 U8 ──
