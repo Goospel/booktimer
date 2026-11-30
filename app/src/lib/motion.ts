@@ -38,3 +38,13 @@ export function transitionFor(name: SpringName, o: { reduced: boolean; prop: 'tr
   if (!o.reduced) return { type: 'spring', config: springOf(name) };
   return o.prop === 'transform' ? { type: 'instant' } : { type: 'timing', duration: 150, easing: 'linear' };
 }
+
+/** 대기 ↔ 측정 중 두 겹 교대 거리(언어 1.7-2 측정 키 · 1.7-10 작은 글 · 1.7-9 판독값은 제자리) — 대기 겹은 위로 out만큼 나가고 측정 중 겹은 아래 in에서 0으로 */
+export const SWAP = { key: { out: 10, in: 10 }, caption: { out: 6, in: 8 }, still: { out: 0, in: 0 } } as const;
+export type SwapDist = { readonly out: number; readonly in: number };
+
+/** 겹의 translateY — t = 측정 중 쪽 진행(0 대기 · 1 측정 중). useAnimatedStyle 안에서 부르므로 worklet */
+export function swapY(layer: 'idle' | 'run', t: number, d: SwapDist): number {
+  'worklet';
+  return layer === 'idle' ? 0 - d.out * t : d.in * (1 - t); // 0 − : 쉴 때 −0이 아니라 0
+}
