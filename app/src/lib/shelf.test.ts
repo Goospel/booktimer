@@ -1,5 +1,5 @@
 // 서재 세 단(REQ-121 · 122 — PR-G 사양 §5.1). 낱말은 앱 것이고 서버 statusLabel이 아니다.
-import { bookMeta, metaChunks, SECTIONS, shelfSections } from './shelf';
+import { bookHref, bookMeta, bookSeed, metaChunks, SECTIONS, shelfSections } from './shelf';
 
 type B = { id: number; status: 'READING' | 'FINISHED' | 'WANT_TO_READ'; statusLabel?: string };
 
@@ -49,4 +49,17 @@ test('S4 · metaChunks — 「 · 」에서만 나누고 구분점은 앞 조각
   expect(metaChunks('a·b')).toEqual(['a·b']); // 띄어 쓴 구분점에서만(양성 대조)
   const m = bookMeta({ seconds: 4 * 3600 + 5 * 60, storyCount: 6 })!;
   expect(metaChunks(m).join(' ').replace(/ /g, ' ')).toBe(m); // 글은 bookMeta 그대로
+});
+
+// U5b 리뷰 I1 — 줌 도착 표적은 첫 프레임부터 있어야 한다. 서재가 아는 제목 · 표지 주소를 href에 실어 책 화면 머리가 불러오기 전에 그린다
+test('U-268 · 서재 href가 실은 제목 · 표지가 책 화면 머리로 그대로 돌아온다(천 표지는 null · 실은 게 없으면 null)', () => {
+  const photo = { id: 7, title: '데미안', coverUrl: 'https://example.test/c.jpg?a=1&b=2' };
+  expect(bookHref(photo).pathname).toBe('/book/[id]');
+  expect(bookHref(photo).params.id).toBe('7');
+  expect(bookSeed(bookHref(photo).params)).toEqual({ title: '데미안', coverUrl: 'https://example.test/c.jpg?a=1&b=2' });
+  expect(bookSeed(bookHref({ id: 8, title: '수레바퀴 아래서', coverUrl: null }).params)).toEqual({ title: '수레바퀴 아래서', coverUrl: null });
+  const deep: { id: string; title?: string } = { id: '7' }; // 알림 · 담기 · 깊은 링크로 온 길 — 머리는 빈 XXL 상자(표적은 그대로 있다)
+  expect(bookSeed(deep)).toBeNull();
+  expect(bookSeed({ ...deep, title: '' })).toBeNull();
+  expect(bookSeed({ title: ['데미안', '다른 값'], cover: ['', 'x'] })).toEqual({ title: '데미안', coverUrl: null }); // 같은 이름이 둘이면 첫 값
 });

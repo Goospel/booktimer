@@ -1089,6 +1089,58 @@ test('REQ-449 · 다이얼 가운데 글 · 테이프 판독 글 없음 — Dial
 });
 
 // ── UI 개편 U3b ──
+// 액세서리는 측정 중일 때만(REQ-477 · 언어 1.10 ④) — 탭 틀이 측정 가게 판정(useMeasureAccessory → accessoryOf)이 있을 때만 단다 · 「측정 종료」 단추 0(사양 결정 6)
+const accessoryOk = (layout: string, acc: string) =>
+  layout.includes('const acc = useMeasureAccessory();') &&
+  count(layout, '<NativeTabs.BottomAccessory>') === 1 &&
+  /\{acc \? \(\s*<NativeTabs\.BottomAccessory>\s*<Accessory acc=\{acc\} \/>/.test(layout) &&
+  layout.includes('minimizeBehavior="onScrollDown"') &&
+  acc.includes('accessoryOf(effectiveDashboard(') &&
+  acc.includes('onPress={() => router.navigate(acc.href)}') && // 누르면 측정 중인 탭으로(REQ-477 — U3b 리뷰 2 Minor 2)
+  !/stopMeasure|측정 종료/.test(acc);
+test('REQ-477 · 액세서리는 측정 중일 때만 · 탭 최소화 onScrollDown · 액세서리에 측정 종료 0(늘 다는 견본 · 종료 단추 견본은 잡힌다)', () => {
+  const layout = srcOf(join('app', '(tabs)', '_layout.tsx'));
+  const acc = srcOf(join('components', 'Accessory.tsx'));
+  expect(accessoryOk(layout, acc)).toBe(true);
+  expect(accessoryOk(cut(layout, /\{acc \? \(\s*<NativeTabs\.BottomAccessory>/, '{true ? (<NativeTabs.BottomAccessory>'), acc)).toBe(false); // 늘 단다
+  expect(accessoryOk(cut(layout, 'minimizeBehavior="onScrollDown"', ''), acc)).toBe(false);
+  expect(accessoryOk(layout, `${acc}\n<Button kind="text" label="측정 종료" onPress={() => void stopMeasure(deps, 'reading')} />`)).toBe(false);
+  expect(accessoryOk(layout, cut(acc, 'accessoryOf(effectiveDashboard(', 'accessoryOf(('))).toBe(false); // 보이는 대시보드를 건너뜀
+  expect(accessoryOk(layout, cut(acc, 'router.navigate(acc.href)', "router.navigate('/')"))).toBe(false); // 늘 홈으로
+});
+
+// 하우징 안 달성 알림의 글은 lib 하나(REQ-178 — goalNoticeStep → goalBody) — 홈 · 테이프가 달성 글을 짓지 않는다
+test('REQ-178 · 홈 · 테이프에 달성 글자 0 — goalBody · 「목표를 채웠어요」(심은 견본은 잡힌다)', () => {
+  const own = (s: string) => !/goalBody|목표를 채웠어요/.test(s);
+  for (const rel of [HOME, join('components', 'gauge', 'Tape.tsx')]) {
+    const s = srcOf(rel);
+    expect(own(s)).toBe(true);
+    expect(own(`${s}\nsetGoalNote(goalBody(progress.streak));`)).toBe(false);
+    expect(own(`${s}\nsetGoalNote('오늘 목표를 채웠어요');`)).toBe(false);
+  }
+});
+
+// 계기는 하나(원칙 1.1-1 · U3b 리뷰) — 판독값 훅과 액세서리는 같은 1초 틱(useSecondTick — 시작 시각의 초 경계)만 쓴다. 따로 setInterval을 돌리면 같은 화면에서 1초 엇갈린다.
+// 달성 success는 달성 글(goalNoticeStep().message)을 따른다 — 화면이 채움 전환을 따로 셈하면 목표를 낮춘 관측에서 글과 햅틱이 갈린다
+const oneTick = (s: string) => s.includes('useSecondTick(') && !/setInterval\(/.test(s);
+test('U3b · 판독값 훅 · 액세서리는 useSecondTick 하나 · 홈 달성 햅틱 = 달성 글(심은 setInterval · 따로 셈 견본은 잡힌다)', () => {
+  for (const rel of [join('lib', 'useMeasureDashboard.ts'), join('components', 'Accessory.tsx')]) {
+    const s = srcOf(rel);
+    expect(oneTick(s)).toBe(true);
+    expect(oneTick(`${s}\nconst id = setInterval(() => setNow(Date.now()), 1000);`)).toBe(false);
+  }
+  // 판독값 훅은 정의 줄에도 'useSecondTick('이 있어 위 검사로는 호출이 빠져도 통과한다 — 호출 · 경계 지연을 따로 센다(U3b 리뷰 2 Minor 1)
+  const hook = srcOf(join('lib', 'useMeasureDashboard.ts'));
+  const CALL = 'useSecondTick(activeAt';
+  const EDGE = '}, secondTickDelay(startedAt, Date.now()));';
+  const hookOk = (s: string) => count(s, CALL) === 1 && count(s, EDGE) === 1;
+  expect(hookOk(hook)).toBe(true);
+  expect(hookOk(cut(hook, CALL, 'void (activeAt'))).toBe(false); // 호출이 빠짐 — 판독값이 멈춘다
+  expect(hookOk(cut(hook, EDGE, '}, 1000);'))).toBe(false); // 고정 1초 — 두 시계가 엇갈린다
+  const home = srcOf(HOME);
+  expect(count(home, 'met: step.message !== null')).toBe(1);
+  expect(count(cut(home, 'met: step.message !== null', 'met: progress.filled'), 'met: step.message !== null')).toBe(0);
+});
 
 // ── UI 개편 U4 ──
 
@@ -1103,6 +1155,54 @@ test('D14 · MaskedView import는 components/GoalDial.tsx 하나뿐(다른 파�
 });
 
 // ── UI 개편 U5b ──
+// 서재 표지 → 책 머리는 시스템 줌이다(언어 3.5 · 계획 9절) — 출발 Link.AppleZoom은 서재 한 곳 · 도착 Link.AppleZoomTarget은 책 화면 한 곳.
+// 하나를 지우면 줌이 소리 없이 보통 밀어 넣기가 된다. 끌어 닫기는 시스템 몸짓 그대로 — 막는 훅(usePreventZoomTransitionDismissal)은 쓰지 않는다
+const zoomOk = (all: { rel: string; text: string }[]) => {
+  const src = (rel: string) => stripComments(all.find((f) => f.rel === rel)?.text ?? '');
+  return count(src(LIBRARY), '<Link.AppleZoom>') === 1 && count(src(BOOK), '<Link.AppleZoomTarget>') === 1 &&
+    all.filter((f) => !f.rel.startsWith(SELF) && stripComments(f.text).includes('usePreventZoomTransitionDismissal')).length === 0;
+};
+test('U-268 · 줌 출발은 서재 · 도착은 책 화면 한 곳씩 · 닫기 몸짓을 막지 않는다(지운 견본 · 막는 훅을 심은 견본은 잡힌다)', () => {
+  expect(zoomOk(ALL)).toBe(true);
+  const swap = (rel: string, from: string, to: string) => ALL.map((f) => (f.rel === rel ? { ...f, text: f.text.split(from).join(to) } : f));
+  expect(zoomOk(swap(LIBRARY, '<Link.AppleZoom>', '<View>'))).toBe(false);
+  expect(zoomOk(swap(BOOK, '<Link.AppleZoomTarget>', '<View>'))).toBe(false);
+  expect(zoomOk([...ALL, { rel: BOOK.replace('[id]', 'planted'), text: 'usePreventZoomTransitionDismissal({});' }])).toBe(false);
+});
+
+// U5b 리뷰 I1 — 도착 표적은 첫 렌더부터 있어야 한다. 불러오는 중 갈래가 일찍 돌아가면 표적이 없어 UIKit이 표지를 화면 전체로 키운다
+// (LinkZoomTransition.swift alignmentRectProvider → nil). 그래서 Book 본체에서 표적 앞의 `return (`은 화면을 그리는 하나뿐이어야 한다
+const targetFirst = (s: string) => {
+  const t = stripComments(s);
+  const at = t.indexOf('<Link.AppleZoomTarget>');
+  const before = t.slice(t.indexOf('export default function Book'), at);
+  // 맨 바깥(들여쓰기 2칸) return은 화면을 그리는 하나뿐 — 안쪽 함수의 return은 4칸이라 섞이지 않는다
+  const topReturns = (before.match(/^ {2}(?:if\b[^\n]*)?return\b/gm) ?? []).length;
+  // 표적 바로 앞 몇 줄에 조건 감쌈(`? (` · `? <` · `&&`)이 없다
+  const near = before.split('\n').slice(-4).join('\n');
+  return at > 0 && count(before, 'return (') === 1 && topReturns === 1 && !/\?\s*[(<]|&&/.test(near);
+};
+test('U-268 · 책 화면 줌 표적은 불러오기 전에도 그려진다 — 표적 앞 일찍 돌아가는 갈래 0(심은 견본은 잡힌다)', () => {
+  const real = srcOf(BOOK);
+  expect(targetFirst(real)).toBe(true);
+  const at = real.indexOf('\n  return (', real.indexOf('export default function Book')) + 1;
+  expect(at).toBeGreaterThan(1);
+  expect(targetFirst(`${real.slice(0, at)}  if (!book) {\n    return (\n      <Screen stacked />\n    );\n  }\n${real.slice(at)}`)).toBe(false);
+  expect(targetFirst(`${real.slice(0, at)}  if (!book) return null;\n${real.slice(at)}`)).toBe(false); // 한 줄로 일찍 돌아감
+  const T = '<Link.AppleZoomTarget>';
+  const wrapped = real.replace(T, `{book ? (\n          ${T}`).replace('</Link.AppleZoomTarget>', '</Link.AppleZoomTarget>\n        ) : null}');
+  expect(wrapped).not.toBe(real);
+  expect(targetFirst(wrapped)).toBe(false); // 표적을 book 조건으로 감쌈
+});
+// U5b 리뷰 2회차 Minor 2 — 첫 프레임부터 표지 · 씻김: 서재가 제목 · 표지를 href로 실어 주고 책 화면이 그것을 첫 값으로 쓴다
+test('U-268 · 서재 href에 제목 · 표지를 싣고 책 화면이 bookSeed로 받는다(지운 견본은 잡힌다)', () => {
+  const wired = (lib: string, book: string) => stripComments(lib).includes('href={bookHref(') && stripComments(book).includes('bookSeed(params)');
+  const lib = srcOf(LIBRARY);
+  const book = srcOf(BOOK);
+  expect(wired(lib, book)).toBe(true);
+  expect(wired(lib.replace('href={bookHref(book)}', 'href={`/book/${book.id}`}'), book)).toBe(false);
+  expect(wired(lib, book.replace('book ?? bookSeed(params)', 'book'))).toBe(false);
+});
 
 // ── UI 개편 U6 ──
 // 쓰는 띠(68)도 질문 자리다 — 「AI 질문」 배지를 단다(REQ-461 · 계약 8). 띠 누름의 VoiceOver 라벨은 펼친 띠 · 쓰는 띠가 한 식이다

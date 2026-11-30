@@ -115,7 +115,6 @@ const LEGACY_IMPORTERS = [
   'src/app/(tabs)/study.tsx',
   // U5a
   // U5b
-  'src/app/book/[id].tsx',
   // U6
   // U7
   // U8
