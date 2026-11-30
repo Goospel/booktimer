@@ -1204,7 +1204,8 @@ const studyOneRow = (s: string) =>
   !s.includes('lamp=') &&
   !s.includes('label="측정 종료"') &&
   count(s, '<TabScreen') === 2 &&
-  !/<(Housing|Animated\.View)\b[^>]*\bkey=/.test(s);
+  !/<(Housing|Animated\.View)\b[^>]*\bkey=/.test(s) &&
+  !/\bkey=\{[^}]*\bmeasuring\b/.test(s); // 어느 감쌈이든 측정을 key로 쓰면 1행이 다시 생긴다(화살표 속성 뒤 · 바깥 View 포함)
 test('REQ-463 · 공부 측정 전 · 측정 중이 같은 1행 부품을 그린다 — 하우징 1 · 측정 키 = MeasureKey 1 · 틀 return 둘 · 하우징 key 0(심은 견본은 잡힌다)', () => {
   const s = srcOf(STUDY);
   expect(studyOneRow(s)).toBe(true);
@@ -1214,6 +1215,8 @@ test('REQ-463 · 공부 측정 전 · 측정 중이 같은 1행 부품을 그린
   expect(studyOneRow(cut(s, STUDY_KEY, `<Button kind="ink" lamp={measuring ? 'on' : 'off'} label={measuring ? '측정 종료' : '공부 시작'} busy={busy}`))).toBe(false); // Button 직접 — 교대가 공부만 빠진다(I1)
   expect(studyOneRow(cut(s, '<Housing fill', "<Housing key={measuring ? 'run' : 'idle'} fill"))).toBe(false); // 측정마다 하우징 다시 생김(M2)
   expect(studyOneRow(cut(s, '<Animated.View style', "<Animated.View key={measuring ? 'run' : 'idle'} style"))).toBe(false); // 옮기는 판 다시 생김
+  expect(studyOneRow(cut(s, '<Housing fill', '<View key={String(measuring)}><Housing fill'))).toBe(false); // 바깥 감쌈에 측정 key(U4 리뷰 2회차 M6)
+  expect(studyOneRow(cut(s, '<Housing fill', "<Housing onPress={() => pick(book.id)} key={measuring ? 'run' : 'idle'} fill"))).toBe(false); // 화살표 속성 뒤 key(M8)
 });
 
 // 측정 키의 라벨 · 램프는 측정을 따른다 — 측정 전 라벨만 화면이 고른다(기본 「읽기 시작」 · 공부 「공부 시작」). 조각으로 본다(U3c의 swap 속성이 사이에 들어와도 깨지지 않게)
