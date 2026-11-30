@@ -154,6 +154,7 @@ export function midnightRereadDelay(loadedMidnight: number, now: number): number
 
 /** 측정 중 1초 틱까지(ms) — 시작 시각의 다음 초 경계. 판독값 · 액세서리가 따로 돌아도 같은 순간에 바뀐다(고정 1000ms면 마운트 시각만큼 엇갈린다 — U3b 리뷰) */
 export function secondTickDelay(startedAt: number, now: number): number {
+  if (!Number.isFinite(startedAt)) return 1000; // 시작 시각을 못 읽으면 0ms 되풀이 대신 1초 틱
   return 1000 - ((((now - startedAt) % 1000) + 1000) % 1000);
 }
 

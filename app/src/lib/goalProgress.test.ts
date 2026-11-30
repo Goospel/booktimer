@@ -332,6 +332,7 @@ test('secondTickDelay · 1초 틱은 측정 시작 시각의 초 경계에 건�
   expect(secondTickDelay(s, s + 2999)).toBe(1);
   expect(secondTickDelay(s, s + 3000)).toBe(1000);
   expect(secondTickDelay(s, s - 300)).toBe(300); // 시작이 조금 뒤(기기 시계 어긋남)여도 그 경계에
+  expect(secondTickDelay(NaN, s)).toBe(1000); // 시작 시각을 못 읽으면(Date.parse 실패) 0ms 되풀이가 아니라 1초 틱으로(U3b 리뷰 2 nit)
   // 마운트 시각이 달라도(1.234초 · 1.890초) 다음 틱은 둘 다 시작 + 2초 — 고정 1000ms면 서로 0.656초 엇갈린다
   expect(s + 1234 + secondTickDelay(s, s + 1234)).toBe(s + 2000);
   expect(s + 1890 + secondTickDelay(s, s + 1890)).toBe(s + 2000);

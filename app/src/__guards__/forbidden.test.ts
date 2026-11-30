@@ -1096,6 +1096,7 @@ const accessoryOk = (layout: string, acc: string) =>
   /\{acc \? \(\s*<NativeTabs\.BottomAccessory>\s*<Accessory acc=\{acc\} \/>/.test(layout) &&
   layout.includes('minimizeBehavior="onScrollDown"') &&
   acc.includes('accessoryOf(effectiveDashboard(') &&
+  acc.includes('onPress={() => router.navigate(acc.href)}') && // 누르면 측정 중인 탭으로(REQ-477 — U3b 리뷰 2 Minor 2)
   !/stopMeasure|측정 종료/.test(acc);
 test('REQ-477 · 액세서리는 측정 중일 때만 · 탭 최소화 onScrollDown · 액세서리에 측정 종료 0(늘 다는 견본 · 종료 단추 견본은 잡힌다)', () => {
   const layout = srcOf(join('app', '(tabs)', '_layout.tsx'));
@@ -1105,6 +1106,7 @@ test('REQ-477 · 액세서리는 측정 중일 때만 · 탭 최소화 onScrollD
   expect(accessoryOk(cut(layout, 'minimizeBehavior="onScrollDown"', ''), acc)).toBe(false);
   expect(accessoryOk(layout, `${acc}\n<Button kind="text" label="측정 종료" onPress={() => void stopMeasure(deps, 'reading')} />`)).toBe(false);
   expect(accessoryOk(layout, cut(acc, 'accessoryOf(effectiveDashboard(', 'accessoryOf(('))).toBe(false); // 보이는 대시보드를 건너뜀
+  expect(accessoryOk(layout, cut(acc, 'router.navigate(acc.href)', "router.navigate('/')"))).toBe(false); // 늘 홈으로
 });
 
 // 하우징 안 달성 알림의 글은 lib 하나(REQ-178 — goalNoticeStep → goalBody) — 홈 · 테이프가 달성 글을 짓지 않는다
@@ -1127,6 +1129,14 @@ test('U3b · 판독값 훅 · 액세서리는 useSecondTick 하나 · 홈 달성
     expect(oneTick(s)).toBe(true);
     expect(oneTick(`${s}\nconst id = setInterval(() => setNow(Date.now()), 1000);`)).toBe(false);
   }
+  // 판독값 훅은 정의 줄에도 'useSecondTick('이 있어 위 검사로는 호출이 빠져도 통과한다 — 호출 · 경계 지연을 따로 센다(U3b 리뷰 2 Minor 1)
+  const hook = srcOf(join('lib', 'useMeasureDashboard.ts'));
+  const CALL = 'useSecondTick(activeAt';
+  const EDGE = '}, secondTickDelay(startedAt, Date.now()));';
+  const hookOk = (s: string) => count(s, CALL) === 1 && count(s, EDGE) === 1;
+  expect(hookOk(hook)).toBe(true);
+  expect(hookOk(cut(hook, CALL, 'void (activeAt'))).toBe(false); // 호출이 빠짐 — 판독값이 멈춘다
+  expect(hookOk(cut(hook, EDGE, '}, 1000);'))).toBe(false); // 고정 1초 — 두 시계가 엇갈린다
   const home = srcOf(HOME);
   expect(count(home, 'met: step.message !== null')).toBe(1);
   expect(count(cut(home, 'met: step.message !== null', 'met: progress.filled'), 'met: step.message !== null')).toBe(0);
