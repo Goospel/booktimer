@@ -1,4 +1,4 @@
-import { boxGoalLabel, boxGoalText, goalChoices, goalLinePieces, goalProgress, type GoalProgress, goalStatus, isStaleDay, libraryGoalLine, midnightRereadDelay, nextMidnightOf, progressOf, REREAD_MS, shouldReread, streakBars, textChunks, todayDashboard } from './goalProgress';
+import { boxGoalLabel, boxGoalText, goalChoices, goalLinePieces, goalProgress, type GoalProgress, goalStatus, isStaleDay, libraryGoalLine, midnightRereadDelay, nextMidnightOf, secondTickDelay, progressOf, REREAD_MS, shouldReread, streakBars, textChunks, todayDashboard } from './goalProgress';
 import type { ContributionDay, Dashboard } from '../api/types';
 
 // 범위 보충 §3.4 · REQ-90 — 오늘 초 = 끝난 몫 + 진행 중 몫(기기 자정부터 · 6시간 상한).
@@ -323,4 +323,16 @@ test('REQ-349 · 측정 전 자정 다시 읽기는 읽은 날의 자정 +1초�
   expect(midnightRereadDelay(nextMidnightOf(when(23, 23, 59, 59, 990)), when(24, 0, 0, 0, 10))).toBe(1000);
   expect(midnightRereadDelay(nextMidnightOf(when(23, 21)), when(23, 21))).toBe(3 * 60 * 60 * 1000 + 1000);
   expect(midnightRereadDelay(when(24), when(24))).toBe(1000);
+});
+
+test('secondTickDelay · 1초 틱은 측정 시작 시각의 초 경계에 건다 — 판독값 · 액세서리가 따로 걸려도 같은 경계에 닿는다(계기는 하나 — 원칙 1.1-1)', () => {
+  const s = when(23, 20, 0, 0, 500);
+  expect(secondTickDelay(s, s)).toBe(1000);
+  expect(secondTickDelay(s, s + 1)).toBe(999);
+  expect(secondTickDelay(s, s + 2999)).toBe(1);
+  expect(secondTickDelay(s, s + 3000)).toBe(1000);
+  expect(secondTickDelay(s, s - 300)).toBe(300); // 시작이 조금 뒤(기기 시계 어긋남)여도 그 경계에
+  // 마운트 시각이 달라도(1.234초 · 1.890초) 다음 틱은 둘 다 시작 + 2초 — 고정 1000ms면 서로 0.656초 엇갈린다
+  expect(s + 1234 + secondTickDelay(s, s + 1234)).toBe(s + 2000);
+  expect(s + 1890 + secondTickDelay(s, s + 1890)).toBe(s + 2000);
 });

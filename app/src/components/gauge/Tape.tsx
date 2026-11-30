@@ -71,8 +71,9 @@ export function Tape(p: { todaySeconds: number; goal: number; measuring: boolean
   const needle = useAnimatedStyle(() => ({ transform: [{ translateY: -LIFT * (1 - seat.value) }] }));
   const needleOn = useAnimatedStyle(() => ({ opacity: lit.value }));
   const needleOff = useAnimatedStyle(() => ({ opacity: 1 - lit.value }));
-  const tape = useAnimatedStyle(() => ({ opacity: 1 - n.value, transform: [{ translateY: -LIFT * n.value }] }));
-  const note = useAnimatedStyle(() => ({ opacity: n.value, transform: [{ translateY: LIFT * (1 - n.value) }] }));
+  const lift = reduced ? 0 : LIFT; // 줄이기면 교대는 opacity만(언어 1.8 · REQ-435) — n이 opacity 전환이라 엇갈림을 같이 돌리면 미끄러진다
+  const tape = useAnimatedStyle(() => ({ opacity: 1 - n.value, transform: [{ translateY: -lift * n.value }] }));
+  const note = useAnimatedStyle(() => ({ opacity: n.value, transform: [{ translateY: lift * (1 - n.value) }] }));
 
   return (
     <View

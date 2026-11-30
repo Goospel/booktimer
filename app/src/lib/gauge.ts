@@ -1,7 +1,7 @@
 // 홈 계기 정지 그림의 판정(언어 1.7-6 · 7 · 10 · 11 · 1.10 — 시안 G-home.dc.html 395~401 · 427행). 화면 · 부품은 이 결과를 그대로 그린다.
 // 그리는 조건은 goalParts 하나를 따른다 — 안 읽은 날(측정 전 · 1분 미만)엔 today · streak가 없다(REQ-453).
 import { dateLabel } from './format';
-import { type GoalProgress, goalParts, isFilled, streakBars as barsOf, textChunks } from './goalProgress';
+import { type GoalProgress, goalParts, streakBars as barsOf, textChunks } from './goalProgress';
 import type { Moment } from './haptics';
 
 type GoalArgs = { progress: GoalProgress; goal: number; measuring: boolean };
@@ -84,14 +84,14 @@ export function rollSlots(prev: RollSlot[] | null, label: string): RollSlot[] {
 }
 
 /**
- * 오늘 누적이 prev → next로 바뀐 순간의 햅틱 순간들(언어 1.9) — 다이얼 새 칸(측정 중 · 한 칸 = 목표 ÷ 6 · 여섯째까지) · 목표 달성(미달 → 채움).
- * 달성 판정은 goalNoticeStep과 같은 입력이다 — 첫 읽기(prev null) · 굴린 값 · 디스크 값은 판정하지 않는다 · 목표 없음엔 둘 다 없다. 고르기(한 순간 하나)는 pickOne
+ * 오늘 누적이 prev → next로 바뀐 순간의 햅틱 순간들(언어 1.9) — 다이얼 새 칸(측정 중 · 한 칸 = 목표 ÷ 6 · 여섯째까지) · 목표 달성.
+ * 칸은 첫 읽기(prev null) · 굴린 값 · 디스크 값 · 목표 없음엔 없다. 달성은 따로 셈하지 않고 그 관측의 달성 글(met = goalNoticeStep().message)을 따른다 —
+ * 글과 success가 갈리지 않게(목표를 누적 아래로 낮춘 관측에서 갈렸다 — U3b 리뷰). 고르기(한 순간 하나)는 pickOne
  */
-export function tickHaptic(prev: number | null, next: number, goal: number, f: { rolled: boolean; cached: boolean; measuring: boolean }): Moment[] {
-  if (prev === null || f.rolled || f.cached || goal <= 0) return [];
+export function tickHaptic(prev: number | null, next: number, goal: number, f: { rolled: boolean; cached: boolean; measuring: boolean; met: boolean }): Moment[] {
   const seg = (s: number) => Math.min(Math.floor((s * DIAL) / goal), DIAL);
   const out: Moment[] = [];
-  if (f.measuring && seg(next) > seg(prev)) out.push('dialSegment');
-  if (!isFilled(prev, goal) && isFilled(next, goal)) out.push('goalMet');
+  if (f.measuring && prev !== null && !f.rolled && !f.cached && goal > 0 && seg(next) > seg(prev)) out.push('dialSegment');
+  if (f.met) out.push('goalMet');
   return out;
 }

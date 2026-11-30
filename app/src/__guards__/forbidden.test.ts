@@ -1118,6 +1118,20 @@ test('REQ-178 · 홈 · 테이프에 달성 글자 0 — goalBody · 「목표�
   }
 });
 
+// 계기는 하나(원칙 1.1-1 · U3b 리뷰) — 판독값 훅과 액세서리는 같은 1초 틱(useSecondTick — 시작 시각의 초 경계)만 쓴다. 따로 setInterval을 돌리면 같은 화면에서 1초 엇갈린다.
+// 달성 success는 달성 글(goalNoticeStep().message)을 따른다 — 화면이 채움 전환을 따로 셈하면 목표를 낮춘 관측에서 글과 햅틱이 갈린다
+const oneTick = (s: string) => s.includes('useSecondTick(') && !/setInterval\(/.test(s);
+test('U3b · 판독값 훅 · 액세서리는 useSecondTick 하나 · 홈 달성 햅틱 = 달성 글(심은 setInterval · 따로 셈 견본은 잡힌다)', () => {
+  for (const rel of [join('lib', 'useMeasureDashboard.ts'), join('components', 'Accessory.tsx')]) {
+    const s = srcOf(rel);
+    expect(oneTick(s)).toBe(true);
+    expect(oneTick(`${s}\nconst id = setInterval(() => setNow(Date.now()), 1000);`)).toBe(false);
+  }
+  const home = srcOf(HOME);
+  expect(count(home, 'met: step.message !== null')).toBe(1);
+  expect(count(cut(home, 'met: step.message !== null', 'met: progress.filled'), 'met: step.message !== null')).toBe(0);
+});
+
 // ── UI 개편 U4 ──
 
 // ── UI 개편 U5a ──

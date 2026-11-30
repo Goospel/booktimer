@@ -3,6 +3,7 @@
 // 책이 하나도 없으면 하우징 대신 소개 · 채움 키 「여백에 글쓰기」 · 담기 키 둘(측정 중이면 하우징이 위). 채움 키는 화면당 하나(REQ-450).
 // 목표 줄 · 목표 시트 · 「다른 책」은 없다(서재 맨 위 — J66). 진입 직후 화면을 덮는 것은 0이다. 밀린 시간(부채)은 읽지도 그리지도 않는다(REQ-91).
 // U3b: 판독값 자리 굴림 · 테이프 1초 · 바늘 앉음 · 다이얼 딸깍은 부품이, 다이얼 새 칸 selection · 달성 Success · 하우징 안 달성 알림(4초)은 이 화면이 낸다(tickHaptic · goalNoticeStep).
+// 그려진 뒤에 생기는 다이얼 · 연속 칸은 opacity로 나타난다(Appear — 3.3 ⑤). 작은 글 대기 ↔ 측정 중 교대는 U3c 몫.
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -11,6 +12,7 @@ import { blog, reading } from '../../api/client';
 import type { BlogPostRow } from '../../api/types';
 import { Cover } from '../../components/Cover';
 import { Dial } from '../../components/gauge/Dial';
+import { Appear, useDrawn } from '../../components/gauge/Appear';
 import { Housing } from '../../components/gauge/Housing';
 import { MeasureKey } from '../../components/gauge/MeasureKey';
 import { Readout } from '../../components/gauge/Readout';
@@ -55,6 +57,7 @@ export default function Home() {
   const measuring = !!dash?.hasActiveSession && !!dash.activeStartedAt;
   const startedAt = measuring && dash?.activeStartedAt ? Date.parse(dash.activeStartedAt) : null;
   const progress = dash ? progressOf(dash, now) : null;
+  const drawn = useDrawn(dash !== null); // 값을 한 번 그린 뒤에 생기는 연속 칸만 opacity로 나타난다(3.3 ⑤)
 
   // 시작 · 정지는 기기 원장에 먼저 적는다(서버를 기다리지 않는다 — REQ-357). busy는 서버에 열린 측정(웹 시작)의 정지만 실제로 기다린다.
   // 기기 쪽은 몇 ms라 busy가 두 번째 탭을 막지 못해 시간 문(gate — 700ms)으로 막는다(REQ-372). load는 훅의 load — 실패를 loadError로 바꾼다
@@ -89,7 +92,7 @@ export default function Home() {
   // 위젯 [읽기 시작] · [측정 종료](위젯 확장 REQ-183 · 타이머 오프라인 REQ-370) — 보이는 대시보드로 판정해 같은 버튼을 누른다
   useWidgetIntent({ mode: 'reading', ready: dash !== null, measuring, button: measureButton, onAlreadyStopped: () => setNotice({ message: ALREADY_STOPPED }) });
 
-  // 오늘 누적이 바뀐 관측마다 — 달성 글(goalNoticeStep — REQ-178 · 371) · 다이얼 새 칸 · 달성 햅틱(tickHaptic — 같은 입력 · 한 순간 하나 pickOne).
+  // 오늘 누적이 바뀐 관측마다 — 달성 글(goalNoticeStep — REQ-178 · 371) · 다이얼 새 칸 · 달성 햅틱(tickHaptic — 달성 success는 그 글이 났을 때만 · 한 순간 하나 pickOne).
   // 처음 읽은 값 · 굴린 값(지난날 기준) · 디스크 값으로는 판정하지 않는다 — 그다음 새 값이 다시 「처음 읽은 값」이다. 목표 0엔 달성이 없다.
   // 달성 글은 홈이 보이고 하우징이 있으면 테이프 자리에 4초(모달 · 축하 효과 없음), 아니면 흐름 안 Notice(돌아와서 읽는다). 햅틱은 홈이 보일 때만
   const focused = useIsFocused();
@@ -100,7 +103,7 @@ export default function Home() {
   useEffect(() => {
     if (!dash || !progress) return;
     const step = goalNoticeStep(wasFilled.current, { rolled, cached, progress, goal: dash.todayGoalSeconds });
-    const moments = tickHaptic(wasSeconds.current, progress.todaySeconds, dash.todayGoalSeconds, { rolled, cached, measuring });
+    const moments = tickHaptic(wasSeconds.current, progress.todaySeconds, dash.todayGoalSeconds, { rolled, cached, measuring, met: step.message !== null });
     wasFilled.current = step.prev;
     wasSeconds.current = rolled || cached ? null : progress.todaySeconds;
     if (moments.includes('dialSegment')) setKick((k) => k + 1);
@@ -141,7 +144,7 @@ export default function Home() {
   const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} /> : null;
   // 한 return — 갈래마다 다른 틀이면 fiber 재사용 함정(T-256). 알림 칸은 하나이고 자리만 둘이다(박스가 있으면 박스 바로 아래 — F1 §4.1-1)
   return (
-    <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs)} />}>
+    <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs)} late={drawn} />}>
       <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6], gap: space[4] }}>
         {box ? (
           <Box box={box} text={text} label={label} elapsed={elapsed} busy={busy} stacked={stacked} today={progress.todaySeconds} goal={dash.todayGoalSeconds} kick={kick} goalNote={goalNote} onMeasure={() => void measureButton?.()} />
@@ -167,13 +170,17 @@ const toLibrary = () => router.navigate('/library');
 const GOAL_NOTE_MS = 4000;
 
 /** 큰 제목 위 한 줄 — 날짜(13/18 text2) · 오른쪽 연속 표식(값이 없는 날은 칸째 없다 — 언어 1.7-11) */
-function DateLine({ now, streak }: { now: number; streak: ReturnType<typeof streakBars> }) {
+function DateLine({ now, streak, late = false }: { now: number; streak: ReturnType<typeof streakBars>; late?: boolean }) {
   return (
     <View style={{ minHeight: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
       <Txt v="foot" style={{ flexShrink: 1, color: color.text2, fontVariant: ['tabular-nums'] }}>
         {headerDateLabel(now)}
       </Txt>
-      {streak ? <StreakBars {...streak} /> : null}
+      {streak ? (
+        <Appear late={late}>
+          <StreakBars {...streak} />
+        </Appear>
+      ) : null}
     </View>
   );
 }
@@ -187,6 +194,7 @@ function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | n
   const measuring = elapsed !== null;
   const strong = smallTextParts(text).map((c) => c.strong);
   const segments = dialSegments(p.today, p.goal, measuring);
+  const drawn = useDrawn(); // 하우징이 그려진 뒤에 생기는 다이얼만 opacity로 나타난다(3.3 ⑤)
   return (
     <Housing onPress={toLibrary}>
       <View style={{ flexDirection: 'row', gap: space[3] }}>
@@ -226,7 +234,11 @@ function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | n
             ))}
           </View>
         </View>
-        {segments ? <Dial segments={segments} todaySeconds={p.today} goal={p.goal} kick={p.kick} /> : null}
+        {segments ? (
+          <Appear late={drawn}>
+            <Dial segments={segments} todaySeconds={p.today} goal={p.goal} kick={p.kick} />
+          </Appear>
+        ) : null}
       </View>
       <Tape todaySeconds={p.today} goal={p.goal} measuring={measuring} notice={p.goalNote} />
     </Housing>

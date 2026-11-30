@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AppState } from 'react-native';
 
 import type { Dashboard } from '../api/types';
-import { midnightRereadDelay, nextMidnightOf } from './goalProgress';
+import { midnightRereadDelay, nextMidnightOf, secondTickDelay } from './goalProgress';
 import { repeatGate, TOGGLE_GAP_MS } from './measureShortcut';
 import { confirmedOf, loadDashboard, measureNotice, measureStore } from './measureSync';
 import { cachedOf, effectiveDashboard } from './visibleDashboard';
@@ -59,12 +59,9 @@ export function useMeasureDashboard(p: { mode: 'reading' | 'study'; onNotice: (m
     }, [load]),
   );
 
-  const measuring = p.mode === 'reading' ? !!dash?.hasActiveSession && !!dash.activeStartedAt : !!dash?.study.hasActiveSession && !!dash.study.activeStartedAt;
-  useEffect(() => {
-    if (!measuring) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [measuring]);
+  const activeAt = p.mode === 'reading' ? (dash?.hasActiveSession ? dash.activeStartedAt : null) : dash?.study.hasActiveSession ? dash.study.activeStartedAt : null;
+  const measuring = !!activeAt;
+  useSecondTick(activeAt ? Date.parse(activeAt) : null, setNow);
 
   // 자정 — 측정 중엔 1초 틱이, 측정 전엔 이 예약이 시각을 넘긴다. 날이 바뀌어 굴린 값이 되면 한 번 다시 읽는다(옛 staleDay → 다시 읽기)
   const todayEnd = nextMidnightOf(now);
@@ -94,4 +91,20 @@ export function useMeasureDashboard(p: { mode: 'reading' | 'study'; onNotice: (m
   const gate = useCallback(() => toggle.current(Date.now()), []);
 
   return { dash, now, rolled, cached, loadError, load, gate };
+}
+
+/** 측정 중 1초 틱 — 시작 시각의 초 경계마다(secondTickDelay). 홈 · 공부 판독값과 탭 바 액세서리가 이 틱 하나의 꼴이라 같은 순간에 같은 초를 그린다(원칙 1.1-1) */
+export function useSecondTick(startedAt: number | null, onTick: (now: number) => void) {
+  useEffect(() => {
+    if (startedAt === null) return;
+    let id: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      id = setTimeout(() => {
+        onTick(Date.now());
+        arm();
+      }, secondTickDelay(startedAt, Date.now()));
+    };
+    arm();
+    return () => clearTimeout(id);
+  }, [startedAt]);
 }

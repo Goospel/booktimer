@@ -152,6 +152,11 @@ export function midnightRereadDelay(loadedMidnight: number, now: number): number
   return Math.max(0, loadedMidnight - now) + 1000;
 }
 
+/** 측정 중 1초 틱까지(ms) — 시작 시각의 다음 초 경계. 판독값 · 액세서리가 따로 돌아도 같은 순간에 바뀐다(고정 1000ms면 마운트 시각만큼 엇갈린다 — U3b 리뷰) */
+export function secondTickDelay(startedAt: number, now: number): number {
+  return 1000 - ((((now - startedAt) % 1000) + 1000) % 1000);
+}
+
 /** 날짜 열쇠 YYYY-MM-DD(달은 0부터 — Date와 같다). 서버 잔디 날짜와 같은 꼴이라 글자 순서가 날짜 순서다(widgetPayload에서 옮김). */
 export const dayKey = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
