@@ -1,5 +1,6 @@
 import type { ReadingWidgetProps, WidgetMonth } from '../../widgets/ReadingWidget';
 import type { ContributionDay } from '../api/types';
+import { dialSegments } from './gauge';
 import { goalProgress, goalStatus, nextMidnightOf } from './goalProgress';
 import { WIDGET_URL } from './widgetIntent';
 import { signedOutWidget, widgetMonth, widgetPayload, type WidgetSource, widgetTimeline } from './widgetPayload';
@@ -25,7 +26,7 @@ const texts = (p: ReadingWidgetProps) => [p.idleTitle, p.idleNote, p.runNote].fi
 
 test('REQ-34 · 측정 중이 아니어도 dateLabel이 있다', () => {
   // 끝난 몫 32분 ≥ 목표 30분 — 서버가 오늘을 이미 셌다(5일째 그대로)
-  expect(widgetPayload(idle, now)).toEqual({ dateLabel: '10월 23일', todayMinutes: 32, mode: 'reading', idleTitle: '32분', idleNote: '목표 30분 · 5일째', action: start });
+  expect(widgetPayload(idle, now)).toEqual({ dateLabel: '10월 23일', todayMinutes: 32, mode: 'reading', idleTitle: '32분', idleNote: '목표 30분 · 5일째', segments: 6, action: start });
 });
 
 test('REQ-34 · 측정 중이면 activeStartedAt과 책 제목을 싣는다', () => {
@@ -59,6 +60,7 @@ test('REQ-106 · 공부 측정 중이면 공부 모드와 그 시작 시각·책
     mode: 'reading',
     idleTitle: '32분',
     idleNote: '목표 30분 · 5일째',
+    segments: 6, // 개편 U8 — 32분 59초 ÷ (30분 ÷ 6) = 6칸
     action: start,
   });
 });
@@ -476,3 +478,26 @@ test('REQ-193 · 서버의 오늘(잔디에서 날짜가 있는 가장 늦은 �
     expect(widgetTimeline(d, oct30).map((e) => e.date)).toEqual([oct30]);
   }
 });
+
+// ── UI 개편 U8 — 작은 위젯 진행 막대(언어 3.11 · 1.13 WG2 · REQ-443) ──
+test('REQ-443 · 진행 막대 칸 = dialSegments와 같은 셈(floor(오늘 ÷ (목표 ÷ 6)) · 최대 6) · 안 읽은 날 · 목표 없음 · 측정 중은 없음 · 옛 값(segments 없음)도 그린다', () => {
+  const seg = (sec: number, goal = 60 * MIN) => widgetPayload({ ...idle, todayReadSeconds: sec, todayGoalSeconds: goal }, now).segments;
+  expect(seg(60)).toBe(0); // 읽은 날(1분)이면 0칸이어도 줄은 있다
+  expect(seg(10 * MIN - 1)).toBe(0);
+  expect(seg(10 * MIN)).toBe(1); // 한 칸 = 목표 ÷ 6 = 10분 경계
+  expect(seg(32 * MIN)).toBe(3);
+  expect(seg(60 * MIN - 1)).toBe(5);
+  expect(seg(60 * MIN)).toBe(6);
+  expect(seg(180 * MIN)).toBe(6); // 넘쳐도 6
+  // 홈 다이얼과 같은 셈 — 나누어떨어지지 않는 목표(50분)에서도 ink 칸 수와 같다
+  for (const sec of [60, 7 * MIN, 25 * MIN, 45 * MIN + 30, 90 * MIN]) {
+    expect([sec, seg(sec, 50 * MIN)]).toEqual([sec, dialSegments(sec, 50 * MIN, false)!.filter((c) => c.fill === 'ink').length]);
+  }
+  expect(seg(59)).toBeUndefined(); // 안 읽은 날
+  expect(seg(32 * MIN, 0)).toBeUndefined(); // 목표 없음
+  expect(widgetPayload(reading(at(20, 50)), now)).not.toHaveProperty('segments'); // 독서 측정 중
+  expect(widgetPayload({ ...idle, study: studying }, now)).not.toHaveProperty('segments'); // 공부 측정 중
+  expect(signedOutWidget(now)).not.toHaveProperty('segments'); // 옛 꼴 값 — 위젯은 막대 줄 없이 그린다
+  expect(entryAt(widgetTimeline(idle, now), new Date(2026, 9, 24))).not.toHaveProperty('segments'); // 자정 새 날(끝난 몫 0 = 안 읽은 날)
+});
+const entryAt = (t: ReturnType<typeof widgetTimeline>, when: Date) => t.find((e) => e.date.getTime() === when.getTime())!.props;
