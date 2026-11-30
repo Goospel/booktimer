@@ -253,9 +253,11 @@ export function Button(p: {
   tight?: boolean;
   /** 측정 키 — 이 값이 바뀌면 라벨 · 램프가 두 겹 위아래 10 엇갈린 opacity로 바뀐다(언어 1.7-2). 없으면 바로 바뀐다 */
   swap?: boolean;
+  /** 아이콘 키 — 정사각 48 · 아이콘 가운데 · 라벨은 VoiceOver에만(쪽지 막대의 [말로 쓰기] — 시안 S1) */
+  iconOnly?: boolean;
 }) {
   const kind = p.kind ?? 'outline';
-  const padX = p.tight ? space[3] : space[4];
+  const padX = p.iconOnly ? 0 : p.tight ? space[3] : space[4];
   const off = p.disabled || p.busy;
   const scheme = useScheme();
   const reduced = useReduced();
@@ -287,9 +289,11 @@ export function Button(p: {
         <View style={{ width: 6, height: 6, borderRadius: radius.round, backgroundColor: p.lamp === 'on' ? color.signal : color.lampOff, boxShadow: p.lamp === 'on' ? shadow(scheme, 'lamp') : undefined }} />
       ) : null}
       {p.icon ? <Icon name={p.icon} tint={fg} /> : null}
-      <Txt v={link ? 'aux' : 'key'} w={w} style={{ color: fg }}>
-        {p.label}
-      </Txt>
+      {p.iconOnly ? null : (
+        <Txt v={link ? 'aux' : 'key'} w={w} style={{ color: fg }}>
+          {p.label}
+        </Txt>
+      )}
       {link && p.nav ? <Icon name="chevron.right" tint={fg} /> : null}
     </View>
   );
@@ -307,7 +311,7 @@ export function Button(p: {
       onLayout={hitCheck(p.label)}
       style={[p.full && base.full, p.disabled && { opacity: 0.4 }]}
     >
-      <Animated.View style={[base[kind], p.tight && { paddingHorizontal: padX }, p.full && base.full, lift]}>
+      <Animated.View style={[base[kind], (p.tight || p.iconOnly) && { paddingHorizontal: padX }, p.iconOnly && { width: layout.keyFull }, p.full && base.full, lift]}>
         {link ? null : (
           <>
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.m, backgroundColor: color.bg2, borderWidth: HAIR, borderColor: color.line, boxShadow: shadow(scheme, 'key') }, keyStyle]} />

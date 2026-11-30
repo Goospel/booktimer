@@ -9,6 +9,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   AppState,
@@ -17,10 +18,12 @@ import {
   type KeyboardEvent,
   LayoutAnimation,
   type LayoutChangeEvent,
+  Linking,
   Pressable,
   Share,
   TextInput,
   type TextInputInstance,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -32,8 +35,9 @@ import { ConsentSheet } from '../../components/ConsentSheet';
 import { QuestionBand } from '../../components/QuestionBand';
 import { QuestionSheet } from '../../components/QuestionSheet';
 import { QuoteOnlyBand } from '../../components/QuoteOnlyBand';
-import { Button, Notice, readColumn, Screen, Txt, useBold, useStacked } from '../../components/ui';
+import { Button, Notice, readColumn, Screen, Swap, Txt, useBold, useStacked } from '../../components/ui';
 import { AI_OFFLINE, aiButton, ROUNDS_MAX, sendAiStep, singleFlight } from '../../lib/aiStep';
+import { appendSpoken, FAILURE_NOTICE, speechHints } from '../../lib/dictation';
 import {
   adoptNewNote,
   AUTOSAVE_MS,
@@ -69,10 +73,11 @@ import {
 import { animateTo, useReduced } from '../../lib/animate';
 import { haptic, kindOf } from '../../lib/haptics';
 import { measureStore } from '../../lib/measureSync';
-import { transitionFor } from '../../lib/motion';
+import { SWAP, transitionFor } from '../../lib/motion';
 import { openUrl } from '../../lib/openUrl';
 import { againArgs, bandHint, pickPatch, waitingText } from '../../lib/questions';
 import { quoteOnlyBand } from '../../lib/quoteOnlyBand';
+import { useDictation } from '../../lib/useDictation';
 import { quoteLineLabel, type WriteFocus, writeMode } from '../../lib/writeMode';
 import { color, layout, space, stageStyle } from '../../theme/tokens';
 
@@ -144,6 +149,18 @@ export default function MarginNote() {
   const fromDevice = useRef(false); // 기존 쪽지를 서버 판 없이 이 기기 칸으로 열었다(REQ-392)
   const gone = useRef(false); // 다른 곳에서 지운 쪽지 — 칸을 버렸다(J97 · P7). 그 뒤 저장은 칸이 없어 늘 실패다
   const aiOnce = useRef(singleFlight()).current; // AI 보내기는 한 번에 하나 — 새 쪽지 첫 POST 중 두 번 눌러도 요청 하나(A1 리뷰 13)
+  const bookRef = useRef<{ title: string; author: string | null } | null>(null); // 말로 쓰기 어휘 힌트(제목 · 저자)
+  const dict = useDictation({
+    hints: speechHints(bookRef.current),
+    onText: putSpoken,
+    onFailure: (f) => {
+      const n = FAILURE_NOTICE[f];
+      setNotice({ message: n.message, tone: n.tone, action: n.settings ? { label: '설정 열기', onPress: () => void Linking.openSettings() } : undefined });
+    },
+  });
+  const locked = dict.state !== 'idle'; // 시작 중부터 — 권한 창 · 시작 사이에 칸을 눌러 키보드가 오르지 않게(REQ-509)
+  const heardMax = 44 * Math.min(useWindowDimensions().fontScale, 2); // 「들은 말」 두 줄(aux 15/22 · 큰 글자 상한 2)
+  const [heardLines, setHeardLines] = useState(0);
 
   function applyText(t: { quote: string; text: string }) {
     quoteRef.current = t.quote;
@@ -165,6 +182,7 @@ export default function MarginNote() {
 
   /** 재료 줄(「재료 N개 중 M개」) · 내보내기 책 줄 · 캐시에 없던 제목 — 못 읽어도 쪽지는 쓴다 */
   function takeMaterials(m: MaterialsView) {
+    bookRef.current = m.book;
     setMaterials({ included: m.aiIncluded, excluded: m.aiExcluded });
     setHead((h) => (h ? { ...h, bookTitle: m.book.title, bookLine: bookSourceLine(m.book) } : h));
   }
@@ -194,6 +212,7 @@ export default function MarginNote() {
         },
       });
       const book = route.bookId === null ? null : cachedBook(measureStore.get()?.base?.d, route.bookId); // 오프라인에도 머리(REQ-391)
+      bookRef.current = book;
       if (route.noteId !== null) {
         const id = route.noteId;
         const v = await readNote(() => margins.get(id), () => s.drop(id)); // 연결 실패만 null — 이 기기 칸으로 연다(REQ-392) · 404는 칸을 버리고 던진다(J97)
@@ -269,6 +288,7 @@ export default function MarginNote() {
     const sub = AppState.addEventListener('change', (st) => (st === 'background' || st === 'active') && void save());
     return () => {
       sub.remove();
+      dict.commitNow(); // 듣는 중 떠나면 들은 말을 먼저 넣는다 — 아래 판정 · 떠날 때 저장이 그 글로 한다(REQ-508)
       if (timer.current) clearTimeout(timer.current);
       const s = sync.current;
       if (!s) return;
@@ -413,6 +433,18 @@ export default function MarginNote() {
     if (id === null) queueNewSlot();
     else void sync.current?.edit(id, 'quote' in patch ? { title: patch.quote } : { body: patch.text }); // 기기 칸에는 즉시
     scheduleSave(); // 서버에는 1.5초 뒤
+  }
+
+  /** 들은 말을 생각 끝에 — 비제어 칸에 새 글을 넣는 길은 「그쪽 불러오기」와 같다(듣는 동안 칸이 잠겨 포커스가 없다 · restoreCaret을 두지 않아 키보드를 올리지 않는다). */
+  function putSpoken(spoken: string) {
+    const { text, cut } = appendSpoken(textRef.current, spoken, maxText);
+    if (text !== textRef.current) {
+      applyText({ quote: quoteRef.current, text });
+      setEditorKey((k) => k + 1);
+      edit({ text });
+      AccessibilityInfo.announceForAccessibility('내 생각에 넣었어요');
+    }
+    if (cut > 0) setNotice({ message: `글자 수 한도를 넘어 들은 말 끝 ${cut}자는 넣지 못했어요` });
   }
 
   function askConflict() {
@@ -577,15 +609,23 @@ export default function MarginNote() {
       });
   }
 
+  /** 마이크 키 — 칸을 먼저 놓는다: 하드웨어 키보드(iPad · 블루투스)면 키보드 사건 없이 칸에 커서가 있는데도 키가 보일 수 있다(키 조건은 keyboard 하나). 조합 중이던 음절은 한 틱 뒤 확정(exportNote와 같다) */
+  async function startDictation() {
+    Keyboard.dismiss();
+    await nextTick();
+    await dict.start();
+  }
+
   const canExport = canSaveMargin({ quote: quoteText, thought: thoughtText });
+  const exportOff = !canExport || locked; // 듣는 동안 내보내기 꺼짐(REQ-509)
   const headerRight = () => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="내보내기"
-      accessibilityState={{ disabled: !canExport }}
-      disabled={!canExport}
+      accessibilityState={{ disabled: exportOff }}
+      disabled={exportOff}
       onPress={() => void exportNote()}
-      style={({ pressed }) => [{ minHeight: layout.hit, minWidth: layout.hit, paddingHorizontal: space[2], justifyContent: 'center' }, (pressed || !canExport) && { opacity: pressed ? 0.7 : 0.4 }]}
+      style={({ pressed }) => [{ minHeight: layout.hit, minWidth: layout.hit, paddingHorizontal: space[2], justifyContent: 'center' }, (pressed || exportOff) && { opacity: pressed ? 0.7 : 0.4 }]}
     >
       <Txt v="key">내보내기</Txt>
     </Pressable>
@@ -642,6 +682,8 @@ export default function MarginNote() {
     Keyboard.dismiss();
     setSheet('questions');
   };
+  // 큰 글자면 AI 키(듣는 동안엔 들은 말)를 아래 줄로 — 키 셋이 폭을 나눠 글이 찌그러지지 않게
+  const barRow = { flexDirection: 'row', flexWrap: stacked ? 'wrap' : 'nowrap', alignItems: 'center', gap: space[2] } as const;
   const quoteEmpty = quoteText.trim() === '';
   const openQuote = () => {
     quoteNext.current = true;
@@ -653,7 +695,7 @@ export default function MarginNote() {
       <Stack.Screen options={{ title, headerRight }} />
       {/* KAV는 화면 y=0에서 시작한다(머리가 투명이라 위로 깔린다) — 오프셋 0이 키보드 틈 0이다(U-55 · U-61) */}
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0} style={{ flex: 1 }}>
-        <View style={{ paddingTop: headerHeight + space[3] }}>
+        <View pointerEvents={locked ? 'none' : 'auto'} accessibilityElementsHidden={locked} style={{ paddingTop: headerHeight + space[3] }}>
           <QuestionBand
             question={focus}
             hint={bandHint(aiInput)}
@@ -664,7 +706,7 @@ export default function MarginNote() {
             onLift={setLift}
           />
         </View>
-        <Lifted pane={mode.pane} lift={lift}>
+        <Lifted pane={mode.pane} lift={lift} locked={locked}>
           {notice ? (
             <View style={[readColumn, { paddingHorizontal: layout.gutter, paddingTop: space[3] }]}>
               <Notice message={notice.message} tone={notice.tone} action={notice.action} />
@@ -690,6 +732,7 @@ export default function MarginNote() {
                   placeholderTextColor={color.text2}
                   maxFontSizeMultiplier={2}
                   maxLength={200}
+                  editable={!locked}
                   multiline
                   scrollEnabled
                   textAlignVertical="top"
@@ -755,6 +798,7 @@ export default function MarginNote() {
                 placeholderTextColor={color.text2}
                 maxFontSizeMultiplier={2}
                 maxLength={maxText}
+                editable={!locked}
                 multiline
                 scrollEnabled
                 textAlignVertical="top"
@@ -778,43 +822,56 @@ export default function MarginNote() {
           </View>
         </Lifted>
         {/* 아래 막대 — KeyboardAvoidingView 안의 보통 View(REQ-136 가드) · 8 + 48 + 8 · bg + 위 hairline. 면은 끝에서 끝, 키 줄은 안쪽 단(REQ-104).
-            키를 하나 더 받을 자리(말로 쓰기 — 별도 PR)는 이 줄의 앞쪽이다 */}
+            평상 ↔ 듣는 막대는 두 겹 opacity 교대(Swap still — 시안 S4). 듣는 동안에도 [멈추기]를 받으므로 이 바깥 겹은 잠그지 않는다 */}
         <Animated.View
           pointerEvents={sheetOver ? 'none' : 'auto'}
           accessibilityElementsHidden={sheetOver}
           style={[{ backgroundColor: color.bg, borderTopWidth: 0.5, borderTopColor: color.line, paddingVertical: space[2], marginTop: space[3] }, barStyle]}
         >
-          <View
-            style={[
-              readColumn,
-              {
-                flexDirection: 'row',
-                flexWrap: stacked ? 'wrap' : 'nowrap', // 큰 글자면 AI 키를 아래 줄로 — 키 셋이 폭을 나눠 글이 찌그러지지 않게
-                alignItems: 'center',
-                gap: space[2],
-                paddingHorizontal: layout.gutter,
-              },
-            ]}
-          >
-            {keyboard ? <Button kind="outline" full tight label="키보드 내리기" onPress={() => Keyboard.dismiss()} /> : null}
-            {rounds > 0 ? (
-              <View style={{ flex: 1 }}>
-                <Button kind="outline" full label="질문 보기" onPress={openQuestions} />
-              </View>
-            ) : null}
-            <View style={stacked ? { flexBasis: '100%' } : { flex: rounds > 0 ? 1.3 : 1 }}>
-              <Button
-                kind={mode.aiKey}
-                full
-                label={ai.label}
-                disabled={ai.disabled}
-                busy={waiting !== null}
-                accessibilityHint={
-                  aiInput.offline ? '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요' : ai.step === 'FOLLOW' && ai.disabled && rounds < ROUNDS_MAX ? '내 생각을 한두 문장 쓰면 켜져요' : undefined
-                }
-                onPress={() => void runAi(ai.step, focus)}
-              />
-            </View>
+          <View style={[readColumn, { paddingHorizontal: layout.gutter }]}>
+            <Swap on={locked} dist={SWAP.still}>
+              {locked ? (
+                <View style={barRow}>
+                  <Button kind="outline" full icon="stop.fill" label="멈추기" busy={dict.state !== 'listening'} onPress={dict.stop} />
+                  {/* 들은 말 — 15/22 text2 · 최대 두 줄 · 앞을 말줄임(끝말이 보이게 아래에 붙이고 넘친 앞은 위로 자른다 — numberOfLines + head는 iOS에서 이 꼴이 아니다) · [멈추기]와 12 */}
+                  <View style={[{ maxHeight: heardMax, overflow: 'hidden', justifyContent: 'flex-end' }, stacked ? { flexBasis: '100%' } : { flex: 1, marginLeft: space[1] }]}>
+                    <Txt v="aux" accessible={false} onTextLayout={(e) => setHeardLines(e.nativeEvent.lines.length)} style={{ color: color.text2 }}>
+                      {dict.live || '듣는 중이에요 — 멈추면 내 생각 끝에 붙여요'}
+                    </Txt>
+                    {heardLines > 2 ? (
+                      <Txt v="aux" accessible={false} style={{ position: 'absolute', left: 0, top: 0, paddingRight: 3, backgroundColor: color.bg, color: color.text2 }}>
+                        …
+                      </Txt>
+                    ) : null}
+                  </View>
+                </View>
+              ) : (
+                <View style={barRow}>
+                  {keyboard ? <Button kind="outline" full tight label="키보드 내리기" onPress={() => Keyboard.dismiss()} /> : null}
+                  {!keyboard && dict.ready ? (
+                    <Button kind="outline" full iconOnly icon="mic" label="말로 쓰기" disabled={waiting !== null} accessibilityHint="누르고 말하면 내 생각 끝에 붙여요" onPress={() => void startDictation()} />
+                  ) : null}
+                  {rounds > 0 ? (
+                    <View style={{ flex: 1 }}>
+                      <Button kind="outline" full label="질문 보기" onPress={openQuestions} />
+                    </View>
+                  ) : null}
+                  <View style={stacked ? { flexBasis: '100%' } : { flex: rounds > 0 ? 1.3 : 1 }}>
+                    <Button
+                      kind={mode.aiKey}
+                      full
+                      label={ai.label}
+                      disabled={ai.disabled}
+                      busy={waiting !== null}
+                      accessibilityHint={
+                        aiInput.offline ? '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요' : ai.step === 'FOLLOW' && ai.disabled && rounds < ROUNDS_MAX ? '내 생각을 한두 문장 쓰면 켜져요' : undefined
+                      }
+                      onPress={() => void runAi(ai.step, focus)}
+                    />
+                  </View>
+                </View>
+              )}
+            </Swap>
           </View>
         </Animated.View>
       </KeyboardAvoidingView>
@@ -848,7 +905,7 @@ export default function MarginNote() {
 
 /** 판 0이면 원고 묶음(알림 + 원고)을 안내 캡션 아래 16으로 끌어올린다(언어 3.4 원고 이동 — 레이아웃 자리는 그대로 · 아래로 늘여 생각 칸 아래끝은 막대 위 12).
  *  판이 켜지고 꺼질 때만 판 스프링 — 잰 거리만 바뀌면(큰 글자) 바로. 처음 값은 마운트 때의 판이라 다시 연 쪽지가 열리며 움직이지 않는다 */
-function Lifted({ pane, lift, children }: { pane: boolean; lift: number; children: ReactNode }) {
+function Lifted({ pane, lift, locked, children }: { pane: boolean; lift: number; locked: boolean; children: ReactNode }) {
   const reduced = useReduced();
   const to = pane ? 0 : -lift;
   const y = useSharedValue(to);
@@ -859,7 +916,12 @@ function Lifted({ pane, lift, children }: { pane: boolean; lift: number; childre
     was.current = pane;
   }, [pane, to, reduced, y]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  return <Animated.View style={[{ flex: 1, marginBottom: pane ? 0 : -lift }, style]}>{children}</Animated.View>;
+  // 듣는 동안(locked) 알림 · 원고 · C2 띠 · 접힌 줄은 모양 그대로 누름 · VoiceOver 0(REQ-509)
+  return (
+    <Animated.View pointerEvents={locked ? 'none' : 'auto'} accessibilityElementsHidden={locked} style={[{ flex: 1, marginBottom: pane ? 0 : -lift }, style]}>
+      {children}
+    </Animated.View>
+  );
 }
 
 /** 키보드가 그대로인 커밋에서 trigger가 바뀌면(옮긴 문장 ↔ 생각 포커스 48) onLayout 앞뒤 y 차를 translateY로 받아 판 스프링으로 0까지(FLIP — transform만, REQ-434).
