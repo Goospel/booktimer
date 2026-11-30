@@ -7,6 +7,7 @@
 import type { ReadingWidgetProps, WidgetMonth } from '../../widgets/ReadingWidget';
 import type { ContributionDay } from '../api/types';
 import { dateLabel } from './format';
+import { dialSegments } from './gauge';
 import { dayKey, goalParts, goalProgress, nextMidnightOf, serverToday, SESSION_CAP_MS } from './goalProgress';
 import { WIDGET_URL } from './widgetIntent';
 
@@ -51,6 +52,9 @@ export function widgetPayload(d: WidgetSource, now: Date): ReadingWidgetProps {
   else if (!studyNow) {
     if (s.today === undefined) p.idleTitle = s.goal;
     else Object.assign(p, { idleTitle: s.today, idleNote: note });
+    // 작은 위젯 진행 막대(REQ-443 · 언어 3.11) — 홈 다이얼과 같은 셈 · 안 읽은 날 · 목표 없음이면 null이라 싣지 않는다
+    const dial = dialSegments(progress.todaySeconds, d.todayGoalSeconds, false);
+    if (dial) p.segments = dial.filter((c) => c.fill === 'ink').length;
   }
   p.action = readingNow
     ? { label: '측정 종료', url: WIDGET_URL.stopReading }

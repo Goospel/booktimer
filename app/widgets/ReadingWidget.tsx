@@ -1,7 +1,10 @@
-import { Circle, HStack, Link, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import { Circle, HStack, Link, RoundedRectangle, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
   accessibilityElement,
+  accessibilityHidden,
   accessibilityLabel,
+  background,
+  clipShape,
   containerBackground,
   font,
   foregroundStyle,
@@ -9,6 +12,7 @@ import {
   lineLimit,
   minimumScaleFactor,
   monospacedDigit,
+  opacity,
   padding,
   strokeBorder,
 } from '@expo/ui/swift-ui/modifiers';
@@ -27,6 +31,8 @@ export type ReadingWidgetProps = {
   idleTitle?: string;
   /** 측정 전 작은 글(목표 · 연속) — idleTitle이 있는데 없으면 안 읽은 날 문장(큰 글 자리) */
   idleNote?: string;
+  /** 작은 위젯 진행 막대의 찬 칸 수(0~6 — 홈 다이얼과 같은 셈, REQ-443) — 측정 전 · 읽은 날 · 목표 있음일 때만. 없으면 막대 줄 없음(옛 값) */
+  segments?: number;
   /** 독서 측정 중 머리(목표 · 연속) — 없으면 「읽는 중」 · 「공부 중」 */
   runNote?: string;
   /** 측정 단추(REQ-180) — 앱을 여는 링크. 없으면 단추 없음(로그아웃 — REQ-186) */
@@ -44,26 +50,27 @@ export type WidgetMonth = {
   a11y: string;
 };
 
-// 시각 보충 §5.3 — 시스템 외형을 따른다. 배경만 paper · desk 리터럴(REQ-60 — widgetColors.test.ts가 토큰과 대조),
-// 글자는 시스템 계층색 · 시스템 글꼴 · 텍스트 스타일(위젯 Dynamic Type). 틴트 · 투명에선 시스템이 배경을 지운다.
+// 시각 보충 §5.3 · 개편 U8(언어 3.11) — 시스템 외형을 따른다. 색 리터럴은 바탕 bg · 측정 중 점 signal뿐(REQ-60 — widgetColors.test.ts가 palette와 대조),
+// 글자는 시스템 계층색 · 시스템 글꼴 · 텍스트 스타일(위젯 Dynamic Type). 틴트 · 투명에선 시스템이 배경을 지우고 점을 한 색으로 칠한다.
 // 'widget' 함수 밖의 것은 위젯 런타임에 없다(문서) — 상수 · 도우미도 함수 안에 둔다(swift-ui 부품 · 수정자는 런타임 전역).
 const ReadingWidget = (props: ReadingWidgetProps, environment: WidgetEnvironment) => {
   'widget';
-  const box = [
-    frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: 'topLeading' }),
-    containerBackground(environment.colorScheme === 'dark' ? '#1C1A17' : '#F5F0E6', 'widget'),
-  ];
+  const dark = environment.colorScheme === 'dark';
+  const box = [frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: 'topLeading' }), containerBackground(dark ? '#0E0F10' : '#E7E9EB', 'widget')];
   const primary = foregroundStyle({ type: 'hierarchical', style: 'primary' });
+  // 측정 중 점(램프 켜짐 — 언어 1.7-5) 6 · signal
+  const signal = <Circle modifiers={[frame({ width: 6, height: 6 }), foregroundStyle(dark ? '#F18336' : '#C25600'), accessibilityHidden(true)]} />;
   const caption = [font({ textStyle: 'caption' }), foregroundStyle({ type: 'hierarchical', style: 'secondary' })];
   // 목표 · 연속 한 줄 — 가장 긴 꼴 「목표 1시간 30분 · 123일째」도 0.92배(11pt 하한 — REQ-191)면 든다(피그마 F-W1 · F-W4 실측)
   const note = [...caption, lineLimit(1), minimumScaleFactor(0.92)];
   const value = [font({ textStyle: 'title', weight: 'medium' }), monospacedDigit(), primary];
   const headline = [font({ textStyle: 'headline', weight: 'medium' }), primary];
   // 측정 단추(위젯 확장 REQ-180) — 앱을 여는 링크다. 위젯 런타임은 서버를 못 불러 누르는 쪽 단추(onPress)를 쓰지 않는다(설계 §3.2).
-  // 주소는 값(props.action)에서만 온다 — 이 파일엔 주소 글이 없다(widgetIntent.test 가드). 테두리 알약 · 아래 오른쪽(큰 위젯 끝 줄과 같은 꼴).
+  // 주소는 값(props.action)에서만 온다 — 이 파일엔 주소 글이 없다(widgetIntent.test 가드). 아래 오른쪽(큰 위젯 끝 줄과 같은 꼴).
+  // 키 = 면 계층 칠(primary 약 10% — 틴트에서 한 색 두 농도로 남는다) · r8 · 테두리 0 · 좌우 12(언어 1.13 WG4). 농도 단계는 U-264 사진으로(옅으면 quaternary)
   const link = props.action ? (
     <Link destination={props.action.url}>
-      <HStack modifiers={[padding({ horizontal: 14 }), frame({ height: 32 }), strokeBorder({ shape: 'capsule', style: { lineWidth: 1.5 } }), primary]}>
+      <HStack modifiers={[padding({ horizontal: 12 }), frame({ height: 32 }), background({ type: 'hierarchical', style: 'quinary' }), clipShape('roundedRectangle', 8), primary]}>
         <Text modifiers={[font({ textStyle: 'subheadline', weight: 'medium' }), primary]}>{props.action.label}</Text>
       </HStack>
     </Link>
@@ -83,6 +90,9 @@ const ReadingWidget = (props: ReadingWidgetProps, environment: WidgetEnvironment
     const dot = frame({ width: 7, height: 7 });
     const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
     const upper = props.activeStartedAt ? new Date(props.activeStartedAt + 22200000) : null;
+    // 앞날(오늘 칸 뒤) 날짜는 secondary — 안 읽은 지난날과 가른다(언어 1.13 WG6 · 값 0)
+    let todayDay = 32;
+    for (const row of month.rows) for (const c of row) if (c.today) todayDay = c.day;
     return (
       <VStack alignment="leading" spacing={0} modifiers={box}>
         <HStack>
@@ -107,7 +117,7 @@ const ReadingWidget = (props: ReadingWidgetProps, environment: WidgetEnvironment
                   <Spacer key={'c' + j} modifiers={[cell]} />
                 ) : (
                   <VStack key={'c' + j} spacing={3} modifiers={[cell]}>
-                    <Text modifiers={[font({ textStyle: 'subheadline', weight: c.today ? 'bold' : 'regular' }), monospacedDigit(), primary]}>{c.day + ''}</Text>
+                    <Text modifiers={[font({ textStyle: 'subheadline', weight: c.today ? 'bold' : 'regular' }), monospacedDigit(), c.day > todayDay ? secondary : primary]}>{c.day + ''}</Text>
                     {c.mark === 2 ? (
                       <Circle modifiers={[dot, primary]} />
                     ) : c.mark === 1 ? (
@@ -124,12 +134,15 @@ const ReadingWidget = (props: ReadingWidgetProps, environment: WidgetEnvironment
         <Spacer />
         <HStack modifiers={[frame({ height: 32 })]}>
           {upper ? (
-            <Text
-              timerInterval={{ lower: new Date(props.activeStartedAt!), upper }}
-              countsDown={false}
-              pauseTime={upper}
-              modifiers={[font({ textStyle: 'title2', weight: 'medium' }), monospacedDigit(), primary]}
-            />
+            <HStack spacing={8}>
+              {signal}
+              <Text
+                timerInterval={{ lower: new Date(props.activeStartedAt!), upper }}
+                countsDown={false}
+                pauseTime={upper}
+                modifiers={[font({ textStyle: 'title2', weight: 'medium' }), monospacedDigit(), primary]}
+              />
+            </HStack>
           ) : null}
           <Spacer />
           {link}
@@ -143,7 +156,10 @@ const ReadingWidget = (props: ReadingWidgetProps, environment: WidgetEnvironment
     const upper = new Date(props.activeStartedAt + 22200000);
     return (
       <VStack alignment="leading" spacing={4} modifiers={box}>
-        <Text modifiers={note}>{props.runNote ?? (props.mode === 'study' ? '공부 중' : '읽는 중')}</Text>
+        <HStack spacing={6}>
+          {signal}
+          <Text modifiers={note}>{props.runNote ?? (props.mode === 'study' ? '공부 중' : '읽는 중')}</Text>
+        </HStack>
         {props.bookTitle ? <Text modifiers={[...headline, lineLimit(1)]}>{props.bookTitle}</Text> : null}
         <Text timerInterval={{ lower, upper }} countsDown={false} pauseTime={upper} modifiers={value} />
         {action ? <Spacer /> : null}
@@ -155,6 +171,16 @@ const ReadingWidget = (props: ReadingWidgetProps, environment: WidgetEnvironment
   const h = Math.floor(props.todayMinutes / 60);
   const m = props.todayMinutes % 60;
   const title = props.idleTitle;
+  // 진행 막대 6칸(REQ-443 · 465 — 달력 표식과 다른 모양): 칸 14×4 · r2 · 사이 4 · 찬 칸 primary · 빈 칸 primary 18% · 아래 8(4 + 줄 간격 4) · 값 글이 읽혀 숨긴다
+  const n = props.segments ?? 0;
+  const bar =
+    props.segments === undefined ? null : (
+      <HStack spacing={4} modifiers={[padding({ bottom: 4 }), accessibilityHidden(true)]}>
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <RoundedRectangle key={'s' + i} cornerRadius={2} modifiers={[frame({ width: 14, height: 4 }), primary, opacity(i < n ? 1 : 0.18)]} />
+        ))}
+      </HStack>
+    );
   // 큰 글: 작은 글이 없으면 안 읽은 날 문장(「하루 목표 30분」 — 0/목표 꼴 없음, 홈 REQ-176과 같다) · 있으면 오늘 시간(「1시간 45분」은 한 줄에 안 들어 0.7배까지 — 피그마 실측)
   return (
     <VStack alignment="leading" spacing={4} modifiers={box}>
@@ -166,6 +192,7 @@ const ReadingWidget = (props: ReadingWidgetProps, environment: WidgetEnvironment
       ) : (
         <Text modifiers={[...value, lineLimit(1), minimumScaleFactor(0.7)]}>{title}</Text>
       )}
+      {bar}
       {title === undefined ? <Text modifiers={caption}>오늘 읽은 시간</Text> : props.idleNote !== undefined ? <Text modifiers={note}>{props.idleNote}</Text> : null}
       {action ? <Spacer /> : null}
       {action}
