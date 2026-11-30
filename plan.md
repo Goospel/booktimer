@@ -530,7 +530,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   | U5b | `feat/app-ui-book-zoom` | 책 화면(씻김 · XXL · 각인 판) · 줌 · 맥락 메뉴 · 사진 표지 평균색 | 대기 |
   | U6 | `feat/app-ui-margin-write` | 여백 쓰기(쓰는 창 b · 쓰는 띠 · 질문 시트) | 대기 |
   | U7 | `feat/app-ui-add-settings-login` | 책 담기 · 설정 · 로그인(소개 줄 = 스토어 부제) · 계정 삭제 → D3 | ✅ 2026-11-30 머지(reviewer 1회 APPROVE · Minor는 계획 원장으로) — 네 화면 새 토큰(legacy 0) · 로그인 아래 붙이기 · Apple · Google 다크 · `lib/openUrl`(열기 거부 받기 — D1) · 기기 확인은 D3 |
-  | U8 | `feat/app-ui-widgets-la` | 위젯 · Live Activity 새 그림(JS — 빌드 0) → D4 | 대기 |
+  | U8 | `feat/app-ui-widgets-la` | 위젯 · Live Activity 새 그림(JS — 빌드 0) → D4 | ✅ 2026-11-30 머지 — 작은 위젯 진행 막대 6칸(payload `segments?` = `dialSegments` 셈) · 측정 중 점 signal · 키 계층 칠 r8 · 큰 위젯 앞날 secondary · 바탕 새 bg · LA 배너 가로 한 줄 · 상태 점 0 · 공부 아이콘 학사모 · 위젯 테스트 legacy 0 · 기기 확인은 D4 |
   | U9 | `chore/app-ui-cleanup-tf3` | legacy · 명조 · 판화 PNG · 옛 가드 삭제 · 이 절 마감 · 경쟁사 「책생글 v1」 열 → 머지 뒤 **TF#3** → D5 | 대기 |
 
 **여백 말로 쓰기 (2026-11-23 사용자 요청 · 설계 `claude-docs/plans/2026-11-23-margin-voice-input.md` — gitignore, 요지만 여기)**
