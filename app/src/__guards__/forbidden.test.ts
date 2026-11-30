@@ -1065,6 +1065,14 @@ test('REQ-456 · 표지 새 크기가 모두 coverLayout을 쓴다 — Cover.tsx
 // ── UI 개편 U4 ──
 
 // ── UI 개편 U5a ──
+// 유리 시트 위 마스크(계획 D14)는 목표 다이얼 한 곳 — MaskedView를 import하는 파일은 GoalDial.tsx 하나다(불투명 면 위는 바탕색 덮개 · U-276 물러남도 이 파일에서)
+const MASKED = /from\s+['"]@react-native-masked-view\/masked-view['"]|require\(\s*['"]@react-native-masked-view\/masked-view['"]/;
+test('D14 · MaskedView import는 components/GoalDial.tsx 하나뿐(다른 파일에 심은 견본은 잡힌다)', () => {
+  const at = (all: { rel: string; text: string }[]) => all.filter((f) => !f.rel.startsWith(SELF) && MASKED.test(stripComments(f.text))).map((f) => f.rel);
+  expect(at(ALL)).toEqual([join('components', 'GoalDial.tsx')]);
+  expect(at([...ALL, { rel: join('app', 'planted.tsx'), text: "import MaskedView from '@react-native-masked-view/masked-view';" }])).toHaveLength(2);
+  expect(at([...ALL, { rel: join('app', 'planted.tsx'), text: "const M = require('@react-native-masked-view/masked-view');" }])).toHaveLength(2);
+});
 
 // ── UI 개편 U5b ──
 

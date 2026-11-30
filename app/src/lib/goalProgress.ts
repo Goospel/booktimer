@@ -113,6 +113,15 @@ export function libraryGoalLine(p: { progress: GoalProgress; goal: number; measu
   return `하루 ${p.goal > 0 ? `목표 ${durationLabel(p.goal)}` : NO_GOAL}${streak ? ` · ${streak}` : ''}`;
 }
 
+/** 서재 목표 줄을 「 · 」 조각으로(언어 1.11 S9) — 구분점 자리에 연속 막대가 선다. 글은 libraryGoalLine 그대로(REQ-271) */
+export const goalLinePieces = (line: string): string[] => line.split(' · ');
+
+/** 연속 막대(언어 1.7-11) — 지난 날 = 보인 연속에서 오늘 채움을 뺀 수(최대 12) · 오늘 막대 = 채움 ▸ 측정 중 ▸ 빈 */
+export function streakBars(progress: GoalProgress, measuring: boolean): { past: number; today: 'filled' | 'live' | 'empty' } {
+  const past = Math.min(12, progress.streak - (progress.filled ? 1 : 0));
+  return { past, today: progress.filled ? 'filled' : measuring ? 'live' : 'empty' };
+}
+
 export interface GoalParts {
   today?: string;
   goal: string;

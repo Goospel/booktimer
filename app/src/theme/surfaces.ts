@@ -75,3 +75,18 @@ export function grain(size: 'S' | 'M' | 'L' | 'XL' | 'XXL') {
 
 /** 표지 왼쪽 등 그림자(폭 = 표지 폭 × 0.117 — 부품이 둔다) */
 export const spine = 'linear-gradient(to right, rgba(0,0,0,.30), rgba(0,0,0,.08) 55%, rgba(255,255,255,.13) 78%, rgba(0,0,0,.14) 100%)';
+
+/** 목표 다이얼 칸 눈금(언어 3.5 — mark 1×8 · 18 주기, 시안 G-shelf:181의 repeating을 한 주기 타일로) */
+export function dialTicks(scheme: Scheme) {
+  const { mark } = palette[scheme];
+  return {
+    backgroundImage: `linear-gradient(to right, ${mark} 0px, ${mark} 1px, ${mark}00 1px, ${mark}00 18px)`,
+    backgroundSize: '18px 8px',
+    backgroundRepeat: 'repeat-x',
+  };
+}
+
+/** 목표 다이얼 양 끝 56 마스크(MaskedView maskElement — 알파만 본다 · 시안 .dial-mask G-shelf:178). 유리 시트 위라 바탕색 덮개를 쓰지 않는다(계획 D14) */
+export function dialMask(width: number): string {
+  return `linear-gradient(to right, rgba(0,0,0,0) 0px, #000000 56px, #000000 ${width - 56}px, rgba(0,0,0,0) ${width}px)`;
+}
