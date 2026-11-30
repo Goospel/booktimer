@@ -1,6 +1,6 @@
 // 판독값(언어 1.7-9) — Mono 48/52 · −1 · 대기 text2 「0:00」 · 측정 중 ink clockLabel 꼴 · 큰 글자 상한 1.0(단계 readout이 진다).
 // 측정 중엔 자리마다 0~9(초 · 분 십의 자리 0~5) 기둥을 translateY로 굴린다(판 스프링 — 판정은 lib rollSlots) · 줄이기면 바로 바뀐다 · 새 자리는 opacity로.
-// 대기 「0:00」 ↔ 측정 중 판독값은 같은 자리 두 겹 opacity로 교대한다(U3b 리뷰 — 줄이기면 150ms linear).
+// 대기 「0:00」 ↔ 측정 중 판독값은 같은 자리 두 겹 opacity로 교대한다(U3b 리뷰 — 줄이기면 150ms linear · U3c부터 측정 키 · 작은 글과 같은 Swap).
 // 자리 칸 위아래 8 = bg2 → 투명 덮개(시안 .roll mask — 하우징이 불투명이라 마스크 대신 덮개, 계획 D14).
 // big = 공부 큰 시계(Mono 104/104 · −2.5 · 덮개 12 — 시안 G-study:133) · 한 줄 · 넘치면 칸 폭에 맞춰 줄인다(scale — 시안 clockFit · 자리 수가 바뀔 때만 바뀐다).
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,11 +10,11 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import { animateTo, useReduced } from '../../lib/animate';
 import { clockLabel, durationLabel } from '../../lib/format';
 import { type RollSlot, rollSlots } from '../../lib/gauge';
-import { transitionFor } from '../../lib/motion';
+import { SWAP, transitionFor } from '../../lib/motion';
 import { clockFit } from '../../lib/studyLayout';
 import { fade } from '../../theme/surfaces';
 import { color } from '../../theme/tokens';
-import { Txt } from '../ui';
+import { Swap, Txt } from '../ui';
 
 const SIZE = { readout: { line: 52, edge: 8 }, bigClock: { line: 104, edge: 12 } } as const;
 type Size = keyof typeof SIZE;
@@ -69,41 +69,31 @@ export function Readout({ elapsed, big = false }: { elapsed: number | null; big?
     prev.current = slots; // 측정이 끝나면 null — 다음 측정의 첫 읽기는 굴리지 않는다
   }, [slots]);
 
-  // 대기 ↔ 측정 중은 같은 자리 두 겹 opacity(판 스프링 · 언어 1.7-9) — 측정이 끝나 사라지는 동안엔 마지막 값을 그대로 그린다
-  const reduced = useReduced();
+  // 대기 ↔ 측정 중은 같은 자리 두 겹(Swap · 제자리 opacity · 판 스프링 — 언어 1.7-9) — 측정이 끝나 사라지는 동안엔 마지막 값을 그대로 그린다
   const live = slots !== null;
-  const kept = useRef(slots);
-  if (slots) kept.current = slots;
-  const on = useSharedValue(live ? 1 : 0);
-  useEffect(() => {
-    animateTo(on, live ? 1 : 0, transitionFor('plate', { reduced, prop: 'opacity' }));
-  }, [live]);
-  const idle = useAnimatedStyle(() => ({ opacity: 1 - on.value }));
-  const run = useAnimatedStyle(() => ({ opacity: on.value }));
   // 큰 시계가 줄면(scale · 가운데 기준) 자리 칸의 잘림 창도 세로 가운데로 준다 — 덮개도 같은 배율 · 같은 자리로(U4 리뷰 M1)
   const k = big && label ? clockFit(w, label) : 1;
   const inset = (LINE * (1 - k)) / 2;
   return (
     <View style={{ height: LINE }} onLayout={big ? (e) => setW(e.nativeEvent.layout.width) : undefined}>
-      {/* 대기 「0:00」은 그림이다 — 측정 전 상태는 키 · 작은 글이 읽힌다 */}
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0 }, idle]}>
-        <Txt v={v} numberOfLines={1} accessible={false} style={{ color: color.text2 }}>
-          0:00
-        </Txt>
-      </Animated.View>
-      {kept.current ? (
-        <Animated.View
-          accessible={live}
-          accessibilityElementsHidden={!live}
-          importantForAccessibility={live ? 'auto' : 'no-hide-descendants'}
-          accessibilityLabel={live ? `측정 중, ${durationLabel(elapsed ?? 0)}` : undefined}
-          style={[{ flexDirection: 'row', alignSelf: 'flex-start' }, k < 1 ? { transformOrigin: 'left center', transform: [{ scale: k }] } : null, run]}
-        >
-          {[...kept.current].reverse().map((s, i) => (
-            <Slot key={i} slot={s} v={v} />
-          ))}
-        </Animated.View>
-      ) : null}
+      <Swap on={live} dist={SWAP.still}>
+        {slots ? (
+          <View
+            accessible
+            accessibilityLabel={`측정 중, ${durationLabel(elapsed ?? 0)}`}
+            style={[{ flexDirection: 'row', alignSelf: 'flex-start' }, k < 1 ? { transformOrigin: 'left center', transform: [{ scale: k }] } : null]}
+          >
+            {[...slots].reverse().map((s, i) => (
+              <Slot key={i} slot={s} v={v} />
+            ))}
+          </View>
+        ) : (
+          // 대기 「0:00」은 그림이다 — 측정 전 상태는 키 · 작은 글이 읽힌다
+          <Txt v={v} numberOfLines={1} accessible={false} style={{ color: color.text2 }}>
+            0:00
+          </Txt>
+        )}
+      </Swap>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: inset, height: EDGE * k, backgroundImage: fade(scheme, 'rollTop') }} />
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: inset, height: EDGE * k, backgroundImage: fade(scheme, 'rollBottom') }} />
     </View>

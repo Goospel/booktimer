@@ -20,13 +20,14 @@ import { StreakBars } from '../../components/gauge/StreakBars';
 import { Tape } from '../../components/gauge/Tape';
 import { Icon } from '../../components/Icon';
 import { TabScreen } from '../../components/TabScreen';
-import { Button, Notice, Row, RowGroup, SectionLabel, Txt, useStacked } from '../../components/ui';
+import { Button, Notice, Row, RowGroup, SectionLabel, Swap, Txt, useStacked } from '../../components/ui';
 import { dialSegments, headerDateLabel, smallTextParts, streakBars, tickHaptic } from '../../lib/gauge';
 import { boxGoalLabel, boxGoalText, progressOf, SESSION_CAP_MS, textChunks } from '../../lib/goalProgress';
 import { blogSection, type HomeBox, homeBox, writeKeyKind } from '../../lib/home';
 import { noteHref, savedNotice } from '../../lib/marginSave';
 import { ALREADY_STOPPED, startMeasure, stopMeasure } from '../../lib/measureStart';
 import { measureStore } from '../../lib/measureSync';
+import { SWAP } from '../../lib/motion';
 import { SPACE } from '../../lib/names';
 import { haptic, kindOf, pickOne } from '../../lib/haptics';
 import { goalNoticeStep } from '../../lib/reminders';
@@ -226,13 +227,16 @@ function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | n
       <View style={{ marginTop: space[4], flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
         <View style={{ flex: 1 }}>
           <Readout elapsed={elapsed} />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space[1] }}>
-            {textChunks(text).map((s, i) => (
-              <Txt key={s} v="aux" w={strong[i] ? 500 : undefined} accessible={false} style={{ color: strong[i] ? color.ink : color.text2 }}>
-                {s}
-              </Txt>
-            ))}
-          </View>
+          {/* 대기 ↔ 측정 중 글은 두 겹 위아래 6 / 8 엇갈린 opacity(언어 1.7-10) — 글은 위에서 한 번 계산하고 사라지는 겹은 마지막 그림을 쥔다 */}
+          <Swap on={measuring} dist={SWAP.caption}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space[1] }}>
+              {textChunks(text).map((s, i) => (
+                <Txt key={s} v="aux" w={strong[i] ? 500 : undefined} accessible={false} style={{ color: strong[i] ? color.ink : color.text2 }}>
+                  {s}
+                </Txt>
+              ))}
+            </View>
+          </Swap>
         </View>
         {segments ? (
           <Appear late={drawn}>
