@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Image, type ImageSourcePropType, Pressable, Text, useColorScheme, View } from 'react-native';
 
 import { appleSignIn, idTokenSignIn } from '../../api/client';
+import { OwlPlate } from '../../components/OwlPlate';
 import { Button, Field, Notice, Screen, SwitchRow, Txt } from '../../components/ui';
 import { appleCredential } from '../../lib/auth/apple';
 import { googleSignIn } from '../../lib/auth/google';
@@ -16,8 +17,7 @@ import { guardOpen, isResumeFromBackground, type LoginTrack, RESUME_RELEASE_MS, 
 import { signedOutNotice } from '../../lib/logout';
 import { openUrl } from '../../lib/openUrl';
 import { brand } from '../../theme/brand';
-import { shadow } from '../../theme/surfaces';
-import { color, font, layout, radius, space } from '../../theme/tokens';
+import { color, font, layout, space } from '../../theme/tokens';
 
 const BUTTON_HEIGHT = 48;
 
@@ -153,7 +153,7 @@ export default function Login() {
         {mode === 'start' ? (
           <>
             <View>
-              <Plate dark={dark} />
+              <OwlPlate size={88} />
               <Txt v="display" style={{ marginTop: space[4] }}>
                 책생글
               </Txt>
@@ -243,19 +243,6 @@ export default function Login() {
         </View>
       </View>
     </Screen>
-  );
-}
-
-/** 올빼미 각인 판 88(언어 1.7-25) — 정사각 · r12 · 그림자 1(이 화면에서 유일하게 떠 있는 것). 판 = ink · 실루엣 = 라이트 bg2 / 다크 bg */
-function Plate(p: { dark: boolean }) {
-  return (
-    <View
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-      style={{ width: 88, height: 88, borderRadius: radius.l, backgroundColor: color.ink, boxShadow: shadow(p.dark ? 'dark' : 'light', 'housing') }}
-    >
-      <Image source={require('../../../assets/splash-owl.png')} style={{ width: 88, height: 88, tintColor: p.dark ? color.bg : color.bg2 }} resizeMode="contain" />
-    </View>
   );
 }
 

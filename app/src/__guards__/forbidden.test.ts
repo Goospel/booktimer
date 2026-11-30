@@ -1103,6 +1103,20 @@ test('D14 · MaskedView import는 components/GoalDial.tsx 하나뿐(다른 파�
 });
 
 // ── UI 개편 U5b ──
+// 서재 표지 → 책 머리는 시스템 줌이다(언어 3.5 · 계획 9절) — 출발 Link.AppleZoom은 서재 한 곳 · 도착 Link.AppleZoomTarget은 책 화면 한 곳.
+// 하나를 지우면 줌이 소리 없이 보통 밀어 넣기가 된다. 끌어 닫기는 시스템 몸짓 그대로 — 막는 훅(usePreventZoomTransitionDismissal)은 쓰지 않는다
+const zoomOk = (all: { rel: string; text: string }[]) => {
+  const src = (rel: string) => stripComments(all.find((f) => f.rel === rel)?.text ?? '');
+  return count(src(LIBRARY), '<Link.AppleZoom>') === 1 && count(src(BOOK), '<Link.AppleZoomTarget>') === 1 &&
+    all.filter((f) => !f.rel.startsWith(SELF) && stripComments(f.text).includes('usePreventZoomTransitionDismissal')).length === 0;
+};
+test('U-268 · 줌 출발은 서재 · 도착은 책 화면 한 곳씩 · 닫기 몸짓을 막지 않는다(지운 견본 · 막는 훅을 심은 견본은 잡힌다)', () => {
+  expect(zoomOk(ALL)).toBe(true);
+  const swap = (rel: string, from: string, to: string) => ALL.map((f) => (f.rel === rel ? { ...f, text: f.text.split(from).join(to) } : f));
+  expect(zoomOk(swap(LIBRARY, '<Link.AppleZoom>', '<View>'))).toBe(false);
+  expect(zoomOk(swap(BOOK, '<Link.AppleZoomTarget>', '<View>'))).toBe(false);
+  expect(zoomOk([...ALL, { rel: BOOK.replace('[id]', 'planted'), text: 'usePreventZoomTransitionDismissal({});' }])).toBe(false);
+});
 
 // ── UI 개편 U6 ──
 

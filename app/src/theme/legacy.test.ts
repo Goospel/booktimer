@@ -115,7 +115,6 @@ const LEGACY_IMPORTERS = [
   'src/app/(tabs)/study.tsx',
   // U5a
   // U5b
-  'src/app/book/[id].tsx',
   // U6
   'src/app/margin/[bookId].tsx', 'src/components/QuestionBand.tsx', 'src/components/QuestionSheet.tsx',
   'src/components/QuoteOnlyBand.tsx', 'src/components/ConsentSheet.tsx',

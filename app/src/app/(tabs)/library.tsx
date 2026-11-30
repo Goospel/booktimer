@@ -3,12 +3,12 @@
 // 맨 아래 「책 없는 여백」(책생글 A1 — J75 · C9 · F1 §4.2-4) — 0개면 단째 숨김. 빈 서재에도 단다(새 계정이 책 없이 쓴 쪽지 — U-148).
 // 맨 위(「서재」 바로 아래) 하루 목표 줄 · 목표 시트(책생글 A2 — J66 · F1 §4.2-2 · §4.2-5) — 빈 서재에도 둔다(D6). 시트는 줄을 눌러야 열린다.
 // 목표 · 연속은 측정 가게를 구독해 보이는 대시보드로 그린다(새 요청 0 — 홈 박스와 같은 값).
-import { router, useFocusEffect } from 'expo-router';
+import { Link, router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { library, margins, reading } from '../../api/client';
-import type { MarginSummary, MyBookSummary } from '../../api/types';
+import { failText, library, margins, reading } from '../../api/client';
+import type { MarginSummary, MyBookSummary, ShelfStatus } from '../../api/types';
 import { Cover } from '../../components/Cover';
 import { StreakBars } from '../../components/gauge/StreakBars';
 import { GoalDial } from '../../components/GoalDial';
@@ -17,10 +17,11 @@ import { confirmRemoveNote, NoteRow } from '../../components/NoteRow';
 import { Sheet } from '../../components/Sheet';
 import { TabScreen } from '../../components/TabScreen';
 import { Button, Notice, RowGroup, SectionLabel, Txt, useStacked } from '../../components/ui';
+import { useCoverTone } from '../../lib/coverTone';
 import { goalChoices, goalLinePieces, libraryGoalLine, progressOf, streakBars } from '../../lib/goalProgress';
 import { booklessSection, noteHref, pendingLeave, savedNotice } from '../../lib/marginSave';
 import { confirmedOf, loadDashboard, measureStore } from '../../lib/measureSync';
-import { bookMeta, metaChunks, shelfSections } from '../../lib/shelf';
+import { bookMeta, metaChunks, SECTIONS, shelfSections } from '../../lib/shelf';
 import { effectiveDashboard } from '../../lib/visibleDashboard';
 import { color, cover, layout, radius, space, type } from '../../theme/tokens';
 
@@ -39,6 +40,7 @@ export default function Library() {
   const [goalKey, setGoalKey] = useState(0); // 열 때마다 다이얼을 지금 목표 칸에서 새로 시작한다
   const pick = useRef<number | null>(null); // 다이얼에서 고르고 아직 확정하지 않은 값
   const [goalError, setGoalError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null); // 맥락 메뉴 상태 바꾸기 실패
 
   const load = useCallback(async () => {
     // 책 없는 쪽지는 따로 읽는다 — 실패해도 서재가 막히지 않는다(못 읽으면 단을 숨긴다). 방금 떠난 쪽지의 저장은 상한까지 기다린다
@@ -56,12 +58,23 @@ export default function Library() {
   useFocusEffect(
     useCallback(() => {
       savedNotice.take(); // 서재에서 연 쪽지의 「여백을 남겼어요」 — 소비만 한다(알림은 홈 · 책 — F1 §4.4-7). 안 하면 나중에 엉뚱한 화면에 뜬다
-      setGoalError(null); // 목표 저장 실패 띠는 탭을 다시 열면 걷는다
+      setGoalError(null); // 목표 저장 · 상태 바꾸기 실패 띠는 탭을 다시 열면 걷는다
+      setStatusError(null);
       void load();
     }, [load]),
   );
 
   const removeBookless = (id: number) => setBookless((l) => l.filter((x) => x.id !== id));
+  // 맥락 메뉴에서 고른 상태 — 그 책이 그 단으로 옮겨 간다(책 화면 분할 키와 같은 요청)
+  async function changeStatus(id: number, next: ShelfStatus) {
+    setStatusError(null);
+    try {
+      const r = await library.setStatus(id, next);
+      setBooks((l) => l && l.map((b) => (b.id === id ? r : b)));
+    } catch (e) {
+      setStatusError(failText(e, '상태를 바꾸지 못했어요 — 잠시 뒤 다시 해 주세요'));
+    }
+  }
   const toAdd = () => router.push('/add');
   const toScan = () => router.push('/add?scan=1');
 
@@ -184,6 +197,11 @@ export default function Library() {
     <TabScreen title="서재">
       {goalLine}
       {goalBand}
+      {statusError ? (
+        <View style={[gutter, { marginTop: space[2] }]}>
+          <Notice tone="error" message={statusError} />
+        </View>
+      ) : null}
       <View style={[gutter, { paddingTop: space[2], flexDirection: stacked ? 'column' : 'row', gap: space[2] }]}>
         <View style={stacked ? undefined : { flex: 1 }}>
           <Button kind="outline" icon="magnifyingglass" label="제목으로 찾기" onPress={toAdd} />
@@ -209,7 +227,7 @@ export default function Library() {
               contentContainerStyle={[gutter, { gap: space[4], alignItems: 'flex-start' }]}
             >
               {s.books.map((b) => (
-                <ShelfBook key={b.id} book={b} size={s.status === 'READING' ? 'XL' : 'L'} />
+                <ShelfBook key={b.id} book={b} size={s.status === 'READING' ? 'XL' : 'L'} onStatus={(id, next) => void changeStatus(id, next)} />
               ))}
             </ScrollView>
           )}
@@ -272,39 +290,75 @@ function Bookless({ list, onRemoved }: { list: MarginSummary[]; onRemoved: (id: 
   );
 }
 
-/** 선반 책 — 표지 + 제목 13/18 500 한 줄 + 메타 조각 2줄까지. 책 하나 = 접근성 요소 하나(REQ-122 — 이름에 저자까지) */
-function ShelfBook({ book, size }: { book: MyBookSummary; size: 'XL' | 'L' }) {
+/** 선반 책 — 표지 + 제목 13/18 500 한 줄 + 메타 조각 2줄까지. 책 하나 = 접근성 요소 하나(REQ-122 — 이름에 저자까지).
+ *  누르면 표지가 책 머리로 커지는 시스템 줌 · 길게 누르면 시스템 맥락 메뉴(미리보기 카드 + 상태 셋 · 여백에 글쓰기 — 있는 기능의 지름길만, 책 빼기 없음) */
+function ShelfBook({ book, size, onStatus }: { book: MyBookSummary; size: 'XL' | 'L'; onStatus: (id: number, next: ShelfStatus) => void }) {
   const meta = bookMeta(book);
   const maxMeta = 2 * 18 * Math.min(useWindowDimensions().fontScale, type.foot.maxScale); // 각주 줄 18 두 줄 — 큰 글자면 줄 높이도 따라 커진다
+  const wash = useCoverTone(book); // 사진 표지 평균색을 서재에서 먼저 구한다 — 책 화면 머리가 바로 쓴다
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[book.title, book.author, meta].filter(Boolean).join(', ')}
-      accessibilityHint="책 화면을 열어요"
-      onPress={() => router.push(`/book/${book.id}`)}
-      style={{ width: cover[size].width }}
-    >
-      {({ pressed }) => (
-        <>
-          <View>
-            <Cover title={book.title} coverUrl={book.coverUrl} size={size} />
-            {pressed ? <View style={[StyleSheet.absoluteFill, { borderRadius: radius.s, backgroundColor: color.pressInk }]} /> : null}
-          </View>
-          <Txt v="foot" w={500} numberOfLines={1} style={{ marginTop: space[2] }}>
+    <Link href={`/book/${book.id}`} asChild>
+      <Link.Trigger>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[book.title, book.author, meta].filter(Boolean).join(', ')}
+          accessibilityHint="책 화면을 열어요"
+          style={{ width: cover[size].width }}
+        >
+          {({ pressed }) => (
+            <>
+              <Link.AppleZoom>
+                <View>
+                  <Cover title={book.title} coverUrl={book.coverUrl} size={size} />
+                  {pressed ? <View style={[StyleSheet.absoluteFill, { borderRadius: radius.s, backgroundColor: color.pressInk }]} /> : null}
+                </View>
+              </Link.AppleZoom>
+              <Txt v="foot" w={500} numberOfLines={1} style={{ marginTop: space[2] }}>
+                {book.title}
+              </Txt>
+              {meta ? (
+                // 「 · 」에서만 줄이 바뀐다 — 조각이 표지 폭보다 길면 그 조각 안에서 접힌다(언어 1.11 S4)
+                <View style={{ marginTop: 2, maxHeight: maxMeta, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', columnGap: space[1] }}>
+                  {metaChunks(meta).map((m) => (
+                    <Txt key={m} v="foot" style={tnum}>
+                      {m}
+                    </Txt>
+                  ))}
+                </View>
+              ) : null}
+            </>
+          )}
+        </Pressable>
+      </Link.Trigger>
+      {/* 미리보기 카드(시안 .pv — 폭 250 · 위 156 씻김 안 표지 L · 아래 bg 면 12 16) · 줄은 시스템 글꼴(맥락 메뉴 — 언어 1.3.1) */}
+      <Link.Preview style={{ width: 250, height: 156 + 24 + 24 + (book.author ? 22 : 0) + (meta ? 18 : 0), backgroundColor: color.bg }}>
+        <View style={{ height: 156, alignItems: 'center', justifyContent: 'center', backgroundColor: wash }}>
+          <Cover title={book.title} coverUrl={book.coverUrl} size="L" />
+        </View>
+        <View style={{ paddingVertical: space[3], paddingHorizontal: space[4] }}>
+          <Txt v="row" numberOfLines={1}>
             {book.title}
           </Txt>
-          {meta ? (
-            // 「 · 」에서만 줄이 바뀐다 — 조각이 표지 폭보다 길면 그 조각 안에서 접힌다(언어 1.11 S4)
-            <View style={{ marginTop: 2, maxHeight: maxMeta, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', columnGap: space[1] }}>
-              {metaChunks(meta).map((m) => (
-                <Txt key={m} v="foot" style={tnum}>
-                  {m}
-                </Txt>
-              ))}
-            </View>
+          {book.author ? (
+            <Txt v="aux" numberOfLines={1} style={{ color: color.text2 }}>
+              {book.author}
+            </Txt>
           ) : null}
-        </>
-      )}
-    </Pressable>
+          {meta ? (
+            <Txt v="foot" numberOfLines={1} style={tnum}>
+              {meta}
+            </Txt>
+          ) : null}
+        </View>
+      </Link.Preview>
+      <Link.Menu>
+        <Link.Menu inline>
+          {SECTIONS.map((s) => (
+            <Link.MenuAction key={s.status} title={s.title} isOn={book.status === s.status} onPress={() => s.status !== book.status && onStatus(book.id, s.status)} />
+          ))}
+        </Link.Menu>
+        <Link.MenuAction title="여백에 글쓰기" icon="pencil" onPress={() => router.push(noteHref(book.id))} />
+      </Link.Menu>
+    </Link>
   );
 }
