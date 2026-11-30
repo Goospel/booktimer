@@ -40,7 +40,7 @@ const ReadingActivity = (props: ReadingActivityProps, environment: LiveActivityE
             timerInterval={{ lower, upper }}
             countsDown={false}
             pauseTime={upper}
-            modifiers={[font({ textStyle: 'largeTitle', weight: 'medium' }), monospacedDigit(), stale ? secondary : primary]}
+            modifiers={[font({ textStyle: 'largeTitle', weight: 'medium' }), monospacedDigit(), multilineTextAlignment('trailing'), stale ? secondary : primary]}
           />
         </HStack>
         {stale ? <Text modifiers={caption}>6시간이 지나 자동으로 멈췄어요</Text> : null}

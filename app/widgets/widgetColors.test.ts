@@ -42,6 +42,13 @@ test('REQ-465 · 작은 위젯 진행 막대는 Circle이 아니다 — RoundedR
   expect(barOk(src.replace('{bar}', '{null}'))).toBe(false); // 막대를 만들고 안 그림
   expect(barOk(src.replace('const bar =', 'const bars ='))).toBe(false); // 막대 문장이 없다
 });
+test('REQ-443 · 옛 값(segments 없음 — 로그아웃 · 옛 JS)은 막대를 그리지 않는다(심은 견본은 잡힌다)', () => {
+  const OLD = 'props.segments === undefined ? null';
+  const oldOk = (s: string) => barOf(s).includes(OLD);
+  const src = read('ReadingWidget.tsx');
+  expect(oldOk(src)).toBe(true);
+  expect(oldOk(src.replace(OLD + ' : (', '('))).toBe(false); // 분기를 지워 늘 그림
+});
 
 const laOk = (src: string) => !src.includes('circle.fill') && !src.includes('pencil.line') && src.includes("'graduationcap'") && src.includes("'book.closed'");
 test('REQ-465 · LA에 상태 점(circle.fill) 0 · 공부 아이콘은 graduationcap(연필 0 — 심은 견본은 잡힌다)', () => {
