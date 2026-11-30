@@ -1162,7 +1162,7 @@ const swapOk = (ui: string, key: string, home: string, readout: string) => {
     body.includes("pointerEvents={live ? 'auto' : 'none'}") &&
     count(body, "transitionFor('plate', { reduced, prop: 'opacity' })") === 1 &&
     count(body, "transitionFor('plate', { reduced, prop: 'transform' })") === 1 &&
-    count(ui, '<Swap on={p.swap} dist={SWAP.key}>') === 1 &&
+    count(ui, '<Swap on={p.swap} dist={SWAP.key}>{row(fg, w)}</Swap>') === 1 && // Swap 안은 busy 없는 row뿐
     count(key, 'swap={p.measuring}') === 1 &&
     count(home, '<Swap on={measuring} dist={SWAP.caption}>') === 1 &&
     count(readout, '<Swap on={live} dist={SWAP.still}>') === 1 &&
@@ -1187,6 +1187,7 @@ test('U3c · 측정 키 라벨 · 작은 글 · 판독값 교대는 Swap 하나 
   expect(swapOk(cut(ui, "alignItems: 'center', gap: space[2] }}>", "alignItems: 'center', gap: space[2], opacity: p.busy ? 0 : 1 }}>"), key, home, readout)).toBe(false); // busy가 그림 안
   expect(swapOk(cut(ui, '<View style={{ opacity: p.busy ? 0 : 1 }}>', '<View>'), key, home, readout)).toBe(false); // busy 투명이 사라짐
   expect(swapOk(cut(ui, '{content(color.onFill)}', '{row(color.onFill)}'), key, home, readout)).toBe(false); // 채움 겹만 바로 바뀐다
+  expect(swapOk(cut(ui, '<View style={{ opacity: p.busy ? 0 : 1 }}>{p.swap === undefined ? row(fg, w) : <Swap on={p.swap} dist={SWAP.key}>{row(fg, w)}</Swap>}</View>', '(() => { const r = <View style={{ opacity: p.busy ? 0 : 1 }}>{row(fg, w)}</View>; return p.swap === undefined ? r : <Swap on={p.swap} dist={SWAP.key}>{r}</Swap>; })()'), key, home, readout)).toBe(false); // busy가 Swap이 쥐는 그림 안(리뷰 2회차 F)
 });
 
 // ── UI 개편 U4 ──
