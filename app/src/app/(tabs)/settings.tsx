@@ -1,16 +1,18 @@
 // 설정(PR-I · 피그마 R7 「PR-I 설정」 확정 — S-SET · S-SET-TIME · S-SET-PERM · S-SET-AI · S-SET-LOGOUT).
 // 무리 넷 「알림 → AI 질문 → 안내 → 계정」 + 그림 출처 · 빌드 줄. 검정 알약 0 · 진입 직후 덮는 것 0 — 권한 창은 스위치를 켤 때만 뜬다.
+// U7 — 언어 3.8 · 시안 G-settings: 묶은 목록 판 없이 바탕 위 섹션 라벨 + 줄(줄 사이에만 hairline — RowGroup). 채움 키 0 · 빨강은 「계정 삭제」 글자에만.
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, View } from 'react-native';
+import { Alert, AppState, Linking, useColorScheme, View } from 'react-native';
 
 import { account, type AccountInfo, ApiError, failText, session, writing } from '../../api/client';
 import type { ConsentView } from '../../api/types';
-import { base, Button, Notice, Row, Screen, SwitchRow, Txt, useStacked } from '../../components/ui';
+import { TabScreen } from '../../components/TabScreen';
+import { base, Button, Notice, Row, RowGroup, SectionLabel, SwitchRow, Txt, useStacked } from '../../components/ui';
 import { kakaoLogout } from '../../lib/auth/kakao';
 import { buildInfoLine } from '../../lib/buildInfo';
 import { deleteVia } from '../../lib/deleteVia';
@@ -20,9 +22,10 @@ import { logout } from '../../lib/logout';
 import { isDirty } from '../../lib/measureLedger';
 import { loadDashboard, measureStore } from '../../lib/measureSync';
 import { askPermission, permission, type PermissionState, reminderStore, syncReminders } from '../../lib/notify';
+import { openUrl } from '../../lib/openUrl';
 import { clampTime, DEFAULT_REMINDER, type ReminderSetting } from '../../lib/reminders';
 import { syncSurfacesNow } from '../../lib/surfaceSync';
-import { color, line, space } from '../../theme/legacy';
+import { color, layout, palette, space } from '../../theme/tokens';
 
 // 맨 아래 줄은 지금 뜬 JS가 무엇인지 기기에서 읽는 자리다(앞당김 보충 REQ-72 · U-40).
 const BUILD_LINE = buildInfoLine({
@@ -55,6 +58,7 @@ async function resyncReminders() {
 
 export default function Settings() {
   const stacked = useStacked();
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light'; // 시간 고르개 accentColor는 문자열만 받는다(동적 색 X)
   const [setting, setSetting] = useState<ReminderSetting>(DEFAULT_REMINDER);
   const [perm, setPerm] = useState<PermissionState | null>(null);
   const [tried, setTried] = useState(false);
@@ -148,10 +152,7 @@ export default function Settings() {
 
   async function mail() {
     setNotice(null);
-    try {
-      // canOpenURL은 쓰지 않는다 — 선언하지 않은 스킴에 거짓이다. 바로 열고 실패를 잡는다
-      await Linking.openURL(`mailto:${CONTACT}?subject=${encodeURIComponent('책생글 문의')}`);
-    } catch {
+    if (!(await openUrl(`mailto:${CONTACT}?subject=${encodeURIComponent('책생글 문의')}`))) {
       setNotice({ at: 'info', message: `메일 앱을 열지 못했어요 — ${CONTACT}로 보내 주세요` });
     }
   }
@@ -191,102 +192,98 @@ export default function Settings() {
     notice?.at === where ? <Notice message={notice.message} tone={notice.tone} /> : null;
 
   return (
-    <Screen scroll>
-      <Txt v="D2">설정</Txt>
-
-      <Group
-        title="알림"
-        help="읽을 시간과 목표를 채운 순간을 알려 드려요"
-        notice={permBlocked ? <Notice message={PERM_TEXT} action={{ label: '설정 열기', onPress: () => void Linking.openSettings() }} /> : null}
-      >
-        <View style={lined}>
+    <TabScreen title="설정">
+      <View style={{ paddingHorizontal: layout.gutter }}>
+        <Group
+          title="알림"
+          help="읽을 시간과 목표를 채운 순간을 알려 드려요"
+          notice={permBlocked ? <Notice message={PERM_TEXT} action={{ label: '설정 열기', onPress: () => void Linking.openSettings() }} /> : null}
+        >
           <SwitchRow label="독서 알림" value={setting.on} onChange={(v) => void toggle(v)} />
+          {setting.on ? (
+            <View style={[base.switchRow, stacked && stackedRow]}>
+              <Txt v="row" w={400} style={stacked ? undefined : { flex: 1 }}>
+                알림 시각
+              </Txt>
+              <DateTimePicker
+                mode="time"
+                display="compact"
+                locale="ko_KR"
+                accentColor={palette[scheme].ink}
+                value={todayAt(setting.hour, setting.minute)}
+                minimumDate={todayAt(8, 0)}
+                maximumDate={todayAt(22, 0)}
+                onValueChange={(_, d) => pick(d)}
+              />
+            </View>
+          ) : null}
+        </Group>
+
+        <Group
+          title="AI 질문"
+          help={!consentError && consent && !consented ? '글쓰기에서 「질문 받기」를 누르면 물어요' : undefined}
+          notice={consentError ? <Notice message={consentError} tone="error" action={{ label: '다시 불러오기', onPress: () => void load() }} /> : at('ai')}
+        >
+          {consentError ? null : (
+            // 「동의 거두기」 = 행 꼬리 보조 키 44 — 그 줄만 위아래 8(높이 60 · 언어 3.8 · 개정 3 SE5)
+            <View style={[base.switchRow, { paddingVertical: space[2] }, stacked && stackedRow]}>
+              {consent === null ? (
+                <Txt v="row" w={400} style={{ color: color.text2 }}>
+                  불러오는 중이에요
+                </Txt>
+              ) : (
+                <Txt v="row" w={400} style={stacked ? undefined : { flex: 1 }}>
+                  {consented && consent.aiConsentAt ? `${dateLabel(new Date(consent.aiConsentAt))}에 동의했어요` : '아직 동의하지 않았어요'}
+                </Txt>
+              )}
+              {consented ? <Button kind="outline" label="동의 거두기" onPress={withdraw} /> : null}
+            </View>
+          )}
+        </Group>
+
+        <Group title="안내" notice={at('info')}>
+          <Row title="처리방침" w={400} icon="arrow.up.right" accessibilityHint="웹 페이지를 열어요" onPress={() => void openUrl('https://booktimer.app/privacy')} />
+          <Row title="이용약관" w={400} icon="arrow.up.right" accessibilityHint="웹 페이지를 열어요" onPress={() => void openUrl('https://booktimer.app/terms')} />
+          <Row title="문의하기" w={400} icon="envelope" accessibilityHint="메일 앱을 열어요" onPress={() => void mail()} />
+        </Group>
+
+        <Group
+          title="계정"
+          help={
+            acc && (deleteVia(acc) === 'APPLE' || deleteVia(acc) === 'KAKAO') // 앱에서만 만든 계정 — 웹 계정과 잇는 길은 지운 뒤 다시 로그인뿐
+              ? '웹에서 쓰던 계정이 있다면 — 이 계정을 지운 뒤 로그인 화면의 「웹에서 쓰던 계정이 있어요」로 연결할 수 있어요'
+              : undefined
+          }
+        >
+          <Row title="로그아웃" w={400} onPress={() => void onLogout()} />
+          <Row title="계정 삭제" w={400} tone="danger" icon="chevron.right" accessibilityHint="계정 삭제 화면을 열어요" onPress={() => router.push('/account-delete')} />
+        </Group>
+
+        <View style={{ marginTop: space[8], gap: space[1] }}>
+          <Txt v="foot" style={{ color: color.text2 }}>
+            그림: Thomas Bewick, 1797(퍼블릭 도메인)
+          </Txt>
+          <Txt v="tick" selectable style={{ color: color.text2 }}>
+            {BUILD_LINE}
+          </Txt>
         </View>
-        {setting.on ? (
-          <View style={[base.switchRow, lined, stacked && stackedRow]}>
-            <Txt v="B2" style={stacked ? undefined : { flex: 1 }}>
-              알림 시각
-            </Txt>
-            <DateTimePicker
-              mode="time"
-              display="compact"
-              locale="ko_KR"
-              accentColor={color.ink}
-              value={todayAt(setting.hour, setting.minute)}
-              minimumDate={todayAt(8, 0)}
-              maximumDate={todayAt(22, 0)}
-              onValueChange={(_, d) => pick(d)}
-            />
-          </View>
-        ) : null}
-      </Group>
-
-      <Group
-        title="AI 질문"
-        help={!consentError && consent && !consented ? '글쓰기에서 「질문 받기」를 누르면 물어요' : undefined}
-        notice={consentError ? <Notice message={consentError} tone="error" action={{ label: '다시 불러오기', onPress: () => void load() }} /> : at('ai')}
-      >
-        {consentError ? null : (
-          <View style={[base.switchRow, lined, stacked && stackedRow]}>
-            {consent === null ? (
-              <Txt v="B2" style={{ color: color.muted }}>
-                불러오는 중이에요
-              </Txt>
-            ) : (
-              <Txt v="B2" style={stacked ? undefined : { flex: 1 }}>
-                {consented && consent.aiConsentAt ? `${dateLabel(new Date(consent.aiConsentAt))}에 동의했어요` : '아직 동의하지 않았어요'}
-              </Txt>
-            )}
-            {consented ? <Button kind="text" label="동의 거두기" onPress={withdraw} /> : null}
-          </View>
-        )}
-      </Group>
-
-      <Group title="안내" notice={at('info')}>
-        <Row title="처리방침" accessibilityHint="웹 페이지를 열어요" onPress={() => void Linking.openURL('https://booktimer.app/privacy')} />
-        <Row title="이용약관" accessibilityHint="웹 페이지를 열어요" onPress={() => void Linking.openURL('https://booktimer.app/terms')} />
-        <Row title="문의하기" accessibilityHint="메일 앱을 열어요" onPress={() => void mail()} />
-      </Group>
-
-      <Group
-        title="계정"
-        help={
-          acc && (deleteVia(acc) === 'APPLE' || deleteVia(acc) === 'KAKAO') // 앱에서만 만든 계정 — 웹 계정과 잇는 길은 지운 뒤 다시 로그인뿐
-            ? '웹에서 쓰던 계정이 있다면 — 이 계정을 지운 뒤 로그인 화면의 「웹에서 쓰던 계정이 있어요」로 연결할 수 있어요'
-            : undefined
-        }
-      >
-        <Row title="로그아웃" onPress={() => void onLogout()} />
-        <Row title="계정 삭제" tone="danger" accessibilityHint="계정 삭제 화면을 열어요" onPress={() => router.push('/account-delete')} />
-      </Group>
-
-      <View style={{ marginTop: space[4], gap: space[1] }}>
-        <Txt v="T2" style={{ color: color.muted }}>
-          그림: Thomas Bewick, 1797(퍼블릭 도메인)
-        </Txt>
-        <Txt v="T2" selectable style={{ color: color.muted }}>
-          {BUILD_LINE}
-        </Txt>
       </View>
-    </Screen>
+    </TabScreen>
   );
 }
 
-const lined = { borderBottomWidth: line.thin, borderBottomColor: color.line } as const;
 /** 큰 글자 — 이름 위 · 단추 아래 · 왼쪽 맞춤 */
 const stackedRow = { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', paddingVertical: space[2] } as const;
 
-/** 무리 — H3 머리(머리말) · 줄들(사이 0, 줄마다 아래 가는 선) · 알림 · 무리 끝 도움말. ponytail: 셋째 화면이 쓰면 components/로 */
+/** 무리(언어 3.8) — 위 32 · 섹션 라벨 · 줄들(줄 사이에만 hairline — 라벨 아래 · 마지막 줄 아래 · 알림 띠엔 선 0) · 알림 · 도움말(각 8 위). ponytail: 셋째 화면이 쓰면 components/로 */
 function Group(p: { title: string; help?: string; notice?: ReactNode; children: ReactNode }) {
   return (
-    <View style={{ marginTop: space[4], gap: space[2] }}>
-      <Txt v="H3" accessibilityRole="header">
-        {p.title}
-      </Txt>
-      <View>{p.children}</View>
-      {p.notice}
+    <View style={{ marginTop: space[8] }}>
+      <SectionLabel label={p.title} />
+      <RowGroup>{p.children}</RowGroup>
+      {p.notice ? <View style={{ marginTop: space[2] }}>{p.notice}</View> : null}
       {p.help ? (
-        <Txt v="T2" style={{ color: color.muted }}>
+        <Txt v="foot" style={{ marginTop: space[2], color: color.text2 }}>
           {p.help}
         </Txt>
       ) : null}

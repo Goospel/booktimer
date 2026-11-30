@@ -162,11 +162,12 @@ export const AiBadge = () => <Badge kind="outline" label="AI 질문" />;
 // ── 화면 틀 ───────────────────────────────────────────────────────────────
 // 쌓는 화면(stacked)은 유리 머리(headerTransparent) 밑 y=0부터 그려진다 — 위 안전 영역 대신 머리 높이(상태바 포함)만큼 띄운다(U-60).
 // fade = 쌓는 화면 아래 가장자리 120(언어 1.7-26 — 책 화면이 쓴다 · 탭 화면 아래는 시스템)
-export function Screen(p: { children: ReactNode; scroll?: boolean; stacked?: boolean; fade?: boolean }) {
+// grow = 스크롤 내용이 화면 높이를 채운다(로그인 — 행동 묶음을 아래에 붙인다 · 모자라면 스크롤, 언어 3.9 LO1)
+export function Screen(p: { children: ReactNode; scroll?: boolean; stacked?: boolean; fade?: boolean; grow?: boolean }) {
   return p.stacked ? <StackedScreen {...p} /> : <ScreenBody {...p} />;
 }
 
-function StackedScreen(p: { children: ReactNode; scroll?: boolean; fade?: boolean }) {
+function StackedScreen(p: { children: ReactNode; scroll?: boolean; fade?: boolean; grow?: boolean }) {
   return <ScreenBody {...p} top={useHeaderHeight() + space[6]} />;
 }
 
@@ -174,13 +175,13 @@ function StackedScreen(p: { children: ReactNode; scroll?: boolean; fade?: boolea
  *  늘 paddingHorizontal: layout.gutter와 같은 상자에 건다 — 띠 · 본문 · 막대의 글 왼쪽 끝이 한 줄에 선다. */
 export const readColumn = { width: '100%', maxWidth: layout.readMax, alignSelf: 'center' } as const;
 
-function ScreenBody({ children, scroll, top, fade: edge }: { children: ReactNode; scroll?: boolean; top?: number; fade?: boolean }) {
+function ScreenBody({ children, scroll, top, fade: edge, grow }: { children: ReactNode; scroll?: boolean; top?: number; fade?: boolean; grow?: boolean }) {
   const scheme = useScheme();
   const pad = { paddingHorizontal: layout.gutter, paddingVertical: space[6], paddingTop: top ?? space[6], gap: space[4] };
   return (
     <SafeAreaView edges={top === undefined ? undefined : ['bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: color.bg }}>
       {scroll ? (
-        <ScrollView contentContainerStyle={[pad, readColumn]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[pad, readColumn, grow && { flexGrow: 1 }]} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (
@@ -374,6 +375,10 @@ export function Row(p: {
   onDelete?: () => void;
   /** 제목 글자만 빨강(설정 「계정 삭제」 — 빨강은 오류·삭제에만) */
   tone?: 'danger';
+  /** 제목 굵기 갈래 — 설정 줄은 400(언어 1.3.2 「행 제목」 줄) */
+  w?: Weight;
+  /** 오른쪽 꼬리 아이콘 16 text2(설정 안내 줄의 바깥 화살 · 메일 · 갈매기 — 언어 3.8) */
+  icon?: SFSymbol;
 }) {
   const del = p.onDelete;
   return (
@@ -391,7 +396,7 @@ export function Row(p: {
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
         <View style={{ flex: 1 }}>
-          <Txt v="row" w={p.selected ? 600 : undefined} numberOfLines={2} style={p.tone === 'danger' ? { color: color.danger } : undefined}>
+          <Txt v="row" w={p.selected ? 600 : p.w} numberOfLines={2} style={p.tone === 'danger' ? { color: color.danger } : undefined}>
             {p.title}
           </Txt>
           {p.meta ? (
@@ -401,7 +406,7 @@ export function Row(p: {
           ) : null}
         </View>
         {/* 굵은 텍스트면 보통 행도 600이라 굵기만으로는 고른 행이 갈리지 않는다 — 체크 표시를 함께 */}
-        {p.selected ? <Icon name="checkmark" /> : null}
+        {p.selected ? <Icon name="checkmark" /> : p.icon ? <Icon name={p.icon} tint={color.text2} /> : null}
       </View>
     </Pressable>
   );

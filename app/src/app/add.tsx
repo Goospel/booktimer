@@ -1,6 +1,8 @@
 // 책 담기(PR-G 사양 §5.3 — 피그마 R7 S-ADD). 제목 검색과 바코드를 한 화면이 맡는다.
 // 담은 책은 「읽는 중」이고 화면에 남는다 — 맨 위 알림 + [책 보기](결정 B ①). 바코드 결과는 바로 담지 않는다(§8-5).
 // ?shelf=study = 공부 책 담기(PR-S1 사양 §5.6) — 다른 것은 셋: 머리 · 「담음」(공부 서재 isbn 기준) · 담기(공부 6필드 · 알림에 동작 없음).
+// U7 — 언어 3.7 · 시안 G-add: 큰 제목 → 24 → 오목 입력 칸(찾기 아이콘) → 12 → 보조 48 [바코드로 담기] → (알림 12) → 24 → 책 행(표지 S · 행마다 아래 선).
+// 채움 키 0 — 검색은 키보드의 「찾기」가 맡는다(REQ-450).
 import { Camera, CameraView } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -9,12 +11,16 @@ import { ActivityIndicator, Linking, View } from 'react-native';
 import { library, NetworkError, study } from '../api/client';
 import type { SearchRow } from '../api/types';
 import { Cover } from '../components/Cover';
+import { Icon } from '../components/Icon';
 import { Button, Field, Notice, Screen, Txt, useStacked } from '../components/ui';
 import { addBody } from '../lib/bookAdd';
 import { objectParticle } from '../lib/format';
 import { toIsbn13 } from '../lib/isbn';
 import { studyAddBody, studyOwned } from '../lib/studyShelf';
-import { color, line, space } from '../theme/legacy';
+import { color, layout, space } from '../theme/tokens';
+
+/** hairline(그림 치수 — 언어 1.4) */
+const HAIR = 0.5;
 
 type NoticeState = { message: string; tone?: 'info' | 'error'; action?: { label: string; onPress: () => void } } | null;
 
@@ -154,45 +160,57 @@ export default function AddBook() {
 
   return (
     <Screen scroll stacked>
-      <Txt v="D2">{forStudy ? '공부 책 담기' : '책 담기'}</Txt>
-      <Field
-        key={inputKey}
-        label="책 찾기"
-        placeholder="제목이나 저자"
-        returnKeyType="search"
-        clearButtonMode="while-editing"
-        autoCorrect={false}
-        onChangeText={(t) => {
-          query.current = t;
-        }}
-        onSubmitEditing={() => void search()}
-      />
-      <Button kind="outline" label="바코드로 담기" onPress={() => void openScanner()} />
-      {notice ? <Notice message={notice.message} tone={notice.tone} action={notice.action} /> : null}
-      {searching ? (
-        <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'center' }}>
-          <ActivityIndicator color={color.ink} />
-          <Txt v="L1" style={{ color: color.text }}>
-            찾는 중이에요
-          </Txt>
+      {/* 사이 간격은 시안 값이 다 달라(24 · 12 · 12 · 24) Screen의 고른 gap 대신 한 상자 안에서 준다 */}
+      <View>
+        <Txt v="display">{forStudy ? '공부 책 담기' : '책 담기'}</Txt>
+        <View style={{ marginTop: space[6] }}>
+          <Field
+            key={inputKey}
+            label="책 찾기"
+            icon="magnifyingglass"
+            placeholder="제목이나 저자"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            autoCorrect={false}
+            onChangeText={(t) => {
+              query.current = t;
+            }}
+            onSubmitEditing={() => void search()}
+          />
         </View>
-      ) : rows && rows.length === 0 ? (
-        <Txt v="L1" style={{ color: color.text }}>
-          찾은 책이 없어요 — 다른 낱말로 찾아 보세요
-        </Txt>
-      ) : rows ? (
-        <View>
-          {fromBarcode ? (
-            <Txt v="L1" style={{ color: color.muted }}>
-              바코드로 찾은 책
+        <View style={{ marginTop: space[3] }}>
+          <Button kind="outline" full icon="barcode.viewfinder" label="바코드로 담기" onPress={() => void openScanner()} />
+        </View>
+        {notice ? (
+          <View style={{ marginTop: space[3] }}>
+            <Notice message={notice.message} tone={notice.tone} action={notice.action} />
+          </View>
+        ) : null}
+        {searching ? (
+          <View style={{ marginTop: space[6], flexDirection: 'row', gap: space[2], alignItems: 'center' }}>
+            <ActivityIndicator color={color.text2} />
+            <Txt v="aux" style={{ color: color.text2 }}>
+              찾는 중이에요
             </Txt>
-          ) : null}
-          {rows.map((r, i) => {
-            const key = rowKey(r, i);
-            return <ResultRow key={key} row={r} stacked={stacked} busy={addingKey === key} forStudy={forStudy} onAdd={() => void add(r, key)} />;
-          })}
-        </View>
-      ) : null}
+          </View>
+        ) : rows && rows.length === 0 ? (
+          <Txt v="aux" style={{ marginTop: space[6], color: color.text2 }}>
+            찾은 책이 없어요 — 다른 낱말로 찾아 보세요
+          </Txt>
+        ) : rows ? (
+          <View style={{ marginTop: space[6] }}>
+            {fromBarcode ? (
+              <Txt v="foot" w={500} style={{ color: color.text2 }}>
+                바코드로 찾은 책
+              </Txt>
+            ) : null}
+            {rows.map((r, i) => {
+              const key = rowKey(r, i);
+              return <ResultRow key={key} row={r} stacked={stacked} busy={addingKey === key} forStudy={forStudy} onAdd={() => void add(r, key)} />;
+            })}
+          </View>
+        ) : null}
+      </View>
     </Screen>
   );
 }
@@ -203,10 +221,14 @@ const rowKey = (r: SearchRow, i: number) => r.isbn13 ?? `#${i}`;
 function ResultRow(p: { row: SearchRow; stacked: boolean; busy: boolean; forStudy: boolean; onAdd: () => void }) {
   const { row } = p;
   const sub = [row.authorShort, row.publisher].filter(Boolean).join(' · ');
+  // 「담음」 = 체크 16 text2 + 4 + 13/18 500 text2(언어 3.7 · 개정 3 AD8) — 오른쪽 끝은 [담기] 칸과 같은 선 · 높이 44 줄
   const action = row.owned ? (
-    <Txt v="T1" style={{ color: color.muted }}>
-      담음
-    </Txt>
+    <View style={{ minHeight: layout.hit, flexDirection: 'row', alignItems: 'center', gap: space[1] }}>
+      <Icon name="checkmark" tint={color.text2} />
+      <Txt v="foot" w={500} style={{ color: color.text2 }}>
+        담음
+      </Txt>
+    </View>
   ) : (
     <Button
       kind="outline"
@@ -222,19 +244,19 @@ function ResultRow(p: { row: SearchRow; stacked: boolean; busy: boolean; forStud
         flexDirection: 'row',
         gap: space[3],
         paddingVertical: space[3],
-        borderBottomWidth: line.thin,
+        borderBottomWidth: HAIR, // 책 행 = 행마다 아래 선, 마지막 행 포함(목록이 끝났다는 선 — 언어 1.7-12 · AD4)
         borderBottomColor: color.line,
         alignItems: p.stacked ? 'flex-start' : 'center',
       }}
     >
-      <Cover title={row.title} coverUrl={row.coverUrl} size="row" />
+      <Cover title={row.title} coverUrl={row.coverUrl} size="S" />
       <View style={{ flex: 1, gap: space[2] }}>
-        <View accessible accessibilityLabel={sub ? `${row.title}, ${sub}` : row.title} style={{ gap: 2 }}>
-          <Txt v="H3" numberOfLines={2}>
+        <View accessible accessibilityLabel={sub ? `${row.title}, ${sub}` : row.title} style={{ gap: space[1] }}>
+          <Txt v="row" numberOfLines={2}>
             {row.title}
           </Txt>
           {sub ? (
-            <Txt v="L1" style={{ color: color.text }}>
+            <Txt v="foot" style={{ color: color.text2 }}>
               {sub}
             </Txt>
           ) : null}

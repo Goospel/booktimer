@@ -529,7 +529,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   | U5a | `feat/app-ui-shelf` | 서재(목표 줄 · 가로 선반 · 빈 서재) · 목표 시트 가로 눈금 다이얼(MaskedView) | 대기 |
   | U5b | `feat/app-ui-book-zoom` | 책 화면(씻김 · XXL · 각인 판) · 줌 · 맥락 메뉴 · 사진 표지 평균색 | 대기 |
   | U6 | `feat/app-ui-margin-write` | 여백 쓰기(쓰는 창 b · 쓰는 띠 · 질문 시트) | 대기 |
-  | U7 | `feat/app-ui-add-settings-login` | 책 담기 · 설정 · 로그인(소개 줄 = 스토어 부제) · 계정 삭제 → D3 | 대기 |
+  | U7 | `feat/app-ui-add-settings-login` | 책 담기 · 설정 · 로그인(소개 줄 = 스토어 부제) · 계정 삭제 → D3 | 🔜 PR(2026-11-30) — 네 화면 새 토큰(legacy 0) · 로그인 아래 붙이기 · Apple · Google 다크 · `lib/openUrl`(열기 거부 받기 — D1) · 기기 확인은 D3 |
   | U8 | `feat/app-ui-widgets-la` | 위젯 · Live Activity 새 그림(JS — 빌드 0) → D4 | 대기 |
   | U9 | `chore/app-ui-cleanup-tf3` | legacy · 명조 · 판화 PNG · 옛 가드 삭제 · 이 절 마감 · 경쟁사 「책생글 v1」 열 → 머지 뒤 **TF#3** → D5 | 대기 |
 

@@ -122,7 +122,6 @@ const LEGACY_IMPORTERS = [
   'src/app/margin/[bookId].tsx', 'src/components/QuestionBand.tsx', 'src/components/QuestionSheet.tsx',
   'src/components/QuoteOnlyBand.tsx', 'src/components/ConsentSheet.tsx',
   // U7
-  'src/app/add.tsx', 'src/app/(tabs)/settings.tsx', 'src/app/(auth)/login.tsx', 'src/app/account-delete.tsx',
   // U8
   'widgets/widgetColors.test.ts',
   // U9 — 다리(BRIDGE_NAMES — U2b · U3a-1) · 옛 글꼴 · 자산 테스트
@@ -180,8 +179,9 @@ describe('legacy importer 목록(REQ-471)', () => {
   test('REQ-471 · LEGACY_IMPORTERS의 파일은 실제로 legacy를 import한다 — 옮기고도 남은 줄은 잡힌다(목록이 줄기만 한다)', () => {
     const all = scanned();
     expect(notImporting(all, LEGACY_IMPORTERS)).toEqual([]);
-    const moved = all.map((f) => (f.path === 'src/app/add.tsx' ? { ...f, text: f.text.replace(LEGACY_IMPORT, "from '../theme/tokens'") } : f));
-    expect(notImporting(moved, LEGACY_IMPORTERS)).toEqual(['src/app/add.tsx']);
+    // 견본은 U9까지 목록에 남는 파일로(U7이 add.tsx를 옮겼다)
+    const moved = all.map((f) => (f.path === 'src/theme/fonts.ts' ? { ...f, text: f.text.replace(LEGACY_IMPORT, "from './tokens'") } : f));
+    expect(notImporting(moved, LEGACY_IMPORTERS)).toEqual(['src/theme/fonts.ts']);
   });
 
   test('REQ-471 · 다리 파일은 legacy에서 정해진 이름만 가져온다 — ui.tsx: type · stageStyle · Stage(ui.tsx에 color를 심은 견본은 잡힌다)', () => {
