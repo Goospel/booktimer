@@ -1036,6 +1036,23 @@ test('D1 · Field 한 줄 칸 — 자리표시는 Txt가 그리고 시스템 자
 });
 
 // ── UI 개편 U3a-1 ──
+// 표지 새 크기(S~XXL)는 세로 조판 짜임을 coverLayout 하나로만 정한다(언어 1.7.1 · REQ-456) — 넘침 물러남(첫 글자 0.4w)도 coverLayout 안 갈래다.
+// 첫 글자 이니셜(initialOf)은 옛 크기(row · card · head — U9까지 다리) 갈래에만 남는다
+const COVER = join('components', 'Cover.tsx');
+const clothOk = (src: string) => {
+  const cloth = bodyOf(src, 'function ClothCover(');
+  const old = bodyOf(src, 'function OldCover(');
+  return cloth.includes('coverLayout(') && count(cloth, 'initialOf(') === 0 && old.length > 0 && count(src, 'initialOf(') === count(old, 'initialOf(') &&
+    /function Cover\([^]*?<ClothCover\b/.test(src);
+};
+test('REQ-456 · 표지 새 크기가 모두 coverLayout을 쓴다 — Cover.tsx 새 크기 갈래에서 initialOf( 0(넘침 물러남 0.4w는 coverLayout 안 한 갈래) · 심은 견본은 잡힌다', () => {
+  const src = srcOf(COVER);
+  expect(clothOk(src)).toBe(true);
+  const cloth = bodyOf(src, 'function ClothCover(');
+  expect(clothOk(src.replace(cloth, cut(cloth, 'coverLayout(', 'initialOf(')))).toBe(false); // 새 갈래가 이니셜로 물러남
+  expect(clothOk(src.replace(cloth, cut(cloth, /\{/, '{ const first = initialOf(p.title);')))).toBe(false); // 이니셜을 곁들임
+  expect(clothOk(cut(src, /<ClothCover\b/g, '<OldCover'))).toBe(false); // 새 크기를 옛 그림으로 보냄
+});
 
 // ── UI 개편 U3a-2 ──
 
