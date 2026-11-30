@@ -10,6 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensio
 import { library, margins, reading } from '../../api/client';
 import type { MarginSummary, MyBookSummary } from '../../api/types';
 import { Cover } from '../../components/Cover';
+import { StreakBars } from '../../components/gauge/StreakBars';
 import { GoalDial } from '../../components/GoalDial';
 import { Icon } from '../../components/Icon';
 import { confirmRemoveNote, NoteRow } from '../../components/NoteRow';
@@ -236,19 +237,6 @@ function GoalPieces({ pieces, bars }: { pieces: string[]; bars: ReturnType<typeo
           </Txt>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/** 연속 막대(언어 1.7-11 그림) — 1.5×8 · 간격 2.5 · 지난 날 mark · 오늘 = 빈 line / 측정 중 signal / 채움 mark. VoiceOver는 줄 글을 읽으니 따로 읽히지 않는다 */
-function StreakBars({ past, today }: ReturnType<typeof streakBars>) {
-  const bar = { width: 1.5, height: 8 };
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2.5 }}>
-      {Array.from({ length: past }, (_, i) => (
-        <View key={i} style={[bar, { backgroundColor: color.mark }]} />
-      ))}
-      <View style={[bar, { backgroundColor: today === 'live' ? color.signal : today === 'filled' ? color.mark : color.line }]} />
     </View>
   );
 }

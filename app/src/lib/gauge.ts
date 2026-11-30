@@ -1,7 +1,7 @@
 // 홈 계기 정지 그림의 판정(언어 1.7-6 · 7 · 10 · 11 · 1.10 — 시안 G-home.dc.html 395~401 · 427행). 화면 · 부품은 이 결과를 그대로 그린다.
 // 그리는 조건은 goalParts 하나를 따른다 — 안 읽은 날(측정 전 · 1분 미만)엔 today · streak가 없다(REQ-453).
 import { dateLabel } from './format';
-import { type GoalProgress, goalParts, textChunks } from './goalProgress';
+import { type GoalProgress, goalParts, streakBars as barsOf, textChunks } from './goalProgress';
 
 type GoalArgs = { progress: GoalProgress; goal: number; measuring: boolean };
 
@@ -26,14 +26,12 @@ export function dialSegments(todaySeconds: number, goal: number, measuring: bool
 }
 
 /**
- * 연속 표식 — 지난 막대 = 보일 연속에서 오늘 몫(채웠으면 1)을 뺀 수 · 12개까지 · 오늘 막대 = 채움 / 측정 중 signal / 빈. goalParts().streak가 없으면 null
- * 서버 goalStreak은 끝난 몫으로 오늘을 채웠으면 오늘부터 센다 — 서버 값이 아니라 보일 연속(goalProgress)에서 거꾸로 내야 막대 수 = 글자 숫자다(리뷰 I-1)
+ * 홈 연속 표식 — 막대는 서재와 같은 함수(goalProgress.streakBars — 지난 = 보일 연속 − 오늘 채움 · 12개까지)에 숫자 글만 더한다. goalParts().streak가 없으면 null
+ * 서버 goalStreak은 끝난 몫으로 오늘을 채웠으면 오늘부터 센다 — 보일 연속에서 거꾸로 내야 막대 수 = 글자 숫자다(리뷰 I-1 · 두 화면이 한 식을 쓰게 합쳤다)
  */
-export function streakBars(p: GoalArgs): { past: number; today: 'empty' | 'signal' | 'filled'; text: string } | null {
+export function streakBars(p: GoalArgs) {
   const text = goalParts(p).streak;
-  if (!text) return null;
-  const today = p.progress.filled ? 'filled' : p.measuring ? 'signal' : 'empty';
-  return { past: Math.min(Math.max(p.progress.streak - (p.progress.filled ? 1 : 0), 0), 12), today, text };
+  return text ? { ...barsOf(p.progress, p.measuring), text } : null;
 }
 
 /** 1초 = 8pt · 1분 = 480pt(언어 1.7-7) */

@@ -162,7 +162,7 @@ function DateLine({ now, streak }: { now: number; streak: ReturnType<typeof stre
 
 /**
  * 하우징 안(언어 1.7-1 — 틀은 Housing). 면 전체 = 서재 탭, 안의 키는 따로(둘레 8은 MeasureKey가 뺀다).
- * VoiceOver: 바깥 면은 요소가 아니고 제목 줄(제목 · 작은 글) · 키 · (측정 중) 판독값 · 다이얼이 요소다(D7). 작은 글 조각은 제목 줄 라벨이 읽는다.
+ * VoiceOver: 바깥 면은 요소가 아니고 제목 줄(제목 · 작은 글) · 저자 · 키 · (측정 중) 판독값 · 다이얼이 요소다(D7). 작은 글 조각은 제목 줄 라벨이 읽는다.
  */
 function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | null; busy: boolean; stacked: boolean; today: number; goal: number; onMeasure: () => void }) {
   const { box, text, elapsed } = p;
@@ -189,7 +189,7 @@ function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | n
           </View>
           <View style={p.stacked ? { gap: space[2] } : { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[2] }}>
             {box.author ? (
-              <Txt v="foot" numberOfLines={1} accessible={false} style={[{ color: color.text2 }, !p.stacked && { flex: 1 }]}>
+              <Txt v="foot" numberOfLines={1} style={[{ color: color.text2 }, !p.stacked && { flex: 1 }]}>
                 {box.author}
               </Txt>
             ) : null}

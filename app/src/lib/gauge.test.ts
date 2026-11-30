@@ -21,6 +21,7 @@ describe('headerDateLabel(REQ-455)', () => {
     expect(headerDateLabel(new Date(2026, 10, 19, 23, 59, 59).getTime())).toBe('11월 19일 목요일');
     expect(headerDateLabel(new Date(2026, 10, 20, 0, 0, 0).getTime())).toBe('11월 20일 금요일');
     expect(headerDateLabel(new Date(2027, 0, 1, 0, 0, 0).getTime())).toBe('1월 1일 금요일');
+    expect(headerDateLabel(new Date(2026, 10, 22, 12).getTime())).toBe('11월 22일 일요일'); // 요일 배열 0 = 일(일 · 월 맞바꿈이 잡힌다)
   });
 });
 
@@ -61,7 +62,7 @@ describe('다이얼 · 연속(REQ-453 · 1.7-6 · 1.7-11)', () => {
 
   test('1.7-11 · streakBars — 지난 막대 = 보일 연속 − (오늘 채웠으면 1) · 12개까지 · 오늘 막대 빈 · 측정 중 signal · 채움 · 연속이 없으면 null', () => {
     expect(bars(1920, HOUR, 12, null)).toEqual({ past: 12, today: 'empty', text: '12일째' });
-    expect(bars(1900, HOUR, 12, 20)).toEqual({ past: 12, today: 'signal', text: '12일째' });
+    expect(bars(1900, HOUR, 12, 20)).toEqual({ past: 12, today: 'live', text: '12일째' }); // 오늘 막대 이름은 서재와 한 함수(goalProgress.streakBars)
     // 측정 중에 처음 채움 — 서버는 어제까지 12 · 보일 연속 13 · 지난 막대 12 + 오늘 채움 1 = 글자와 같은 13
     expect(bars(3000, HOUR, 12, 600)).toEqual({ past: 12, today: 'filled', text: '13일째' });
     expect(bars(3000, HOUR, 3, 600)?.past).toBe(3); // 양성 대조 — 서버가 아직 오늘을 안 셌다
