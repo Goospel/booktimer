@@ -1236,6 +1236,7 @@ function inputWrappers(s: string): string[] {
 // key 값은 한 겹 안쪽 중괄호(템플릿 `${…}`)까지 본다
 const remounts = (s: string) =>
   inputWrappers(s).some((h) => h !== '{head.field ? ') ||
+  /\{head\.field \? (?!\(\s*<)/.test(s) || // 허용 머리 뒤는 바로 JSX — 안쪽 괄호의 삼항으로 언마운트하는 꼴을 막는다
   [...s.matchAll(/\bkey=\{((?:[^{}]|\{[^{}]*\})*)\}/g)].some((m) => m[1] !== 'editorKey');
 test('REQ-462 · 접힘은 입력칸을 다시 마운트하지 않는다 — 옮긴 문장 · 생각 TextInput을 감싸는 조건식 · key에 writeMode 값이 없다(감싼 견본은 잡힌다)', () => {
   const s = srcOf(NOTE);
@@ -1251,6 +1252,16 @@ test('REQ-462 · 접힘은 입력칸을 다시 마운트하지 않는다 — 옮
   expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, '$1{!collapsed && $2'))).toBe(true);
   expect(remounts(cut(s, /(<TextInput\s+ref=\{textInput\})/, '$1 key={String(field)}'))).toBe(true);
   expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{$1mode.aiKey === 'ink' && $2"))).toBe(true); // 「{」 바로 뒤 줄바꿈인 JSX 식도 잡힌다(함수 몸통만 뺀다)
+  // 허용 머리 안쪽 괄호에 조건을 넣은 꼴도 잡힌다 — `{head.field ? (` 바로 뒤는 JSX여야 한다(U6 리뷰 3 Minor 1)
+  expect(remounts(cut(s, '{head.field ? (', "{head.field ? (mode.quote === 'line' ? null : "))).toBe(true);
+});
+// 띠 배선 — 쓰는 띠(규칙 ②)와 판(규칙 ③)이 writeMode 값을 받는다(U6 리뷰 3 Nit 2). pane은 띠와 Lifted 두 곳이다
+test('REQ-458 · REQ-459 · 쪽지 띠가 compact · pane을 writeMode에서 받는다(끊은 견본은 잡힌다)', () => {
+  const bandOk = (t: string) => count(t, "compact={mode.band === 'compact'}") === 1 && count(t, 'pane={mode.pane}') === 2;
+  const s = srcOf(NOTE);
+  expect(bandOk(s)).toBe(true);
+  expect(bandOk(cut(s, "compact={mode.band === 'compact'}", 'compact={false}'))).toBe(false);
+  expect(bandOk(cut(s, 'pane={mode.pane}', 'pane'))).toBe(false); // 띠 판 늘 켬
 });
 
 // 진입 직후 덮는 것 0(T-183 · REQ-437) — 쪽지 화면 시트는 누른 결과로만 열린다: 마운트 때 시트 state는 null
