@@ -1145,23 +1145,42 @@ test('U3b · 판독값 훅 · 액세서리는 useSecondTick 하나 · 홈 달성
 // ── UI 개편 U4 ──
 // 공부 측정 전 · 측정 중은 같은 하우징 1행이다(REQ-463 · 언어 3.6) — 측정 키는 그 1행의 채움 키 하나이고 라벨 · 램프만 바뀐다(폭 가득 「측정 종료」 0).
 // 틀 return은 둘(불러오는 중 · 화면) — 측정 중 이른 return으로 다른 틀을 그리면 키가 다른 자리에서 다시 생긴다(T-256 · 엄지가 키를 다시 찾는다).
-// 키는 Button 그대로다(MeasureKey는 라벨이 「읽기 시작」 하나 — 그 파일은 U3c 몫이라 이 PR이 고치지 않는다. 두 겹 교대는 U3c가 Button 안에서 홈 · 공부를 함께)
+// 키는 홈과 같은 MeasureKey(측정 전 라벨만 「공부 시작」) — 라벨 · 램프 두 겹 교대(언어 1.7-2 · U3c)가 그 한 파일에서 홈 · 공부에 함께 닿는다(Button을 직접 쓰면 공부만 빠진다 — U4 리뷰 I1).
+// 하우징 · 그것을 옮기는 판에 key가 붙으면 측정이 켜지고 꺼질 때 다시 생긴다(같은 fiber가 아니다 — T-256 · U4 리뷰 M2).
 const STUDY = join('app', '(tabs)', 'study.tsx');
-const STUDY_KEY = `<Button kind="ink" lamp={measuring ? 'on' : 'off'} label={measuring ? '측정 종료' : '공부 시작'}`;
+const STUDY_KEY = '<MeasureKey measuring={measuring} busy={busy} label="공부 시작"';
 const studyOneRow = (s: string) =>
-  count(s, '<Housing') === 1 && count(s, STUDY_KEY) === 1 && count(s, 'lamp=') === 1 && !s.includes('label="측정 종료"') && count(s, '<TabScreen') === 2;
-test('REQ-463 · 공부 측정 전 · 측정 중이 같은 1행 부품을 그린다 — 하우징 1 · 측정 키 1(라벨 · 램프 교대) · 틀 return 둘(측정 중 폭 가득 측정 키 견본 · 이른 return으로 다른 틀을 그리는 견본은 잡힌다)', () => {
+  count(s, '<Housing') === 1 &&
+  count(s, STUDY_KEY) === 1 &&
+  count(s, '<MeasureKey') === 1 &&
+  !s.includes('lamp=') &&
+  !s.includes('label="측정 종료"') &&
+  count(s, '<TabScreen') === 2 &&
+  !/<(Housing|Animated\.View)\b[^>]*\bkey=/.test(s);
+test('REQ-463 · 공부 측정 전 · 측정 중이 같은 1행 부품을 그린다 — 하우징 1 · 측정 키 = MeasureKey 1 · 틀 return 둘 · 하우징 key 0(심은 견본은 잡힌다)', () => {
   const s = srcOf(STUDY);
   expect(studyOneRow(s)).toBe(true);
   expect(studyOneRow(`${s}\n<Button kind="ink" full label="측정 종료" busy={busy} onPress={() => void stop()} />`)).toBe(false); // 폭 가득 종료 키
   expect(studyOneRow(`${s}\nif (measuring) return (<TabScreen title="공부"><Housing>{clock}</Housing></TabScreen>);`)).toBe(false); // 측정 중 이른 return
-  expect(studyOneRow(cut(s, STUDY_KEY, `<Button kind="ink" label="측정 종료" onPress={stop} />\n${STUDY_KEY}`))).toBe(false); // 키 둘
-  expect(studyOneRow(cut(s, `lamp={measuring ? 'on' : 'off'}`, 'lamp="off"'))).toBe(false); // 램프가 측정을 따르지 않는다
+  expect(studyOneRow(cut(s, STUDY_KEY, `<MeasureKey measuring busy={false} onPress={stop} />\n${STUDY_KEY}`))).toBe(false); // 키 둘
+  expect(studyOneRow(cut(s, STUDY_KEY, `<Button kind="ink" lamp={measuring ? 'on' : 'off'} label={measuring ? '측정 종료' : '공부 시작'} busy={busy}`))).toBe(false); // Button 직접 — 교대가 공부만 빠진다(I1)
+  expect(studyOneRow(cut(s, '<Housing fill', "<Housing key={measuring ? 'run' : 'idle'} fill"))).toBe(false); // 측정마다 하우징 다시 생김(M2)
+  expect(studyOneRow(cut(s, '<Animated.View style', "<Animated.View key={measuring ? 'run' : 'idle'} style"))).toBe(false); // 옮기는 판 다시 생김
+});
+
+// 측정 키의 라벨 · 램프는 측정을 따른다 — 측정 전 라벨만 화면이 고른다(기본 「읽기 시작」 · 공부 「공부 시작」). 조각으로 본다(U3c의 swap 속성이 사이에 들어와도 깨지지 않게)
+const KEY_FILE = join('components', 'gauge', 'MeasureKey.tsx');
+const keyFollows = (k: string) => k.includes(`lamp={p.measuring ? 'on' : 'off'}`) && k.includes(`label={p.measuring ? '측정 종료' : (p.label ?? '읽기 시작')}`);
+test('REQ-463 · MeasureKey — 라벨 · 램프가 측정을 따르고 측정 전 라벨만 받는다(심은 견본은 잡힌다)', () => {
+  const k = srcOf(KEY_FILE);
+  expect(keyFollows(k)).toBe(true);
+  expect(keyFollows(cut(k, `lamp={p.measuring ? 'on' : 'off'}`, 'lamp="off"'))).toBe(false); // 램프가 측정을 따르지 않는다
+  expect(keyFollows(cut(k, `(p.label ?? '읽기 시작')`, `'읽기 시작'`))).toBe(false); // 공부 라벨을 못 받는다
 });
 
 // 공부 채움 키는 둘이고 동시에 보이지 않는다(REQ-450) — 하우징의 측정 키(책이 있거나 측정 중) · 빈 공부 서재의 「제목으로 찾기」(책이 없고 측정 전). 공부 서재의 담기 키는 보조
 const STUDY_EMPTY_FILL = 'kind="ink" full icon="magnifyingglass" label="제목으로 찾기"';
-const studyFillOk = (s: string) => count(s, 'kind="ink"') === 2 && count(s, STUDY_KEY) === 1 && count(s, STUDY_EMPTY_FILL) === 1;
+const studyFillOk = (s: string) => count(s, 'kind="ink"') === 1 && count(s, STUDY_KEY) === 1 && count(s, STUDY_EMPTY_FILL) === 1; // 측정 키의 채움은 MeasureKey.tsx 쪽(REQ-450 홈 가드가 잰다)
 test('REQ-450 · 공부 채움 키 1(측정 키) · 빈 공부 서재 1(제목으로 찾기) — 공부 서재 담기 키가 채움이 된 견본은 잡힌다', () => {
   const s = srcOf(STUDY);
   expect(studyFillOk(s)).toBe(true);

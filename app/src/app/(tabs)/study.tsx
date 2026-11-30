@@ -14,6 +14,7 @@ import type { StudyBook } from '../../api/types';
 import { Cover } from '../../components/Cover';
 import { Appear, useDrawn } from '../../components/gauge/Appear';
 import { Housing } from '../../components/gauge/Housing';
+import { MeasureKey } from '../../components/gauge/MeasureKey';
 import { Readout } from '../../components/gauge/Readout';
 import { Tape } from '../../components/gauge/Tape';
 import { TabScreen } from '../../components/TabScreen';
@@ -185,7 +186,7 @@ export default function Study() {
                         {rowBook.author}
                       </Txt>
                     ) : null}
-                    <Button kind="ink" lamp={measuring ? 'on' : 'off'} label={measuring ? '측정 종료' : '공부 시작'} busy={busy} onPress={() => void (measuring ? stop() : book && start(book.id, book.title))} />
+                    <MeasureKey measuring={measuring} busy={busy} label="공부 시작" onPress={() => void (measuring ? stop() : book && start(book.id, book.title))} />
                   </View>
                 </View>
               </View>

@@ -9,7 +9,7 @@ import { SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from 'react-nat
 
 import { fade } from '../theme/surfaces';
 import { color, layout, space, type } from '../theme/tokens';
-import { Txt } from './ui';
+import { readColumn, Txt } from './ui';
 
 /** 페이드 문자열(surfaces.fade)은 상태 바 47 기준으로 짜였다 — 다른 기기는 그 차이만큼 겹을 내리고 위를 바탕으로 채운다 */
 const STATUS = 47;
@@ -42,7 +42,7 @@ export function TabScreen(p: { title: string; line?: ReactNode; fill?: boolean; 
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[{ width: '100%', maxWidth: p.width ?? layout.readMax, alignSelf: 'center', paddingBottom: space[4] }, p.fill && visible > 0 && { minHeight: visible }]}
+        contentContainerStyle={[readColumn, { paddingBottom: space[4] }, !!p.width && { maxWidth: p.width }, p.fill && visible > 0 && { minHeight: visible }]}
       >
         <View style={{ paddingTop: space[2], paddingHorizontal: p.gutter ?? layout.gutter }}>
           {p.line}

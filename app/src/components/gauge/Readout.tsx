@@ -80,6 +80,9 @@ export function Readout({ elapsed, big = false }: { elapsed: number | null; big?
   }, [live]);
   const idle = useAnimatedStyle(() => ({ opacity: 1 - on.value }));
   const run = useAnimatedStyle(() => ({ opacity: on.value }));
+  // 큰 시계가 줄면(scale · 가운데 기준) 자리 칸의 잘림 창도 세로 가운데로 준다 — 덮개도 같은 배율 · 같은 자리로(U4 리뷰 M1)
+  const k = big && label ? clockFit(w, label) : 1;
+  const inset = (LINE * (1 - k)) / 2;
   return (
     <View style={{ height: LINE }} onLayout={big ? (e) => setW(e.nativeEvent.layout.width) : undefined}>
       {/* 대기 「0:00」은 그림이다 — 측정 전 상태는 키 · 작은 글이 읽힌다 */}
@@ -94,15 +97,15 @@ export function Readout({ elapsed, big = false }: { elapsed: number | null; big?
           accessibilityElementsHidden={!live}
           importantForAccessibility={live ? 'auto' : 'no-hide-descendants'}
           accessibilityLabel={live ? `측정 중, ${durationLabel(elapsed ?? 0)}` : undefined}
-          style={[{ flexDirection: 'row', alignSelf: 'flex-start' }, big && label ? { transformOrigin: 'left center', transform: [{ scale: clockFit(w, label) }] } : null, run]}
+          style={[{ flexDirection: 'row', alignSelf: 'flex-start' }, k < 1 ? { transformOrigin: 'left center', transform: [{ scale: k }] } : null, run]}
         >
           {[...kept.current].reverse().map((s, i) => (
             <Slot key={i} slot={s} v={v} />
           ))}
         </Animated.View>
       ) : null}
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: EDGE, backgroundImage: fade(scheme, 'rollTop') }} />
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: EDGE, backgroundImage: fade(scheme, 'rollBottom') }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: inset, height: EDGE * k, backgroundImage: fade(scheme, 'rollTop') }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: inset, height: EDGE * k, backgroundImage: fade(scheme, 'rollBottom') }} />
     </View>
   );
 }
