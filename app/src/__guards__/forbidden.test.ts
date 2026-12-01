@@ -1148,7 +1148,15 @@ test('D2 1-3 · Txt는 allowFontScaling을 fontScales(v)로 rest 앞에 넘기�
   const body = bodyOf(srcOf(join('components', 'ui.tsx')), 'export function Txt(');
   expect(count(body, 'allowFontScaling={fontScales(v)}')).toBe(1);
   expect(body.indexOf('allowFontScaling={fontScales(v)}')).toBeLessThan(body.indexOf('{...rest}'));
-  expect(srcOf(join('components', 'gauge', 'Readout.tsx'))).not.toMatch(/<Text\b/);
+  // Readout 안에서 글자 배율을 다시 켜는 길(Text 직접 · rest로 allowFontScaling · 배율 상한 덮기 · Animated.Text)이 0(리뷰 Minor 2)
+  const readoutClean = (s: string) => !/<Text\b|<Animated\.Text\b|allowFontScaling|maxFontSizeMultiplier/.test(s);
+  expect(readoutClean(srcOf(join('components', 'gauge', 'Readout.tsx')))).toBe(true);
+  for (const bad of ['<Txt key={i} v={v} accessible={false} allowFontScaling>', '<Animated.Text style={roll}>0</Animated.Text>', '<Txt v={v} maxFontSizeMultiplier={2}>'])
+    expect(readoutClean(bad)).toBe(false);
+  // hitCheck가 hitShort를 실제로 부른다 — 옛 비교식으로 되돌리면 거짓 경고가 돌아온다(리뷰 Minor 1)
+  const hitWired = (s: string) => count(s, 'if (hitShort(width, height))') === 1;
+  expect(hitWired(bodyOf(srcOf(join('components', 'ui.tsx')), 'function hitCheck('))).toBe(true);
+  expect(hitWired('if (width < layout.hit || height < layout.hit) console.warn')).toBe(false);
 });
 
 // ── UI 개편 U3c ──
