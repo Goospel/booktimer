@@ -40,12 +40,15 @@ const useScheme = (): Scheme => (useColorScheme() === 'dark' ? 'dark' : 'light')
 // ── 굵은 텍스트 — 구독은 첫 Txt 렌더 때 한 번만(a11yFlag) ──
 export const useBold = a11yFlag(() => AccessibilityInfo.isBoldTextEnabled(), 'boldTextChanged');
 
+/** 44에 0.5 넘게 모자라는가 — 레이아웃 소수점 오차(43.99997)는 모자람이 아니다 */
+export const hitShort = (width: number, height: number) => Math.min(width, height) < layout.hit - 0.5;
+
 /** 개발 모드에서 누름 영역이 44 미만이면 알린다 — U-33 ④가 Metro 로그에서 센다(출시 번들엔 없다). */
 function hitCheck(label: string) {
   if (!__DEV__) return undefined;
   return (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
-    if (width < layout.hit || height < layout.hit) console.warn('hit<44', label, width, height);
+    if (hitShort(width, height)) console.warn('hit<44', label, width, height);
   };
 }
 
@@ -114,6 +117,8 @@ export const base = StyleSheet.create({
 
 // ── 글자 ──────────────────────────────────────────────────────────────────
 const isLegacy = (v: Stage | LegacyStage): v is LegacyStage => v in type;
+/** 시스템 글자 크기를 따라가는가 — 큰 글자 상한 1.0 단계(판독값 · 큰 시계)는 작아지지도 않는다: 자리 기둥이 칸 높이를 고정으로 굴린다(D2 1-3) */
+export const fontScales = (v: Stage | LegacyStage) => isLegacy(v) || plexType[v].maxScale > 1;
 
 /** w = 단계 안 굵기 갈래(보조 500 · 600 · 각주 500 …) — 굵기 키 없이 face를 고른다(REQ-470) */
 export function Txt({ v, w, style, ...rest }: TextProps & { v: Stage | LegacyStage; w?: Weight }) {
@@ -124,6 +129,7 @@ export function Txt({ v, w, style, ...rest }: TextProps & { v: Stage | LegacySta
     <Text
       accessibilityRole={header ? 'header' : undefined}
       maxFontSizeMultiplier={old ? type[v].maxScale : plexType[v].maxScale}
+      allowFontScaling={fontScales(v)}
       lineBreakStrategyIOS="hangul-word"
       {...rest}
       style={[{ color: color.ink }, old ? stageStyle(v, { bold }) : plexStyle(v, { bold, w }), style]}

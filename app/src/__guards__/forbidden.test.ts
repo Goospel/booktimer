@@ -1142,6 +1142,15 @@ test('U3b · 판독값 훅 · 액세서리는 useSecondTick 하나 · 홈 달성
   expect(count(cut(home, 'met: step.message !== null', 'met: progress.filled'), 'met: step.message !== null')).toBe(0);
 });
 
+// ── D2 고침 — 판독값 글자 크기 ──
+// Txt가 단계 판정(fontScales)을 실제로 넘기고, 넘긴 뒤 rest가 덮을 수는 있게 앞에 둔다 · 판독값 자리 기둥은 Txt만 쓴다(Text 직접 쓰면 판정이 빠진다)
+test('D2 1-3 · Txt는 allowFontScaling을 fontScales(v)로 rest 앞에 넘기고, Readout은 Text를 직접 쓰지 않는다', () => {
+  const body = bodyOf(srcOf(join('components', 'ui.tsx')), 'export function Txt(');
+  expect(count(body, 'allowFontScaling={fontScales(v)}')).toBe(1);
+  expect(body.indexOf('allowFontScaling={fontScales(v)}')).toBeLessThan(body.indexOf('{...rest}'));
+  expect(srcOf(join('components', 'gauge', 'Readout.tsx'))).not.toMatch(/<Text\b/);
+});
+
 // ── UI 개편 U3c ──
 // 대기 ↔ 측정 중 두 겹 교대는 Swap 하나(언어 1.7-2 키 · 1.7-9 판독값 · 1.7-10 작은 글 — 새 움직임 체계 0) · 사라지는 겹은 누름 · VoiceOver에서 빠진다(시작 직후 키 · 글이 두 번 읽히지 않게)
 // 곡선은 판 스프링 — 줄이기면 transitionFor가 transform은 바로 · opacity는 150ms(REQ-435). 작은 글은 계산 한 번(boxGoalText · textChunks needle n 1 그대로 — 사라지는 겹은 마지막 그림을 쥔다)
