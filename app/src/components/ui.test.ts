@@ -1,5 +1,22 @@
 import { color, layout } from '../theme/tokens';
-import { base } from './ui';
+import { base, fontScales, hitShort } from './ui';
+
+// 판독값 · 큰 시계(큰 글자 상한 1.0)는 시스템 글자 크기를 따라가지 않는다 — 자리 기둥이 칸 높이 52 · 104를 고정으로 굴려,
+// 작은 글자(0.82배)에서 글자만 줄면 칸이 어긋나 틀린 숫자가 창에 든다(D2 1-3 실기기 · 2026-12-01).
+test('D2 1-3 · 판독값 · 큰 시계는 글자 크기를 따라가지 않고, 다른 단계 · 옛 단계는 따라간다', () => {
+  expect(fontScales('readout')).toBe(false);
+  expect(fontScales('bigClock')).toBe(false);
+  for (const v of ['body', 'foot', 'key', 'display', 'gauge', 'tick'] as const) expect(fontScales(v)).toBe(true);
+  expect(fontScales('D2')).toBe(true); // 옛 단계(다리 파일)는 그대로
+});
+
+// 개발 모드 누름 검사 — 레이아웃이 소수점 오차(43.99997)로 오는 44는 모자람이 아니다(D2 Metro 「더 보기」 거짓 경고)
+test('D2 · 누름 영역 검사는 0.5 미만 소수점 오차를 모자람으로 세지 않는다', () => {
+  expect(hitShort(60, 43.999969482421875)).toBe(false);
+  expect(hitShort(44, 44)).toBe(false);
+  expect(hitShort(60, 43.4)).toBe(true);
+  expect(hitShort(43, 60)).toBe(true);
+});
 
 // 언어 1.4 · 1.7 — 누름 크기는 레이아웃으로 확보한다(hitSlop으로 채우지 않는다). REQ-56.
 // 색은 toEqual로 견준다 — jest에서 color.*는 DynamicColorIOS 객체라 not.toBe는 객체 동일성만 봐서 늘 통과다.
