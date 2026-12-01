@@ -209,6 +209,37 @@ test('REQ-273 · 홈 블로그 목록은 GET /api/app/blog/posts?limit=3(서버 
   expect(sent).toEqual([['/api/app/blog/posts?limit=3', 'GET', undefined]]);
 });
 
+test('D2 더미 블로그 · 스위치를 켜면 서버에 묻지 않고 가짜 글을 돌려주고, 끄면 다시 서버를 읽는다', async () => {
+  process.env.EXPO_PUBLIC_DUMMY_BLOG = '1';
+  try {
+    const page = await blog.posts(3);
+    expect(page.posts).toHaveLength(3);
+    expect(page.posts.every((p) => p.authorName.includes('더미'))).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    delete process.env.EXPO_PUBLIC_DUMMY_BLOG;
+  }
+  fetchMock.mockResolvedValue(reply(200, '{"posts":[],"next":null}'));
+  await expect(blog.posts(3)).resolves.toEqual({ posts: [], next: null });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+// client가 판정에 __DEV__를 그대로 넘기는지(true로 굳히면 출시에서 막을 것이 「빌드 때 변수 없음」 하나만 남는다 — 리뷰 Minor)
+test('D2 더미 블로그 · 출시 번들(__DEV__ false)은 스위치가 켜져 있어도 서버를 읽는다', async () => {
+  const g = globalThis as { __DEV__?: boolean };
+  const dev = g.__DEV__;
+  process.env.EXPO_PUBLIC_DUMMY_BLOG = '1';
+  g.__DEV__ = false;
+  try {
+    fetchMock.mockResolvedValue(reply(200, '{"posts":[],"next":null}'));
+    await expect(blog.posts(3)).resolves.toEqual({ posts: [], next: null });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    g.__DEV__ = dev;
+    delete process.env.EXPO_PUBLIC_DUMMY_BLOG;
+  }
+});
+
 test('실패 문구 · 서버 평문과 연결 문구는 그대로, 문구 없는 실패(HTML 오류 페이지)는 화면 문구로 바꾼다', () => {
   const fb = '상태를 바꾸지 못했어요 — 잠시 뒤 다시 해 주세요';
   expect(failText(new ApiError(404, '책을 찾을 수 없어요'), fb)).toBe('책을 찾을 수 없어요');
