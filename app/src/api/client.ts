@@ -2,6 +2,7 @@
 // 주소는 설정에 두지 않는다(지문) — JS 기본값이 TestFlight·업데이트 모두의 주소다(앞당김 §6.6).
 import * as SecureStore from 'expo-secure-store';
 
+import { DUMMY_POSTS, dummyBlogOn } from './devFixtures';
 import type {
   AddRequest,
   AppAuthResponse,
@@ -262,7 +263,10 @@ export const margins = {
 // ── 블로그 읽기(책생글 A2) — 읽기는 허용 목록과 무관(쓰기만 E2 전 허용 목록 — 서버 BlogAccess) ──
 export const blog = {
   /** 최신 공개 글(차단 · 가린 글 빠짐 — 서버). 홈은 3편(REQ-273) */
-  posts: (limit: number) => request<BlogPage>(`/api/app/blog/posts?limit=${limit}`),
+  posts: (limit: number) =>
+    dummyBlogOn(__DEV__, process.env.EXPO_PUBLIC_DUMMY_BLOG) // 개발 앱 기기 확인용 — 서버에 쓰지 않고 앱 안 가짜 글(devFixtures)
+      ? Promise.resolve<BlogPage>({ posts: DUMMY_POSTS.slice(0, limit) })
+      : request<BlogPage>(`/api/app/blog/posts?limit=${limit}`),
 };
 
 // ── AI 동의(PR-H) — 시행일 전이면 503(서버 문구가 날짜를 낸다). 옛 글 경로는 부르지 않는다(D9 · REQ-224 — 기기 칸 옮기기만 예외) ──
