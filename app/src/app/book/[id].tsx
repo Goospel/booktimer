@@ -289,8 +289,9 @@ function RollDigit({ to, run, line }: { to: number; run: boolean; line: number }
   return (
     <View style={{ height: line, overflow: 'hidden' }}>
       <Animated.View style={roll}>
+        {/* 칸 높이를 직접 준다 — 글자가 잰 높이는 1px 올림돼 -to*line 굴림과 칸마다 어긋난다(D2 1-5 · Readout과 같은 함정) */}
         {DIGITS.map((d, i) => (
-          <Txt key={i} v="aux" w={500} style={tnum}>
+          <Txt key={i} v="aux" w={500} style={[tnum, { height: line }]}>
             {d}
           </Txt>
         ))}
