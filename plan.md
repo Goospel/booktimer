@@ -245,7 +245,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 **방식**: 배포 경로(OIDC → SSM Run Command)는 그대로 — Lightsail을 SSM 하이브리드 노드로 등록한다.
 
 - [x] **PR-1 사전** — 백업에서 facefit 제거(TDD) · Caddy facefit 블록 삭제 · 배포 명령 리전 순서 · 동거 문서 삭제
-- [ ] **facefit 마지막 덤프** — S3 `archive/` 1부(보관 기한: 사용자 결정)
+- [x] **facefit 마지막 덤프** — S3 `archive/facefit-final-20261203T111612Z.sql.gz` 1부(2026-12-03 · 표 3개 · 보관 기한: 사용자 결정)
 - [ ] **리허설** — Lightsail 생성 · 하이브리드 등록 · 권한 관문 · 야간 백업 적재 · 인증서 복사 · 연동 · 재부팅
 - [ ] **전환** — 옛 앱 정지 → 덤프 → 적재 → 행 수 대조 → 새 앱 → DNS 4개 → 배포 경로 전환
 - [ ] **PR-2 사후** — 운영 도구 기본값 `mi-…` · deploy-ec2.md Lightsail 런북 · uptime 백업 신선도 감시(읽기 전용 역할)
