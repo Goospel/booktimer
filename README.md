@@ -168,7 +168,7 @@ BookTimer는 사용자가 하루에 일정 시간 책을 읽도록 **독려**하
 CI/CD: GitHub Actions → Docker 이미지(ECR) → SSM Send-Command → EC2에서 blue-green 전환 → 라이브 헬스체크
 ```
 
-> 인프라 상세는 `deploy/` 및 [claude-docs/deploy-ec2.md](claude-docs/deploy-ec2.md)(현행) 참고. 같은 인스턴스에 다른 미니앱 **facefit**의 API 서버가 함께 산다 — 자원·MySQL·Caddy 문제를 볼 땐 [claude-docs/facefit-tenant.md](claude-docs/facefit-tenant.md)부터.
+> 인프라 상세는 `deploy/` 및 [claude-docs/deploy-ec2.md](claude-docs/deploy-ec2.md)(현행) 참고.
 
 ---
 

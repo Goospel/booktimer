@@ -80,7 +80,7 @@ jobs:
           REGION: ${{ secrets.AWS_REGION }}
         run: |
           ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-          CMD="cd /opt/booktimer && aws s3 sync s3://booktimer-ops-$ACCOUNT_ID/deploy/ . --only-show-errors && chmod +x *.sh && export AWS_REGION=$REGION && ./deploy-on-ec2.sh"
+          CMD="cd /opt/booktimer && export AWS_REGION=$REGION && aws s3 sync s3://booktimer-ops-$ACCOUNT_ID/deploy/ . --only-show-errors && chmod +x *.sh && ./deploy-on-ec2.sh"
           printf '{"commands":["%s"]}' "$CMD" > /tmp/ssm-params.json
 
           ID=$(aws ssm send-command \

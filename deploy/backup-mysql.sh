@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
-# 매일 MySQL 덤프 → S3. RDS 자동 백업을 대체한다(EC2 자체 MySQL은 백업이 없다).
+# 매일 MySQL 덤프 → S3. RDS 자동 백업을 대체한다(서버 자체 MySQL은 백업이 없다).
 # cron: 매일 18:00 UTC(=03:00 KST). 보존은 S3 lifecycle 규칙(7일)에 맡긴다.
-#
-# ⚠️ 덤프에는 **facefit 데이터베이스도 들어 있다**(같은 MySQL에 동거하는 다른 미니앱 —
-#    claude-docs/facefit-tenant.md). 파일 이름은 여전히 `booktimer-*.sql.gz`이니
-#    복원할 때 그 안에 두 DB가 있다는 것을 알고 있어야 한다.
-#    백업 경로를 facefit용으로 따로 만들지 않은 것은 의도다 — 아래 T-138처럼 **경로가 둘이면
-#    하나가 조용히 죽는다.** 떼어낼 땐 --databases 에서 facefit 한 단어만 빼면 된다.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -18,7 +12,7 @@ REGION="${AWS_REGION:-ap-northeast-2}"
 BUCKET="${BACKUP_BUCKET:-booktimer-ops-$(aws sts get-caller-identity --query Account --output text --region "$REGION")}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FILE="booktimer-${STAMP}.sql.gz"
-# /var/tmp인 이유: 필기 사진(MEDIUMBLOB)이 덤프를 키운다. AL2023의 /tmp는 tmpfs(메모리 — MySQL·앱·facefit과 같은 2GB)일 수 있다(설계 U-4).
+# /var/tmp인 이유: 필기 사진(MEDIUMBLOB)이 덤프를 키운다. AL2023의 /tmp는 tmpfs(메모리 — MySQL·앱과 같은 2GB)일 수 있다(설계 U-4).
 TMP="/var/tmp/${FILE}"
 trap 'rm -f "$TMP"' EXIT
 
@@ -45,13 +39,12 @@ dump() { docker compose -f compose.prod.yaml exec -T mysql \
 # flyway_schema_history(백업에 포함됨)엔 "이미 적용됨"으로 남아 있다 — 테이블 없이 history만
 # 복원되면 마이그레이션이 재실행되지 않아 앱이 세션 테이블 부재로 기동 실패한다.
 # 그래서 뒤에 --no-data 덤프를 같은 스트림에 이어붙여 빈 테이블 구조는 남긴다.
-# 뒤 덤프는 단일 DB 모드라 USE 줄을 내지 않는다 — 본 덤프의 마지막 USE는 facefit이라서,
-# 사이의 USE booktimer 가 없으면 통째로 적재할 때 세션 표가 facefit에 생긴다(2026-10-27 실측,
-# deploy/tests/test-backup-restore.sh가 실적재로 지킨다).
+# 뒤 덤프는 단일 DB 모드라 USE 줄을 내지 않는다. 본 덤프에 DB가 둘이던 때는 마지막 USE가 다른 DB여서
+# 세션 표가 그쪽에 생겼다(T-275). 지금은 booktimer 하나라 무해하지만, DB를 늘릴 때를 위해 USE를 명시한다.
 #
 # --hex-blob: BLOB(필기 사진)을 16진으로 — 이진 바이트가 덤프의 문자셋 변환을 거치지 않는다. 헥스는 gzip이 잘 눌러 크기는 거의 같다.
 {
-    dump --single-transaction --hex-blob --routines --triggers --databases booktimer facefit \
+    dump --single-transaction --hex-blob --routines --triggers --databases booktimer \
         --ignore-table=booktimer.SPRING_SESSION \
         --ignore-table=booktimer.SPRING_SESSION_ATTRIBUTES
     echo 'USE `booktimer`;'
