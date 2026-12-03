@@ -37,9 +37,6 @@ assert_eq() {      # $1=label $2=got $3=want
 assert_line() {    # $1=label $2=haystack $3=정확히 일치할 한 줄
     if printf '%s\n' "$2" | grep -qxF -- "$3"; then echo "PASS: $1"; else echo "FAIL: $1 — '$3' 없음"; FAILED=1; fi
 }
-assert_no_re() {   # $1=label $2=haystack $3=ERE
-    if printf '%s\n' "$2" | grep -qE -- "$3"; then echo "FAIL: $1 — /$3/ 있음"; FAILED=1; else echo "PASS: $1"; fi
-}
 
 # ── 원본 MySQL: 운영 모양(booktimer 하나, 세션 표는 V2 그대로) ──
 docker rm -f "$C" >/dev/null 2>&1
@@ -98,6 +95,7 @@ sess="$(sql -e "SELECT CONCAT(table_schema, '.', table_name) FROM information_sc
 echo "세션 표 위치: $(printf '%s' "$sess" | tr '\n' ' ')"
 assert_line  "booktimer.SPRING_SESSION 있음"            "$sess" "booktimer.SPRING_SESSION"
 assert_line  "booktimer.SPRING_SESSION_ATTRIBUTES 있음" "$sess" "booktimer.SPRING_SESSION_ATTRIBUTES"
+# 음성 판정 전용 — 뒤 --no-data 덤프가 표를 비워 다시 만들어 --ignore-table을 지워도 0이다. 데이터 제외는 test-backup-mysql.sh가 잡는다.
 assert_eq    "세션 데이터는 여전히 빠진다" "$(sql -e 'SELECT COUNT(*) FROM booktimer.SPRING_SESSION' 2>&1)" "0"
 
 echo
