@@ -33,6 +33,22 @@
 | `deploy/bootstrap-ec2.sh` | 최초 1회 셋업 (docker·스왑·로그로테이션·cron) |
 | `deploy/backup-mysql.sh` | 일일 백업 |
 
+## 배포 역할 신뢰 정책 — OIDC `sub` 두 형식
+
+GitHub이 OIDC 토큰의 `sub` 클레임을 **숫자 ID가 박힌 형식**으로 바꾸는 중이다. 같은 계정인데 레포마다 다르다(실측 2026-09-01):
+
+| 형식 | 예 |
+|---|---|
+| 옛 형식 | `repo:Goospel/booktimer:ref:refs/heads/main` |
+| 새 형식 | `repo:Goospel@80618017/<레포>@<레포 숫자 ID>:ref:refs/heads/main` |
+
+`githubActionsDeployRole`의 trust는 `sub`를 **배열로 두 형식 다** 허용한다(`repo:Goospel/booktimer:*` · `repo:Goospel@80618017/booktimer@1255049392:*`).
+GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형식만 두면 GitHub이 이 레포를 새 형식으로 바꾸는 날 그 역할이 통째로 멈춘다.
+⚠️ `GitHubActions-MoodiaryFrontend-S3Sync` 역할은 아직 옛 형식만 믿는다(같은 위험 · 이 레포 밖).
+
+증상: 오류가 `Not authorized to perform sts:AssumeRoleWithWebIdentity`뿐이라 **어느 조건이 틀렸는지 안 알려 준다**(열거 방지).
+추측하지 말고 **CloudTrail Event history에서 실패한 `AssumeRoleWithWebIdentity` 이벤트의 `userIdentity.userName`**을 읽는다 — 실제 `sub`가 그대로 찍혀 있다.
+
 ---
 
 ## 컷오버 절차
