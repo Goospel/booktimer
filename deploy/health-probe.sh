@@ -16,9 +16,10 @@
 # ⚠️ 재시도가 있는 이유는 **오탐이 감시를 죽이기 때문**이다. 멀쩡한데 메일이 오면 사람은 두 번째
 #    메일부터 안 읽는다. 네트워크 blip 한 번은 장애가 아니므로, 연속 PROBE_TRIES번 실패해야 쏜다.
 #
-# 쓰는 곳 둘(uptime.yml): ① 서버 생존 `/actuator/health`(기본) ② 책 검색 제공자 `/api/public/status/book-search`
+# 쓰는 곳 셋(uptime.yml): ① 서버 생존 `/actuator/health`(기본) ② 책 검색 제공자 `/api/public/status/book-search`
 #   (PROBE_PATH로 준다 — 서버가 10분마다 알려진 책 한 권을 조회해 둔 결과. 알라딘 종료가 4일간 「0건」으로
-#   숨었던 T-278 대책). 둘 다 본문 `"status":"UP"`으로 판정한다.
+#   숨었던 T-278 대책) ③ Claude 키 `/api/public/status/claude-key`(서버가 10분마다 무료 목록 문으로 키를 재 둔
+#   결과 — 키가 3개월 401이었던 T-281 대책). 셋 다 본문 `"status":"UP"`으로 판정한다.
 #
 # 사용: BASE_URL=https://booktimer.app bash deploy/health-probe.sh
 #       BASE_URL=https://booktimer.app PROBE_PATH=/api/public/status/book-search bash deploy/health-probe.sh
