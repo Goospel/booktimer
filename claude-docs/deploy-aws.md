@@ -665,6 +665,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /booktimer/CLAUDE_API_KEY \
 > 위처럼 `MSYS_NO_PATHCONV=1`을 꼭 얹는다(안 그러면 「없는 파라미터」로 오판한다).
 >
 > 아직 키를 안 넣을 거면 값 `not-configured`로 만들어 두면 된다 — 배포는 통과하고 앱은 폴백으로 뜬다.
+> 그러면 키 감시가 DOWN을 낸다(uptime 「Probe Claude key」 빨강 · 메일) — 키를 일부러 끌 땐 그 단계도 지운다.
 
 확인:
 ```bash
@@ -676,6 +677,13 @@ bash deploy/tests/test-render-env.sh   # SECRET_MAP 매핑 회귀 가드
 ### ③ 배포 후 확인
 승인된 계정으로 `/study` → 백지복습에 글을 쓰고 「저장하고 분석」. 정리·빠진 곳·내일 풀 문제가 뜨면 성공.
 안 되면 서버 로그의 `claude analyze …ms`(성공 시 지연·캐시 토큰) 또는 `Claude 분석 실패: …`를 본다.
+
+### ④ 감시
+서버가 10분마다(첫 회 기동 1분 뒤) 무료 문(`GET /v1/models`)으로 키를 재고, 거절이 두 번 잇달면
+`/api/public/status/claude-key`가 503 → uptime 「Probe Claude key」가 빨개져 메일이 온다(T-281).
+배포 · 키 교체 뒤 2분 안에 서버 로그에 `claude-key-probe UP`이 한 줄 남는다. 거절이면 `claude-key-probe fail http=401`
+→ 10분 뒤 `claude-key-probe DOWN http=401`(① 새 키 → ② `--overwrite` → 재배포). `DOWN no-key`는 SSM 값이 비었다는 뜻이다.
+크레딧 소진은 이 감시가 못 본다.
 
 ### (선택) 모델 변경
 기본은 `claude-sonnet-5`(`@Value("${booktimer.claude.model:claude-sonnet-5}")`). 코드 수정 없이 바꾸려면

@@ -53,3 +53,13 @@ jobs:
         env:
           BASE_URL: https://booktimer.app
           PROBE_PATH: /api/public/status/book-search
+
+      # Claude API 키 — 서버가 10분마다 과금 없는 GET /v1/models로 키가 받아들여지는지 재 둔 결과를 읽는다.
+      # 운영 키가 2026-09-03부터 약 3개월 401이었는데 아무도 몰랐다(T-281). 다시 넣는 법: claude-docs/deploy-aws.md §12-4.
+      # !cancelled(): 앞 단계(책 검색)가 빨개도 돈다 — 한 장애가 다른 장애를 가리지 않게.
+      - name: Probe Claude key
+        if: ${{ !cancelled() }}
+        run: bash deploy/health-probe.sh
+        env:
+          BASE_URL: https://booktimer.app
+          PROBE_PATH: /api/public/status/claude-key
