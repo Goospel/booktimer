@@ -9,6 +9,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.health.contributor.HealthContributor;
+import org.springframework.boot.health.contributor.ReactiveHealthContributor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -171,7 +173,8 @@ class ClaudeKeyProbeTest {
     @ValueSource(strings = {
             "sk-ant-test-" + (char) 0x200B + "SECRETX",   // 폭 없는 공백
             "sk-ant-test-" + (char) 0x2026 + "SECRETX",   // 말줄임표
-            "sk-ant-test-" + (char) 0x0A + "SECRETX"      // 줄바꿈
+            "sk-ant-test-" + (char) 0x0A + "SECRETX",     // 줄바꿈
+            "sk-ant-test-" + (char) 0x7F + "SECRETX"      // DEL — 선검사 경계(0x7e) 바로 위
     })
     @DisplayName("REQ-533 · 키에 헤더에 못 싣는 글자가 섞이면 바로 DOWN이고 나가지 않는다")
     void badCharKeyIsDownAtOnce(String key, CapturedOutput output) throws Exception {
@@ -232,6 +235,14 @@ class ClaudeKeyProbeTest {
         assertThat(s).isNotNull();
         assertThat(s.fixedDelay()).isEqualTo(600_000L);
         assertThat(s.initialDelayString()).isEqualTo("${booktimer.claude.probe.initial-delay-ms:60000}");
+    }
+
+    @Test
+    @DisplayName("REQ-538 · 감시 자신은 health 기여자가 아니다(키가 죽어도 /actuator/health는 그대로)")
+    void probeIsNotHealthContributor() {
+        // 컨트롤러 시험의 감시는 목이라 「감시가 HealthIndicator가 되는」 회귀를 못 잡는다 — 타입으로 잠근다
+        assertThat(HealthContributor.class.isAssignableFrom(ClaudeKeyProbe.class)).isFalse();
+        assertThat(ReactiveHealthContributor.class.isAssignableFrom(ClaudeKeyProbe.class)).isFalse();
     }
 
     @Test
