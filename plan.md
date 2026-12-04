@@ -321,6 +321,8 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   `GET /v1/models`로 재고(거절 두 번 잇달아 = DOWN · 키 없음 = 바로 · 5xx · 429 · 연결 실패는 상태 그대로), 익명
   `GET /api/public/status/claude-key`를 uptime 「Probe Claude key」 단계가 읽는다. `/actuator/health`엔 넣지 않는다.
   ⚠️ 크레딧 소진은 못 본다(목록 문은 잔액과 무관 — 그건 Messages만 안다).
+  - ✅ 곁가지 정리(2026-12-05): 공부 어댑터 catch-all이 `e.toString()`을 찍어, 키에 헤더에 못 싣는 글자가 섞이면
+    OkHttp 예외 메시지에 실린 키 값이 로그로 나갔다(재현 테스트로 확인) — 글쓰기 어댑터처럼 예외 클래스 이름만 남긴다.
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **EC2 t3.small 1대(2GB)**이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
