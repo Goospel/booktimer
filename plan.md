@@ -323,6 +323,12 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   ⚠️ 크레딧 소진은 못 본다(목록 문은 잔액과 무관 — 그건 Messages만 안다).
   - ✅ 곁가지 정리(2026-12-05): 공부 어댑터 catch-all이 `e.toString()`을 찍어, 키에 헤더에 못 싣는 글자가 섞이면
     OkHttp 예외 메시지에 실린 키 값이 로그로 나갔다(재현 테스트로 확인) — 글쓰기 어댑터처럼 예외 클래스 이름만 남긴다.
+  - ✅ 남은 길 하나는 문서로 막았다(2026-12-05): SDK 자체 로깅(`ANTHROPIC_LOG`)을 켜면 같은 키가 SDK 실패 줄로 샌다 —
+    `claude-docs/deploy-aws.md` §12-4 ⑤ 「운영에서 켜지 않는다」.
+  - ⏸ 고르지 않은 후보 둘(왜 지금 안 하나: 지금 새는 길이 없고, 둘 다 들인 값보다 막는 일이 작다):
+    ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
+    ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
+    대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **EC2 t3.small 1대(2GB)**이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
