@@ -5,6 +5,9 @@ import com.booktimer.study.ClaudeStudyAssistant.RecallInput;
 import com.booktimer.study.ClaudeStudyAssistant.Transcript;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -23,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 「빈 문자열 항목」·「스무 개짜리 배열」을 보내는 것이 정상 동작이기 때문이다 — 그게 그대로 DB에 들어가면
  * 화면이 빈 줄로 도배된다.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class ClaudeStudyAssistantTest {
 
     private static ClaudeStudyAssistant withKey(String key) {
@@ -224,5 +228,17 @@ class ClaudeStudyAssistantTest {
 
         assertThat(result.ok()).isFalse();
         assertThat(result.failure()).isEqualTo(StudyAi.Failure.DISABLED);
+    }
+
+    @Test
+    @DisplayName("실패 로그에 키가 없다 — 헤더에 못 싣는 글자가 섞인 키(OkHttp 예외 메시지가 키 값을 그대로 싣는다)")
+    void failureLog_neverCarriesTheKey(CapturedOutput output) {
+        // 폭 없는 공백이 섞인 붙여넣기 실수 — OkHttp가 요청을 만들다 거부하므로 밖으로 나가지 않는다
+        var result = withKey("sk-ant-test-" + (char) 0x200B + "SECRETX")
+                .analyzeRecall(new RecallInput("과목", "범위", "본문"));
+
+        assertThat(result.failure()).isEqualTo(StudyAi.Failure.UNAVAILABLE);
+        assertThat(output.getOut()).contains("IllegalArgumentException");   // 양성 대조 — 그 실패 갈래가 실제로 로그를 남겼다
+        assertThat(output.getAll()).doesNotContain("SECRETX");
     }
 }
