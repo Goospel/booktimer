@@ -685,6 +685,16 @@ bash deploy/tests/test-render-env.sh   # SECRET_MAP 매핑 회귀 가드
 → 10분 뒤 `claude-key-probe DOWN http=401`(① 새 키 → ② `--overwrite` → 재배포). `DOWN no-key`는 SSM 값이 비었다는 뜻이다.
 크레딧 소진은 이 감시가 못 본다.
 
+### ⑤ 금지 — 운영에서 `ANTHROPIC_LOG`를 켜지 않는다
+Claude SDK(`anthropic-java`)는 env `ANTHROPIC_LOG`(`error` · `info` · `debug`)가 있으면 자체 로그를 stderr로 낸다.
+운영 `.env` · `compose.prod.yaml` · SSM 어디에도 넣지 않는다. Claude 장애를 조사할 때도 켜지 않는다.
+- **키가 샌다**: 키에 헤더에 못 싣는 글자(폭 없는 공백 같은 붙여넣기 실수)가 섞이면 SDK가 실패 줄
+  `<-- !! IllegalArgumentException: … in X-Api-Key value: <키>`를 그대로 찍는다. 요청 헤더 줄은 가리지만
+  실패 줄은 안 가린다(2026-12-05 리뷰 재현). 우리 어댑터 로그는 예외 클래스 이름만 남기지만, 이 길은 우리 코드 밖이다.
+- **사용자 글이 샌다**: `debug`는 요청 본문 — 백지복습 글 · 필기 · 책에서 건진 문장 — 을 그대로 찍는다.
+- 조사는 우리 로그(`claude analyze …ms` · `Claude … 실패: <예외 이름>` · `claude-key-probe …`)로 한다.
+  더 필요하면 로컬에서 버리는 키로만 켠다.
+
 ### (선택) 모델 변경
 기본은 `claude-sonnet-5`(`@Value("${booktimer.claude.model:claude-sonnet-5}")`). 코드 수정 없이 바꾸려면
 `BOOKTIMER_CLAUDE_MODEL`을 env로 준다(평문이라 SecureString이 아니어도 된다).
