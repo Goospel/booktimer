@@ -39,8 +39,8 @@
 
 | 누가 | 자격 | 권한 |
 |---|---|---|
-| GitHub 배포 잡 | 역할 `githubActionsDeployRole`(OIDC) · 인라인 `booktimer-ec2-deploy` | SendCommand 대상 = `managed-instance/mi-06228272d32560dce` + `document/AWS-RunShellScript`(옛 EC2 `instance/i-07a649585c25707a3` 줄은 롤백용으로 남아 있다 — 정리 ⑱에서 뺀다) · S3 버킷 Put·Get·Delete·List |
-| 서버(배포 스크립트 · `render-env.sh` · ECR 로그인 · cron 백업) | 서비스 역할 `booktimerLightsailSsmRole` = `AmazonSSMManagedInstanceCore` + 인라인 `booktimer-node-inline`(EcrPull · SsmBooktimerParams · BackupAndDeployAssets — 옛 `booktimerEc2Role` 인라인과 같은 세 문장) | 아래 주의 |
+| GitHub 배포 잡 | 역할 `githubActionsDeployRole`(OIDC) · 인라인 `booktimer-ec2-deploy` | SendCommand 대상 = `managed-instance/mi-06228272d32560dce` + `document/AWS-RunShellScript` · S3 버킷 Put·Get·Delete·List. 인라인 `booktimer-deploy`는 ECR 올리기(이미지 push)만 남겼다(ECS 시절 문장은 2026-12-05 삭제) |
+| 서버(배포 스크립트 · `render-env.sh` · ECR 로그인 · cron 백업) | 서비스 역할 `booktimerLightsailSsmRole` = `AmazonSSMManagedInstanceCore` + 인라인 `booktimer-node-inline`(EcrPull · SsmBooktimerParams · BackupAndDeployAssets — 옛 EC2 역할(2026-12-05 삭제)에서 옮겨 온 세 문장) | 아래 주의 |
 | uptime 백업 감시 잡 | 역할 `booktimerBackupWatchRole`(OIDC) · 인라인 `list-mysql-backups` | 버킷 `s3:ListBucket`(`mysql/*` 접두어만) — 읽기 전용 |
 | 앱 컨테이너 | 없음 | AWS SDK를 쓰지 않는다 — 메일은 SMTP, 사진은 MySQL |
 
@@ -152,7 +152,7 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
 | SSM 하이브리드 노드 | `mi-06228272d32560dce` (활성화 티어 standard) |
 | IAM | 서비스 역할 `booktimerLightsailSsmRole` · 배포 역할 `githubActionsDeployRole` · 백업 감시 역할 `booktimerBackupWatchRole` |
 | GitHub secret | `EC2_INSTANCE_ID`(= 위 `mi-`) · `AWS_DEPLOY_ROLE_ARN` · `AWS_BACKUP_WATCH_ROLE_ARN` · `AWS_REGION` · `ECR_REPOSITORY` |
-| S3 | `booktimer-ops-459338751419` — `deploy/` 배포 자산 · `mysql/` 백업 7일 · `archive/` 보관본 |
+| S3 | `booktimer-ops-459338751419` — `deploy/` 배포 자산 · `mysql/` 백업 7일(이 둘뿐이다) |
 | ECR | `booktimer`(`:latest` — `render-env.sh`의 `BOOKTIMER_IMAGE`) |
 | Route 53 | `.app` `Z0795663J1W7C48SU27B`(`booktimer.app` · `www`) · `.click` `Z0571153WI2EVDRD8ZTY`(`booktimer.click` · `www`) — A 4개 · TTL 60 · 값 고정 IP |
 | SSM 파라미터 | `/booktimer/*` |
@@ -177,6 +177,7 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
 
 ## ⑨ 이력
 
-2026-07 크레딧 고갈로 실사용 원가(월 ~$100)가 드러나 ECS Fargate + ALB + RDS에서 EC2 t3.small 단일 인스턴스로 옮겼다(2026-07-28 컷오버 · 2026-08-03 구 자원 삭제 — RDS 최종 스냅샷 `booktimer-db-final-20260803` 보존, 월 ~$30).
-2026-12 실청구 월 ~$30에 CPU 평균 2.1%라 EC2에서 Lightsail 서울 2GB로 다시 옮겼다(월 약 $15) — 2026-12-04 15:11~15:17 KST 전환(다운타임 약 6분 · 행 수 · 체크섬 대조 일치) · 2026-12-05 옛 EC2 `i-07a649585c25707a3` 정지(EIP `15.165.95.129` · EBS는 롤백용으로 7일 보관 뒤 정리). 배포 경로(OIDC → SSM Run Command)는 그대로 두고 서버를 하이브리드 노드로 등록했다.
-같은 서버에 얹혀 있던 facefit(다른 미니앱의 API)은 개발 중단으로 옮기지 않고 걷어냈다 — 마지막 DB 덤프 보관본 `s3://booktimer-ops-459338751419/archive/facefit-final-20261203T111612Z.sql.gz`.
+2026-07 크레딧 고갈로 실사용 원가(월 ~$100)가 드러나 ECS Fargate + ALB + RDS에서 EC2 t3.small 단일 인스턴스로 옮겼다(2026-07-28 컷오버 · 2026-08-03 구 자원 삭제 — RDS 최종 스냅샷 `booktimer-db-final-20260803` 보존(2026-12-05 삭제), 월 ~$30).
+2026-12 실청구 월 ~$30에 CPU 평균 2.1%라 EC2에서 Lightsail 서울 2GB로 다시 옮겼다(월 약 $15) — 2026-12-04 15:11~15:17 KST 전환(다운타임 약 6분 · 행 수 · 체크섬 대조 일치). 배포 경로(OIDC → SSM Run Command)는 그대로 두고 서버를 하이브리드 노드로 등록했다.
+2026-12-05 옛 자원을 전부 정리했다 — 원래 7일 두려던 롤백 기간을 사용자 결정으로 하루로 줄였다. 옛 EC2 `i-07a649585c25707a3`(EBS 함께) 종료 · EIP `15.165.95.129` 해제 · 옛 EC2 역할 · 프로필 · 보안그룹 삭제 · 배포 정책에서 옛 EC2 줄 제거. 그날 계정 잔재(ECS · RDS · 데모 시절 역할 8개 · 보안그룹 22개 · 키페어 · RDS 스냅샷 5개 · secret `ECS_CLUSTER` · `ECS_SERVICE`)도 지웠다 — 남은 IAM 역할은 ③의 셋뿐이다. ⚠️ 해제한 IP는 팀원의 moodiary 프론트(Vercel)가 `/api` rewrite로 아직 부르고 있었다 — 팀원이 내리기로 했고, 사용자가 그 사이 위험을 받아들였다.
+같은 서버에 얹혀 있던 facefit(다른 미니앱의 API)은 개발 중단으로 옮기지 않고 걷어냈다 — DNS · ECR · SSM `/facefit` · 배포 역할 · S3 자산을 2026-12-05 지웠고, 마지막 DB 덤프 보관본도 같은 날 사용자 결정으로 지웠다(facefit 데이터는 이제 어디에도 없다).

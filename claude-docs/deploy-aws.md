@@ -4,7 +4,8 @@
 > 현행 정본은 **[deploy-ec2.md](deploy-ec2.md)** 다.
 > 🛑 **2026-08-03: ALB·타깃그룹·ECS 서비스/클러스터·RDS를 전부 삭제했다.** 아래 리소스 생성·운영
 > 절차는 **더 이상 실재하는 인프라를 설명하지 않으니 그대로 따라 하지 말 것**(롤백 경로도 함께 사라졌다).
-> RDS는 최종 스냅샷 `booktimer-db-final-20260803` 으로만 남아 있다.
+> RDS 최종 스냅샷 `booktimer-db-final-20260803`과 ECS 시절 역할(`ecsTaskExecutionRole`)·배포 역할의 ECS·autoscaling 권한·secret
+> `ECS_CLUSTER`·`ECS_SERVICE`도 2026-12-05 지웠다 — 이 문서의 어떤 자원도 이제 계정에 없다.
 > 그럼에도 이 문서를 지우지 않는 이유는 SSM 파라미터 목록·SES 설정처럼 **지금도 유효한 지식**이
 > 섞여 있어서다 — 읽을 때 "ECS/ALB/RDS 부분은 역사"라고 구분해서 볼 것.
 > 배경: 크레딧 고갈로 원가 월 ~$100이 드러남 → EC2 1대(월 ~$30)로 전환. `plan.md` §ECS→EC2 이전.
