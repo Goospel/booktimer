@@ -39,7 +39,7 @@
 
 | 누가 | 자격 | 권한 |
 |---|---|---|
-| GitHub 배포 잡 | 역할 `githubActionsDeployRole`(OIDC) · 인라인 `booktimer-ec2-deploy` | SendCommand 대상 = `managed-instance/mi-06228272d32560dce` + `document/AWS-RunShellScript` · S3 버킷 Put·Get·Delete·List |
+| GitHub 배포 잡 | 역할 `githubActionsDeployRole`(OIDC) · 인라인 `booktimer-ec2-deploy` | SendCommand 대상 = `managed-instance/mi-06228272d32560dce` + `document/AWS-RunShellScript`(옛 EC2 `instance/i-07a649585c25707a3` 줄은 롤백용으로 남아 있다 — 정리 ⑱에서 뺀다) · S3 버킷 Put·Get·Delete·List |
 | 서버(배포 스크립트 · `render-env.sh` · ECR 로그인 · cron 백업) | 서비스 역할 `booktimerLightsailSsmRole` = `AmazonSSMManagedInstanceCore` + 인라인 `booktimer-node-inline`(EcrPull · SsmBooktimerParams · BackupAndDeployAssets — 옛 `booktimerEc2Role` 인라인과 같은 세 문장) | 아래 주의 |
 | uptime 백업 감시 잡 | 역할 `booktimerBackupWatchRole`(OIDC) · 인라인 `list-mysql-backups` | 버킷 `s3:ListBucket`(`mysql/*` 접두어만) — 읽기 전용 |
 | 앱 컨테이너 | 없음 | AWS SDK를 쓰지 않는다 — 메일은 SMTP, 사진은 MySQL |
@@ -70,7 +70,7 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
 - 평소 명령은 **Run Command**다(`AWS-RunShellScript` · root · 표준출력은 앞 24,000자만 돌아온다 — 시끄러운 명령은 서버 로그 파일로 돌린다). 원격 스크립트 본문에 비밀값을 넣지 않는다 — Run Command 기록에 남는다.
 - SSM이 안 될 때(노드 Offline · 에이전트 멈춤): **Lightsail 콘솔 → `booktimer-prod` → 「SSH를 사용하여 연결」(브라우저 SSH).**
   방화벽의 22번은 `lightsail-connect` 별칭에만 열려 있어 이 길만 된다(인터넷에는 닫혀 있다).
-- 브라우저 SSH까지 안 되면 콘솔 「네트워킹」에서 22를 잠시 내 IP에만 열고, 끝나면 `lightsail-connect`만 남긴다.
+- 브라우저 SSH까지 안 되면 콘솔 「네트워킹」에서 22를 잠시 내 IP에만 열고 `ssh -i <키파일> ec2-user@52.78.251.218`로 붙는다. 키는 리전 기본 키 페어다(Lightsail 콘솔 → 계정 → SSH 키에서 받는다 — 비밀 파일이라 레포에 두지 않는다). 끝나면 `lightsail-connect`만 남긴다.
 - ⚠️ **Session Manager는 쓰지 않는다** — 하이브리드 노드의 Session Manager는 advanced 티어(노드당 시간 과금)에서만 된다. 활성화는 standard 티어(요금 0)다. 티어를 올리지 않는다.
 
 ## ⑤ 재등록 — 노드가 Offline에서 안 돌아올 때
@@ -91,10 +91,10 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
 5. **노드 ID가 바뀌었으면 세 곳을 고친다** — 하나라도 빠지면 배포나 운영 조회가 꺼진 노드를 부른다:
    - secret `EC2_INSTANCE_ID` ← 새 `mi-…` (`gh secret set EC2_INSTANCE_ID --body <새 ID>`)
    - 배포 역할 인라인 `booktimer-ec2-deploy`의 SendCommand Resource `managed-instance/<새 ID>`
-   - `.claude/scripts/prod-db-query.sh` · `prod-unlink-log.sh`의 기본값(PR) — 그리고 이 문서 ①·⑦의 ID
+   - `.claude/scripts/prod-db-query.sh` · `prod-unlink-log.sh`의 기본값(PR) — 그리고 이 문서 ①·③·⑦의 ID
 6. 옛 노드 등록은 콘솔(Systems Manager → 플릿 관리자)에서 등록 해제한다.
 
-서버를 통째로 새로 세워야 하면(스냅샷 → 큰 번들 등) 순서는 2026-12 이전과 같다: 인스턴스(`--ip-address-type ipv4`) → 고정 IP `booktimer-ip`를 옮겨 단다(DNS 그대로) → 방화벽(80·443 공개 · 22는 `lightsail-connect`) → 위 2~5 → Run Command로 `bootstrap-ec2.sh` → ⑥ 복구 → `deploy-on-ec2.sh`. 고정 IP는 떼어 두지 않는다(과금 · 재사용).
+서버를 통째로 새로 세워야 하면(스냅샷 → 큰 번들 등) 2026-12 이전 때 밟은 순서를 그대로 따른다: 인스턴스(`--ip-address-type ipv4`) → 고정 IP `booktimer-ip`를 옮겨 단다(DNS 그대로) → 방화벽(80·443 공개 · 22는 `lightsail-connect`) → 위 2~5 → Run Command로 `bootstrap-ec2.sh` → ⑥ 복구 → `deploy-on-ec2.sh`. 고정 IP는 떼어 두지 않는다(과금 · 재사용).
 
 ## ⑥ 백업 · 전체 복구
 
@@ -106,9 +106,26 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
 **전체 복구 순서**(Run Command 한 번에 DROP까지 가므로 멈춤은 사람이 아니라 스크립트의 가드가 한다):
 
 1. 앱을 멈춘다 — 앱이 쓰는 중에 갈아끼우지 않는다. `docker compose -f compose.prod.yaml stop app-blue app-green`. **`rm`하지 않는다**(되돌릴 대상이 사라진다 — 아래 ⚠️).
-2. 앱 0 확인 — 컨테이너 목록을 변수로 받고 같은 목록에 `mysql`이 있을 때만 그 「앱 0」을 믿는다(`docker compose ps`가 실패해도 `grep -c`는 `0`을 찍는다).
-3. 고른 백업 파일이 온전한지 — 끝 줄이 `-- Dump completed`(`aws s3 cp s3://…/mysql/<파일> - | gunzip | tail -1`).
-4. `DROP DATABASE booktimer` → `aws s3 cp s3://…/mysql/<파일> - | gunzip | docker compose -f compose.prod.yaml exec -T mysql mysql -uroot -p"$RP"`(`RP`는 `.env`의 `MYSQL_ROOT_PASSWORD` — 화면에 찍지 않는다).
+2~4. 앱 0 확인 → 백업 파일이 온전한지 → `DROP` → 적재. 아래를 Run Command 한 번으로 보낸다(`F`만 고른 파일 이름으로 바꾼다). 가드가 하나라도 걸리면 DROP 전에 멈춘다:
+   ```bash
+   set -euo pipefail
+   cd /opt/booktimer
+   R=ap-northeast-2; B=s3://booktimer-ops-459338751419
+   F="<booktimer-YYYYMMDDTHHMMSSZ.sql.gz>"
+   RP="$(grep -m1 '^MYSQL_ROOT_PASSWORD=' .env | cut -d= -f2-)"   # 화면에 찍지 않는다
+   # 실행 중인 것만 센다 — 1에서 stop만 한 앱 컨테이너는 남아 있어도 된다.
+   # 목록을 먼저 변수로 받고 그 목록에 mysql이 있을 때만 「앱 0」을 믿는다(ps가 실패해도 grep -c는 0을 찍는다).
+   RUN="$(docker compose -f compose.prod.yaml ps --services --filter status=running)"
+   printf '%s\n' "$RUN" | grep -qx mysql || { echo 'STOP: 실행 목록에 mysql 없음 — DROP 하지 않는다'; exit 1; }
+   NA="$(printf '%s\n' "$RUN" | grep -c '^app-' || true)"
+   D="$(aws s3 cp "$B/mysql/$F" - --region $R | gunzip | tail -1 | grep -c '^-- Dump completed' || true)"
+   echo "APPS_RUNNING=$NA MYSQL=1 DONE=$D"
+   [ "$NA" = 0 ] && [ "$D" = 1 ] || { echo 'STOP: 앱이 돌거나 덤프가 온전하지 않다 — DROP 하지 않는다'; exit 1; }
+   docker compose -f compose.prod.yaml exec -T mysql mysql -uroot -p"$RP" -e 'DROP DATABASE booktimer'
+   aws s3 cp "$B/mysql/$F" - --region $R | gunzip | docker compose -f compose.prod.yaml exec -T mysql mysql -uroot -p"$RP"
+   echo LOAD_OK
+   ```
+   통과 표지: `APPS_RUNNING=0 MYSQL=1 DONE=1` 뒤 `LOAD_OK`. 적재가 중간에 실패해도 다시 같은 스크립트를 돌리면 된다(다시 DROP한다).
 5. **MySQL을 새로 만든 서버라면 앱 DB 계정을 만든다**(T-137 — `mysqldump`는 계정 `mysql.user`를 옮기지 않는다. 빼면 앱이 DB 접속에 실패해 기동하지 못한다. 기존 MySQL에 다시 적재하는 경우는 DROP 뒤에도 권한이 남아 있어 필요 없다):
    ```bash
    U="$(grep -m1 '^SPRING_DATASOURCE_USERNAME=' .env | cut -d= -f2-)"; P="$(grep -m1 '^SPRING_DATASOURCE_PASSWORD=' .env | cut -d= -f2-)"
