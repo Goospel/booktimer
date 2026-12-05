@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SSM Parameter Store → .env 생성 (compose가 env_file로 읽는다).
 #
-# 시크릿을 EC2 디스크에 영구 보관하지 않기 위해 배포 때마다 다시 만든다.
+# 시크릿을 서버 디스크에 영구 보관하지 않기 위해 배포 때마다 다시 만든다.
 # 파라미터 경로(/booktimer/*)는 ECS 시절 그대로 재사용하므로 시크릿 이관이 필요 없다.
 #
 # ⚠️ SSM 파라미터 이름과 앱 환경변수 이름이 일치하지 않는 것들이 있다(ECS task-definition이

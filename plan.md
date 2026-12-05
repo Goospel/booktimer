@@ -246,11 +246,11 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 
 - [x] **PR-1 사전** — 백업에서 facefit 제거(TDD) · Caddy facefit 블록 삭제 · 배포 명령 리전 순서 · 동거 문서 삭제
 - [x] **facefit 마지막 덤프** — S3 `archive/facefit-final-20261203T111612Z.sql.gz` 1부(2026-12-03 · 표 3개 · 보관 기한: 사용자 결정)
-- [ ] **리허설** — Lightsail 생성 · 하이브리드 등록 · 권한 관문 · 야간 백업 적재 · 인증서 복사 · 연동 · 재부팅
-- [ ] **전환** — 옛 앱 정지 → 덤프 → 적재 → 행 수 대조 → 새 앱 → DNS 4개 → 배포 경로 전환
-- [ ] **PR-2 사후** — 운영 도구 기본값 `mi-…` · deploy-ec2.md Lightsail 런북 · uptime 백업 신선도 감시(읽기 전용 역할)
+- [x] **리허설** — Lightsail 생성 · 하이브리드 등록 · 권한 관문 · 야간 백업 적재 · 인증서 복사 · 연동 · 재부팅(2026-12-04 · `booktimer-prod` · 고정 IP `52.78.251.218` · 노드 `mi-06228272d32560dce`)
+- [x] **전환** — 옛 앱 정지 → 덤프 → 적재 → 행 수 대조 → 새 앱 → DNS 4개 → 배포 경로 전환(2026-12-04 15:11~15:17 KST · 다운타임 약 6분 · 표 40개 행 수 · 체크섬 일치 · 새 서버 첫 야간 백업 확인)
+- [x] **PR-2 사후** — 운영 도구 기본값 `mi-…` · deploy-ec2.md Lightsail 런북 · uptime 백업 신선도 감시(읽기 전용 역할 `booktimerBackupWatchRole` — 머지 전 역할 · secret)
 - [ ] **facefit AWS 정리** — 워크플로 · DNS · ECR · SSM · 역할 · S3 자산
-- [ ] **옛 자원 정리(전환 7일 뒤)** — EC2 · EIP · 역할 · SG · 배포 정책
+- [ ] **옛 자원 정리(전환 7일 뒤)** — EC2 · EIP · 역할 · SG · 배포 정책(옛 EC2는 2026-12-05 정지 — 지우지 않음 · EIP · EBS 유지)
 - [ ] **비용 확인** — 종료 다음 날 EC2·EBS·IPv4 $0 · 2027-02 청구서
 
 ### 세션 외부화 — Spring Session JDBC (완료 ✅ 2026-06-02)
@@ -330,7 +330,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
     대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
 
-- **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **EC2 t3.small 1대(2GB)**이고 메모리 예산이
+- **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
   1.78GB**이고 스왑 2GB가 그 순간을 흡수하도록 설계돼 있다(`compose.prod.yaml`·`bootstrap-ec2.sh`).
   Prometheus(200~400MB) + Grafana(150~250MB)를 얹으면 배포 순간에 **OOM killer가 MySQL을 잡는다** —
@@ -4513,7 +4513,7 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - [ ] (필요해지면) **CloudWatch 알람**(CPU·5xx) 사전 경보 — 증설보다 먼저 할 값싼 안전판.
 - [ ] (필요해지면) **인스턴스 상향** — 병목이 CPU이므로 메모리를 늘리는 t3.medium이 아니라 **c 계열(compute-optimized)**이 맞다.
 
-> 인프라 스펙 근거(현행): `deploy/compose.prod.yaml`(EC2 t3.small 1대에 app 700m·MySQL 600m·Caddy 128m 동거,
+> 인프라 스펙 근거(현행): `deploy/compose.prod.yaml`(Lightsail 2GB 1대 — 2026-12-04 전엔 EC2 t3.small — 에 app 700m·MySQL 600m·Caddy 128m 동거,
 > 스왑 2GB), `application-prod.properties`(Spring Session JDBC), `claude-docs/deploy-ec2.md`.
 >
 > **⚠️ 아래는 ECS Fargate 시절(~2026-07-28) 이력** — §ECS→EC2 이전으로 **전제가 통째로 바뀌었다**.

@@ -1,39 +1,54 @@
-# AWS 배포 가이드 — EC2 단일 인스턴스 (현행)
+# AWS 배포 가이드 — Lightsail 단일 서버 (현행)
 
-> BookTimer 운영 배포의 **현행 정본**. 구 아키텍처(ECS Fargate + ALB + RDS)는
-> [deploy-aws.md](deploy-aws.md) 참고 — 컷오버 완료 후 폐기 예정.
->
-> **왜 옮겼나**: 크레딧이 2026-07에 고갈되며 실사용 원가(월 ~$100)가 드러났다. 수입 0인 개인
-> 서비스가 HA(다중 AZ)에 월 $50을 쓰고 있던 셈이라, HA를 내려놓고 **배포 무중단만 유지**하는
-> 단일 인스턴스로 합쳤다. 월 ~$30.
+> BookTimer 운영 배포의 **현행 정본**. 파일 이름(`deploy-ec2.md` · `deploy-on-ec2.sh` · `bootstrap-ec2.sh`)과
+> secret `EC2_INSTANCE_ID` · 환경변수 `BOOKTIMER_EC2_INSTANCE` · 워크플로 이름 「Deploy to EC2」는 EC2 시절 그대로다 —
+> 이름만 옛것이고 가리키는 것은 아래 Lightsail 서버다. 구 아키텍처(ECS Fargate + ALB + RDS)는 [deploy-aws.md](deploy-aws.md)(역사).
 
-## 아키텍처
+## ① 아키텍처
 
 ```
-인터넷 → EIP → [ EC2 t3.small (2GB, AL2023) ]
-                 └ Caddy 2      : 443 TLS(Let's Encrypt 자동) + 호스트 정규화 301
-                 │   └ reverse_proxy app-blue:8080 app-green:8080  (active health check)
-                 └ app-blue | app-green : Spring Boot (한 번에 하나만 실행)
-                 └ mysql:8.4   : EBS 볼륨
-                 └ cron 03:00 KST : mysqldump → S3
+인터넷 → 고정 IP booktimer-ip → [ Lightsail booktimer-prod (2GB, AL2023, IPv4 전용) ]
+                                  └ Caddy 2      : 443 TLS(Let's Encrypt 자동) + 호스트 정규화 301
+                                  │   └ reverse_proxy app-blue:8080 app-green:8080  (active health check)
+                                  └ app-blue | app-green : Spring Boot (한 번에 하나만 실행)
+                                  └ mysql:8.4   : 인스턴스 디스크의 도커 볼륨 (binlog 꺼짐)
+                                  └ cron 03:00 KST : mysqldump → S3
 ```
 
-- **시크릿**: SSM Parameter Store `/booktimer/*` (ECS 시절 그대로 재사용) → `render-env.sh`가 `.env` 생성
-- **배포**: GitHub Actions → SSM Send-Command → `deploy-on-ec2.sh` (SSH 키 없음)
+- **서버**: Lightsail 인스턴스 `booktimer-prod`(번들 `small_3_0` — 2GB · 60GB · 전송 3TB · IPv4 포함 월 $12).
+  Lightsail엔 IAM 인스턴스 역할이 없어 서버를 **SSM 하이브리드 노드**(`mi-06228272d32560dce`)로 등록해 AWS 자격을 받는다.
+- **시크릿**: SSM Parameter Store `/booktimer/*` → `render-env.sh`가 배포 때마다 `.env` 생성
+- **배포**: GitHub Actions(OIDC) → SSM Run Command → `deploy-on-ec2.sh` (SSH 키 없음)
 - **무중단**: Caddy가 두 upstream을 헬스체크로 지켜본다. 배포 시 Caddy 설정을 건드리지 않는다.
+- **감시**: `.github/workflows/uptime.yml` — 서비스 헬스 · 책 검색 · Claude 키 · **백업 신선도**(서버 밖에서 · 메일 알림)
 
-## 파일
+## ② 파일
 
 | 파일 | 역할 |
 |---|---|
 | `deploy/compose.prod.yaml` | 운영 스택 전체 (루트 `compose.yaml`은 로컬 개발용) |
 | `deploy/caddy/Caddyfile` | TLS·라우팅·301·forwarded 헤더 신뢰 경계 (테스트: `deploy/tests/test-caddy-forwarded.sh`). ⚠️ **디렉터리(`deploy/caddy/`)째 마운트한다** — 파일 하나를 마운트하면 배포의 rename 교체가 컨테이너에 반영되지 않아 설정 변경이 조용히 죽는다(T-167) |
-| `deploy/deploy-on-ec2.sh` | blue-green 전환 (테스트: `deploy/tests/test-deploy-bluegreen.sh`) |
+| `deploy/deploy-on-ec2.sh` | blue-green 전환 (테스트: `deploy/tests/test-deploy-bluegreen.sh` — CI 밖, 로컬 dry-run) |
 | `deploy/render-env.sh` | SSM → `.env`. **SSM 이름 ↔ 앱 환경변수 매핑의 단일 출처** |
-| `deploy/bootstrap-ec2.sh` | 최초 1회 셋업 (docker·스왑·로그로테이션·cron) |
-| `deploy/backup-mysql.sh` | 일일 백업 |
+| `deploy/bootstrap-ec2.sh` | 최초 1회 셋업 (docker·스왑·로그로테이션·cron) — 멱등 |
+| `deploy/backup-mysql.sh` | 일일 백업 (테스트: `test-backup-mysql.sh` · `test-backup-restore.sh`) |
+| `deploy/health-probe.sh` | uptime 감시가 부르는 판정기 (테스트: `test-health-probe.sh`) |
+| `.claude/scripts/prod-db-query.sh` | 운영 DB 읽기 전용 조회(PC → Run Command). 기본 대상 = 위 `mi-` 노드 |
 
-## 배포 역할 신뢰 정책 — OIDC `sub` 두 형식
+## ③ 배포 경로와 자격
+
+| 누가 | 자격 | 권한 |
+|---|---|---|
+| GitHub 배포 잡 | 역할 `githubActionsDeployRole`(OIDC) · 인라인 `booktimer-ec2-deploy` | SendCommand 대상 = `managed-instance/mi-06228272d32560dce` + `document/AWS-RunShellScript`(옛 EC2 `instance/i-07a649585c25707a3` 줄은 롤백용으로 남아 있다 — 정리 ⑱에서 뺀다) · S3 버킷 Put·Get·Delete·List |
+| 서버(배포 스크립트 · `render-env.sh` · ECR 로그인 · cron 백업) | 서비스 역할 `booktimerLightsailSsmRole` = `AmazonSSMManagedInstanceCore` + 인라인 `booktimer-node-inline`(EcrPull · SsmBooktimerParams · BackupAndDeployAssets — 옛 `booktimerEc2Role` 인라인과 같은 세 문장) | 아래 주의 |
+| uptime 백업 감시 잡 | 역할 `booktimerBackupWatchRole`(OIDC) · 인라인 `list-mysql-backups` | 버킷 `s3:ListBucket`(`mysql/*` 접두어만) — 읽기 전용 |
+| 앱 컨테이너 | 없음 | AWS SDK를 쓰지 않는다 — 메일은 SMTP, 사진은 MySQL |
+
+- 서버의 자격은 **SSM 에이전트가 `/root/.aws/credentials`(기본 프로필)에 넣고 갱신한다.** 그래서 Run Command(root)와 cron 같은 빈 환경이 같은 자격을 쓴다(이전 때 둘 다 실측). 에이전트가 멈추면 배포와 백업이 **함께** 멈춘다 — ⑧.
+- ⚠️ `ssm:GetParametersByPath`는 **경로 리소스 자체**에도 권한이 필요하다. Resource에 `parameter/booktimer`와 `parameter/booktimer/*`를 **둘 다** 넣어야 한다 — `/*`만 주면 `AccessDenied`로 `render-env.sh`가 전량 실패한다(EC2 구축 때 실제로 겪음).
+- 배포 명령은 첫 aws 호출 전에 `AWS_REGION`을 정한다(`deploy.yml`) — 하이브리드 노드엔 EC2 메타데이터의 리전 단서가 없다.
+
+### 배포 역할 신뢰 정책 — OIDC `sub` 두 형식
 
 GitHub이 OIDC 토큰의 `sub` 클레임을 **숫자 ID가 박힌 형식**으로 바꾸는 중이다. 같은 계정인데 레포마다 다르다(facefit 레포에서 실측 2026-09-01 — `repo:Goospel@80618017/facefit@1350348409:ref:refs/heads/main`):
 
@@ -43,139 +58,125 @@ GitHub이 OIDC 토큰의 `sub` 클레임을 **숫자 ID가 박힌 형식**으로
 | 새 형식 | `repo:Goospel@80618017/<레포>@<레포 숫자 ID>:ref:refs/heads/main` |
 
 `githubActionsDeployRole`의 trust는 `sub`를 **배열로 두 형식 다** 허용한다(`repo:Goospel/booktimer:*` · `repo:Goospel@80618017/booktimer@1255049392:*`).
+백업 감시 역할 `booktimerBackupWatchRole`도 같은 두 형식이되 **main만** 믿는다(`…:ref:refs/heads/main`) — 그래서 브랜치에서는 그 잡을 시험할 수 없다.
 GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형식만 두면 GitHub이 이 레포를 새 형식으로 바꾸는 날 그 역할이 통째로 멈춘다.
 ⚠️ `GitHubActions-MoodiaryFrontend-S3Sync` 역할은 아직 옛 형식만 믿는다(같은 위험 · 이 레포 밖).
 
 증상: 오류가 `Not authorized to perform sts:AssumeRoleWithWebIdentity`뿐이라 **어느 조건이 틀렸는지 안 알려 준다**(열거 방지).
 추측하지 말고 **CloudTrail Event history에서 실패한 `AssumeRoleWithWebIdentity` 이벤트의 `userIdentity.userName`**을 읽는다 — 실제 `sub`가 그대로 찍혀 있다.
 
----
+## ④ 비상 접속
 
-## 컷오버 절차
+- 평소 명령은 **Run Command**다(`AWS-RunShellScript` · root · 표준출력은 앞 24,000자만 돌아온다 — 시끄러운 명령은 서버 로그 파일로 돌린다). 원격 스크립트 본문에 비밀값을 넣지 않는다 — Run Command 기록에 남는다.
+- SSM이 안 될 때(노드 Offline · 에이전트 멈춤): **Lightsail 콘솔 → `booktimer-prod` → 「SSH를 사용하여 연결」(브라우저 SSH).**
+  방화벽의 22번은 `lightsail-connect` 별칭에만 열려 있어 이 길만 된다(인터넷에는 닫혀 있다).
+- 브라우저 SSH까지 안 되면 콘솔 「네트워킹」에서 22를 잠시 내 IP에만 열고 `ssh -i <키파일> ec2-user@52.78.251.218`로 붙는다. 키는 리전 기본 키 페어다(Lightsail 콘솔 → 계정 → SSH 키에서 받는다 — 비밀 파일이라 레포에 두지 않는다). 끝나면 `lightsail-connect`만 남긴다.
+- ⚠️ **Session Manager는 쓰지 않는다** — 하이브리드 노드의 Session Manager는 advanced 티어(노드당 시간 과금)에서만 된다. 활성화는 standard 티어(요금 0)다. 티어를 올리지 않는다.
 
-### A. 사전 준비 (무중단 — 기존 서비스는 계속 ECS가 처리)
+## ⑤ 재등록 — 노드가 Offline에서 안 돌아올 때
 
-1. **EC2 생성** — `t3.small` / Amazon Linux 2023 / gp3 30GB
-2. **기존 유휴 EIP 연결** — `eipalloc-0458af41a95c1b108`. 새로 할당하지 말 것(이미 과금 중인 것을 회수)
-3. **보안그룹** — 인바운드 80·443 = `0.0.0.0/0`. **SSH(22)는 열지 않는다** (접속은 SSM Session Manager)
-4. **인스턴스 역할** — `AmazonSSMManagedInstanceCore` + ECR pull + SSM 파라미터 읽기 + 백업 버킷 S3 쓰기
-   > ⚠️ `ssm:GetParametersByPath`는 **경로 리소스 자체**에도 권한이 필요하다. Resource에
-   > `parameter/booktimer` 와 `parameter/booktimer/*` 를 **둘 다** 넣어야 한다 —
-   > `/*` 만 주면 `AccessDenied`로 `render-env.sh`가 전량 실패한다(실제로 겪음).
-5. **SSM 신규 파라미터** — `/booktimer/MYSQL_ROOT_PASSWORD` (SecureString). 없으면 `render-env.sh`가 누락으로 실패한다
-6. **bootstrap 실행** — SSM Session Manager 접속 후 `sudo bash bootstrap-ec2.sh`
-7. **RDS를 그대로 바라보게 하고 먼저 기동** — DB 이관 전에 앱만 검증한다
+1. 브라우저 SSH로 `sudo tail -50 /var/log/amazon/ssm/amazon-ssm-agent.log` — 지문(하드웨어 정보 변화) · 자격 만료 오류인지 본다. 단순 재시작(`sudo systemctl restart amazon-ssm-agent`)으로 돌아오면 여기서 끝.
+2. **활성화는 사용자가 만든다**(활성화 코드는 비밀값 · 2시간 · 1회용 — Claude가 다루지 않는다). 사용자 터미널(Git Bash) 한 줄:
    ```bash
-   cd /opt/booktimer && ./render-env.sh
-   docker compose -f compose.prod.yaml up -d caddy mysql app-blue
-   curl -H 'Host: booktimer.app' http://<EIP>/actuator/health   # {"status":"UP"} 기대
+   aws ssm create-activation --profile booktimer --region ap-northeast-2 --default-instance-name booktimer-prod --iam-role booktimerLightsailSsmRole --registration-limit 1 --expiration-date "$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)" --tags Key=project,Value=booktimer --query '[ActivationId,ActivationCode]' --output text | awk '{print "sudo amazon-ssm-agent -register -id \"" $1 "\" -code \"" $2 "\" -region ap-northeast-2"}'
    ```
-8. **Route53 A레코드 TTL을 60초로 미리 낮춤** (전파 대기 최소화)
+3. 브라우저 SSH에서 차례로:
+   ```bash
+   sudo systemctl stop amazon-ssm-agent
+   # ↓ 2에서 찍힌 한 줄 (확인을 물으면 y)
+   sudo amazon-ssm-agent -fingerprint -similarityThreshold 1
+   sudo systemctl enable --now amazon-ssm-agent
+   ```
+4. PC: `aws ssm describe-instance-information --filters Key=ResourceType,Values=ManagedInstance --query 'InstanceInformationList[].[InstanceId,PingStatus,Name]' --output text --profile booktimer` → `mi-… Online booktimer-prod`.
+5. **노드 ID가 바뀌었으면 세 곳을 고친다** — 하나라도 빠지면 배포나 운영 조회가 꺼진 노드를 부른다:
+   - secret `EC2_INSTANCE_ID` ← 새 `mi-…` (`gh secret set EC2_INSTANCE_ID --body <새 ID>`)
+   - 배포 역할 인라인 `booktimer-ec2-deploy`의 SendCommand Resource `managed-instance/<새 ID>`
+   - `.claude/scripts/prod-db-query.sh` · `prod-unlink-log.sh`의 기본값(PR) — 그리고 이 문서 ①·③·⑦의 ID
+6. 옛 노드 등록은 콘솔(Systems Manager → 플릿 관리자)에서 등록 해제한다.
 
-### B. 컷오버 (다운타임 0)
+서버를 통째로 새로 세워야 하면(스냅샷 → 큰 번들 등) 2026-12 이전 때 밟은 순서를 그대로 따른다: 인스턴스(`--ip-address-type ipv4`) → 고정 IP `booktimer-ip`를 옮겨 단다(DNS 그대로) → 방화벽(80·443 공개 · 22는 `lightsail-connect`) → 위 2~5 → Run Command로 `bootstrap-ec2.sh` → ⑥ 복구 → `deploy-on-ec2.sh`. 고정 IP는 떼어 두지 않는다(과금 · 재사용).
 
-9. **Route53 A레코드 4개를 전부 EIP로** — `booktimer.app`, `www.booktimer.app`,
-   `booktimer.click`, `www.booktimer.click`.
-   ⚠️ 4개 다 옮겨야 Caddy가 각 호스트 인증서를 발급받는다. **ALB·ECS는 그대로 둔다**(롤백 경로).
-10. **검증** — HTTPS 4개 호스트, 로그인(폼·Google OAuth), 세션 유지, 정원/책장 주요 화면
+## ⑥ 백업 · 전체 복구
 
-### C. DB 이관 (다운타임 5~10분 — 트래픽 최저 시간대)
+- **백업**: cron `/etc/cron.d/booktimer-backup`이 매일 18:00 UTC(03:00 KST) `backup-mysql.sh` → `s3://booktimer-ops-459338751419/mysql/booktimer-<UTC시각>.sql.gz`. 보존은 버킷 수명 규칙 `expire-mysql-backups-7d`(7일 — 이 버킷의 유일한 규칙. `put-bucket-lifecycle-configuration`은 **전체 교체**라 규칙을 더할 땐 기존 것과 합쳐서 넣는다).
+- 덤프는 `booktimer` DB 하나 · `--single-transaction --hex-blob`. 세션 표(`SPRING_SESSION`·`SPRING_SESSION_ATTRIBUTES`)는 **구조만** 들어 있다 — 복구하면 웹 사용자는 다시 로그인한다(앱 토큰 `api_token`은 들어 있어 앱 로그인은 유지).
+- **감시**: uptime `backup` 잡이 최신 백업 나이가 26시간 이상이면 빨개진다(메일). 수동 확인: `gh workflow run uptime.yml --ref main`(한도를 일부러 0으로: `-f backup_max_age_h=0` — 알림 경로 음성 대조).
+- binlog가 꺼져 있어 **복구 입도는 최대 24시간**이다(마지막 백업 이후 쓰기는 잃는다).
 
-11. ECS 서비스 `desired-count 0` (쓰기 차단)
-12. 덤프 → 임포트
-    ```bash
-    mysqldump -h <RDS엔드포인트> -u admin -p \
-      --single-transaction --routines --triggers --databases booktimer > dump.sql
-    docker compose -f compose.prod.yaml exec -T mysql mysql -uroot -p"$PW" < dump.sql
-    ```
-    ⚠️ `flyway_schema_history`가 포함됐는지 확인 — 빠지면 새 DB에서 마이그레이션이 재실행된다
-13. **앱 DB 사용자를 직접 만든다 (필수 — 실제로 여기서 서비스가 내려갔다)**
-    ```bash
-    docker compose -f compose.prod.yaml exec -T mysql mysql -uroot -p"$ROOT_PASS" -e \
-      "CREATE USER IF NOT EXISTS 'admin'@'%' IDENTIFIED BY '$DB_PASS';
-       GRANT ALL PRIVILEGES ON booktimer.* TO 'admin'@'%'; FLUSH PRIVILEGES;"
-    ```
-    **`mysqldump`는 스키마와 데이터만 옮기고 계정(`mysql.user`)은 옮기지 않는다.** RDS의 앱 계정(`admin`)이
-    새 MySQL엔 없으므로, 이 단계를 빼면 앱이 DB 접속에 실패해 기동하지 못한다.
-14. SSM `/booktimer/SPRING_DATASOURCE_URL`을
-    `jdbc:mysql://mysql:3306/booktimer?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC`로 `--overwrite`
-    > ⚠️ `allowPublicKeyRetrieval=true&useSSL=false`를 빠뜨리지 말 것 — MySQL 8.4는 `caching_sha2_password`가
-    > 기본이라 이게 없으면 드라이버가 공개키를 못 받아 접속이 거부될 수 있다(RDS URL에도 원래 붙어 있었다).
-15. `./deploy-on-ec2.sh` 재실행 → 데이터 육안 검증(내 책장·측정 기록·로그인)
+**전체 복구 순서**(Run Command 한 번에 DROP까지 가므로 멈춤은 사람이 아니라 스크립트의 가드가 한다):
+
+1. 앱을 멈춘다 — 앱이 쓰는 중에 갈아끼우지 않는다. `docker compose -f compose.prod.yaml stop app-blue app-green`. **`rm`하지 않는다**(되돌릴 대상이 사라진다 — 아래 ⚠️).
+2~4. 앱 0 확인 → 백업 파일이 온전한지 → `DROP` → 적재. 아래를 Run Command 한 번으로 보낸다(`F`만 고른 파일 이름으로 바꾼다). 가드가 하나라도 걸리면 DROP 전에 멈춘다:
+   ```bash
+   set -euo pipefail
+   cd /opt/booktimer
+   R=ap-northeast-2; B=s3://booktimer-ops-459338751419
+   F="<booktimer-YYYYMMDDTHHMMSSZ.sql.gz>"
+   RP="$(grep -m1 '^MYSQL_ROOT_PASSWORD=' .env | cut -d= -f2-)"   # 화면에 찍지 않는다
+   # 실행 중인 것만 센다 — 1에서 stop만 한 앱 컨테이너는 남아 있어도 된다.
+   # 목록을 먼저 변수로 받고 그 목록에 mysql이 있을 때만 「앱 0」을 믿는다(ps가 실패해도 grep -c는 0을 찍는다).
+   RUN="$(docker compose -f compose.prod.yaml ps --services --filter status=running)"
+   printf '%s\n' "$RUN" | grep -qx mysql || { echo 'STOP: 실행 목록에 mysql 없음 — DROP 하지 않는다'; exit 1; }
+   NA="$(printf '%s\n' "$RUN" | grep -c '^app-' || true)"
+   D="$(aws s3 cp "$B/mysql/$F" - --region $R | gunzip | tail -1 | grep -c '^-- Dump completed' || true)"
+   echo "APPS_RUNNING=$NA MYSQL=1 DONE=$D"
+   [ "$NA" = 0 ] && [ "$D" = 1 ] || { echo 'STOP: 앱이 돌거나 덤프가 온전하지 않다 — DROP 하지 않는다'; exit 1; }
+   docker compose -f compose.prod.yaml exec -T mysql mysql -uroot -p"$RP" -e 'DROP DATABASE booktimer'
+   aws s3 cp "$B/mysql/$F" - --region $R | gunzip | docker compose -f compose.prod.yaml exec -T mysql mysql -uroot -p"$RP"
+   echo LOAD_OK
+   ```
+   통과 표지: `APPS_RUNNING=0 MYSQL=1 DONE=1` 뒤 `LOAD_OK`. 적재가 중간에 실패해도 다시 같은 스크립트를 돌리면 된다(다시 DROP한다).
+5. **MySQL을 새로 만든 서버라면 앱 DB 계정을 만든다**(T-137 — `mysqldump`는 계정 `mysql.user`를 옮기지 않는다. 빼면 앱이 DB 접속에 실패해 기동하지 못한다. 기존 MySQL에 다시 적재하는 경우는 DROP 뒤에도 권한이 남아 있어 필요 없다):
+   ```bash
+   U="$(grep -m1 '^SPRING_DATASOURCE_USERNAME=' .env | cut -d= -f2-)"; P="$(grep -m1 '^SPRING_DATASOURCE_PASSWORD=' .env | cut -d= -f2-)"
+   docker compose -f compose.prod.yaml exec -T mysql mysql -uroot -p"$RP" -e "CREATE USER IF NOT EXISTS '$U'@'%' IDENTIFIED BY '$P'; GRANT ALL PRIVILEGES ON booktimer.* TO '$U'@'%'; FLUSH PRIVILEGES;"
+   ```
+6. `export AWS_REGION=ap-northeast-2 && ./deploy-on-ec2.sh` → `[deploy] 완료` · `https://booktimer.app/actuator/health` → `{"status":"UP"}`.
+7. 표 수 · 행 수 대조가 필요하면 `prod-db-query.sh`로 원본과 비교한다(이전 때 쓴 표 목록 · `COUNT(*)` · `CRC32` 합 대조 — 두 결과가 다 비어도 diff는 통과하니 표 수가 0보다 큰지 함께 본다).
 
 > ⚠️ **재배포 전에 기존 앱 컨테이너를 `rm` 하지 말 것.** blue-green의 안전망("헬스 실패 시 옛 컨테이너 유지")은
 > 옛 컨테이너가 남아 있어야 작동한다. 미리 지우면 새 컨테이너가 실패했을 때 **되돌아갈 대상이 없어 서비스가
-> 완전히 내려간다** — 실제 이관에서 13번을 빠뜨린 채 컨테이너를 먼저 지워 수 분간 503이 났다.
+> 완전히 내려간다** — 2026-07 이관에서 앱 계정(5번)을 빠뜨린 채 컨테이너를 먼저 지워 수 분간 503이 났다.
 > 환경변수만 바뀐 경우 compose가 알아서 재생성하므로 `rm`은 불필요하다.
 
-### D. 정리 ✅ 완료 (2026-08-03)
+> ⚠️ **백업 확인이 먼저다.** 되돌릴 수 없는 정리 전에는 백업 객체가 실제로 있는지 `aws s3 ls`로 눈으로 본다 —
+> 「cron이 걸려 있다」는 근거가 못 된다(T-138 — 엿새간 0건이었다).
 
-컷오버 후 엿새 안정화를 확인하고 구 리소스를 전부 삭제했다.
-
-| 대상 | 결과 |
-|---|---|
-| ALB `booktimer-alb` · 리스너 · 타깃그룹 `booktimer-tg` | 삭제 ✅ |
-| ECS 서비스 `booktimer-service` · 클러스터 `booktimer-cluster` | 삭제(INACTIVE) ✅ |
-| RDS `booktimer-db` | 삭제 ✅ — 최종 스냅샷 `booktimer-db-final-20260803` 보존 |
-| Application Auto Scaling 타깃 | 등록 해제 ✅ |
-| `task-definition.json`·`autoscaling-config.yml`·`zero-downtime-config.yml` | 삭제 ✅ |
-| `deploy.yml` SSM 전환 | ✅ 2026-07-28 — **리소스 삭제보다 먼저** 했다 |
-
-> `deploy.yml` 전환을 먼저 한 이유: 미루면 그 사이 main push가 ECS에 배포돼 "성공"으로 끝나는데
-> 실제 서비스(EC2)엔 반영되지 않는 **무성 실패**가 된다(desired=0이라 안정화가 즉시 성공해버린다).
-
-**삭제 전 사전 점검** — 되돌릴 수 없으므로 넷 다 통과시키고 지웠다. 유사 작업 때 그대로 재사용할 것:
-
-1. Route53 A레코드 4개가 전부 EIP를 가리키는가 (ALB alias가 아닌가)
-2. `https://booktimer.app/actuator/health` 가 `200` `{"status":"UP"}` 인가
-3. ECS 서비스 `desiredCount`·`runningCount` 가 모두 0인가
-4. 타깃그룹에 등록된 타깃이 없는가 (`[]`)
-
-> ⚠️ **백업 확인이 먼저다.** 이 정리에 착수했을 때 일일 백업이 **엿새간 0건**이었다(T-138).
-> RDS를 지우면 S3 덤프가 유일한 백업이 되므로, **RDS 삭제 전에 백업 객체가 실제로 존재하는지
-> `aws s3 ls` 로 눈으로 확인**한다. "cron이 걸려 있다"는 근거가 못 된다.
-
-> ⏳ ALB 삭제는 **비동기**다. 삭제 직후 타깃그룹을 지우려 하면 `ResourceInUse`(리스너가 아직 정리 중)로
-> 거부되니, 몇 분 뒤 재시도한다.
-
-**롤백**: 🛑 **더 이상 없다.** ALB·ECS·RDS가 사라져 DNS를 되돌리는 경로가 없다. 남은 복구 수단은
-RDS 최종 스냅샷(2026-08-03 시점)과 S3 일일 덤프(7일 보존)뿐이다.
-
----
-
-## 실제 구축된 리소스 (2026-07-28 컷오버 완료)
+## ⑦ 자원
 
 | 리소스 | 식별자 |
 |---|---|
-| EC2 | `i-07a649585c25707a3` (t3.small, `ap-northeast-2b` — RDS와 동일 AZ) |
-| EIP | `15.165.95.129` / `eipalloc-0458af41a95c1b108` (기존 유휴 EIP 회수) |
-| 보안그룹 | `sg-026943267829a42aa` (80·443 인바운드, SSH 미개방) |
-| IAM | 역할 `booktimerEc2Role` / 프로파일 `booktimerEc2Profile` |
-| S3 | `booktimer-ops-459338751419` (`deploy/` 배포자산 · `mysql/` 백업 7일 보존) |
-| Route53 | `.app` `Z0795663J1W7C48SU27B` · `.click` `Z0571153WI2EVDRD8ZTY` |
+| Lightsail 인스턴스 | `booktimer-prod` — `small_3_0`(2GB) · AL2023 · IPv4 전용 · `ap-northeast-2a` |
+| 고정 IP | `booktimer-ip` = `52.78.251.218` |
+| 방화벽 | 80·443 = `0.0.0.0/0` · 22 = `lightsail-connect`만 |
+| SSM 하이브리드 노드 | `mi-06228272d32560dce` (활성화 티어 standard) |
+| IAM | 서비스 역할 `booktimerLightsailSsmRole` · 배포 역할 `githubActionsDeployRole` · 백업 감시 역할 `booktimerBackupWatchRole` |
+| GitHub secret | `EC2_INSTANCE_ID`(= 위 `mi-`) · `AWS_DEPLOY_ROLE_ARN` · `AWS_BACKUP_WATCH_ROLE_ARN` · `AWS_REGION` · `ECR_REPOSITORY` |
+| S3 | `booktimer-ops-459338751419` — `deploy/` 배포 자산 · `mysql/` 백업 7일 · `archive/` 보관본 |
+| ECR | `booktimer`(`:latest` — `render-env.sh`의 `BOOKTIMER_IMAGE`) |
+| Route 53 | `.app` `Z0795663J1W7C48SU27B`(`booktimer.app` · `www`) · `.click` `Z0571153WI2EVDRD8ZTY`(`booktimer.click` · `www`) — A 4개 · TTL 60 · 값 고정 IP |
+| SSM 파라미터 | `/booktimer/*` |
 
-~~**롤백 정보**(ALB가 살아있는 동안 유효)~~ — 🛑 **무효**: ALB를 2026-08-03에 삭제해
-"A레코드를 ALB alias로 되돌리는" 경로는 사라졌다. 위 「D. 정리」의 롤백 항목 참고.
+⚠️ 같은 계정 Lightsail에 `symposium`(고정 IP `symposium-ip`)이 있다 — 이 서비스와 무관하다. Lightsail 명령엔 늘 인스턴스 이름을 쓰고, 지우는 명령 앞에서는 `get-instances`로 이름을 다시 읽는다.
 
 > ⚠️ **AWS CLI를 이 PC에서 쓸 때는 T-136**(cp949 인코딩)을 먼저 볼 것 — Git Bash + `PYTHONUTF8=1
 > LC_ALL=C.UTF-8`, 입력 JSON은 ASCII, 경로는 `file://C:/...`. 안 지키면 명령은 성공하는데
-> 결과를 못 읽거나 입력이 거부된다.
+> 결과를 못 읽거나 입력이 거부된다. `/`로 시작하는 인자(`/booktimer` 등)엔 `MSYS_NO_PATHCONV=1`(T-155).
 
-## 알려진 한계
+## ⑧ 알려진 한계
 
-- **단일 장애점**: 인스턴스가 죽으면 서비스가 내려간다(재부팅까지 수 분). 의도적 트레이드오프 —
-  HA를 복원하려면 EC2 2대 + ALB가 필요해 이전 비용으로 돌아간다.
-  완화: CloudWatch `StatusCheckFailed` 알람 + EC2 자동 복구 액션.
+- **단일 장애점**: 서버가 죽으면 서비스가 내려간다. 의도적 트레이드오프 — HA를 복원하려면 서버 2대 + 로드밸런서가 필요해 이전 비용으로 돌아간다.
+- **알람이 없다**: CloudWatch · Lightsail 지표 알람 0개. 감시는 `uptime.yml`뿐인데 GitHub 스케줄이 정시를 보장하지 않아(`*/10`인데 실측 4~19시간 간격) 「몇 시간 안 감지」다.
+- **에이전트 동면**: SSM 에이전트가 자격 갱신을 멈추면(하드웨어 지문 변화 등) 배포와 백업이 **함께** 조용히 멈춘다. 백업은 uptime `backup` 잡이 하루 반 안에 잡지만, 배포는 다음 머지에야 드러난다(서버 배포가 보름씩 없기도 하다). 이전 리허설에서 재부팅 · 정지→시작 둘 다 자격이 살아남는 것을 쟀다 — 그래도 Offline이면 ⑤.
 - **배포 시 in-flight 1건**: 옛 컨테이너를 내리는 순간 처리 중이던 요청 1건 정도가 끊길 수 있다
-  (로컬 150요청 프로브 실측). 이미 서버에 도달한 요청이라 LB 재시도로 못 막는다.
+  (로컬 150요청 프로브 실측). 이미 서버에 도달한 요청이라 재시도로 못 막는다.
   0건으로 만들려면 Caddy admin API로 "먼저 빼고 나중에 죽이는" 순서가 필요한데, 복잡도 대비
   이득이 작다고 판단해 채택하지 않았다.
-- **백업은 논리 덤프뿐**: RDS 자동 백업(PITR)이 사라졌다. 복구 입도는 최대 24시간.
-  세션 테이블(`SPRING_SESSION`·`SPRING_SESSION_ATTRIBUTES`)은 **데이터를 백업에서 제외**한다 —
-  휘발성이라 복원해도 의미가 없는데 덤프의 ~95%를 차지해 진짜 데이터의 크기 변화를 가렸다.
-  다만 빈 테이블 **스키마는 보존**한다(구조까지 빼면 복원본의 `flyway_schema_history`와 어긋나
-  마이그레이션이 재실행되지 않아 앱이 세션 테이블 부재로 기동 실패한다).
-  ⚠️ **2026-10-27 수정 전에 뜬 백업 파일**은 그 구조 덤프 앞에 `USE booktimer`가 없어, 통째로 적재하면
-  세션 표가 facefit에 생기고 booktimer엔 없다(T-275 — 수정 배포 뒤 7일이면 S3에서 사라진다). 그런 파일로
-  전체 복구했다면 facefit의 `SPRING_SESSION_ATTRIBUTES`·`SPRING_SESSION`을 지우고, booktimer에서
-  `src/main/resources/db/migration/V2__spring_session.sql`을 직접 실행한다.
+- **백업은 논리 덤프뿐**: 복구 입도는 최대 24시간(⑥). 세션 데이터는 백업에 없다.
+- **번들을 제자리에서 키울 수 없다**: 스냅샷 → 큰 번들로 새로 만들기 → 고정 IP를 옮겨 단다(DNS 그대로) → 노드 재등록(⑤).
+
+## ⑨ 이력
+
+2026-07 크레딧 고갈로 실사용 원가(월 ~$100)가 드러나 ECS Fargate + ALB + RDS에서 EC2 t3.small 단일 인스턴스로 옮겼다(2026-07-28 컷오버 · 2026-08-03 구 자원 삭제 — RDS 최종 스냅샷 `booktimer-db-final-20260803` 보존, 월 ~$30).
+2026-12 실청구 월 ~$30에 CPU 평균 2.1%라 EC2에서 Lightsail 서울 2GB로 다시 옮겼다(월 약 $15) — 2026-12-04 15:11~15:17 KST 전환(다운타임 약 6분 · 행 수 · 체크섬 대조 일치) · 2026-12-05 옛 EC2 `i-07a649585c25707a3` 정지(EIP `15.165.95.129` · EBS는 롤백용으로 7일 보관 뒤 정리). 배포 경로(OIDC → SSM Run Command)는 그대로 두고 서버를 하이브리드 노드로 등록했다.
+같은 서버에 얹혀 있던 facefit(다른 미니앱의 API)은 개발 중단으로 옮기지 않고 걷어냈다 — 마지막 DB 덤프 보관본 `s3://booktimer-ops-459338751419/archive/facefit-final-20261203T111612Z.sql.gz`.
