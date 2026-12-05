@@ -4,7 +4,7 @@
 # 어디서 도는가: `.github/workflows/uptime.yml`(스케줄)이 부른다. 실패하면 Actions 런이 빨개지고
 # GitHub이 레포 소유자에게 메일을 보낸다 — 그게 알림 채널이다(서버에 아무것도 올리지 않는다).
 #
-# 왜 이 방식인가: 운영은 EC2 t3.small 1대(2GB)이고 메모리 예산이 이미 평시 1.23GB·배포 순간
+# 왜 이 방식인가: 운영은 Lightsail 2GB 1대이고 메모리 예산이 이미 평시 1.23GB·배포 순간
 # 1.78GB로 다 팔려 있다(compose.prod.yaml). Prometheus·Grafana를 그 위에 얹으면 배포 순간
 # OOM killer가 MySQL을 잡는다 — bootstrap-ec2.sh가 스왑을 만든 이유가 바로 그 시나리오다.
 # 그래서 「죽었을 때 아는 것」만 **서버 밖에서** 공짜로 챙긴다. 대시보드는 그다음 문제다.

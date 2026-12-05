@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# prod-unlink-log.sh — 운영 토스 연결 끊기 콜백 점검기(읽기 전용, SSM Send-Command → EC2)
+# prod-unlink-log.sh — 운영 토스 연결 끊기 콜백 점검기(읽기 전용, SSM Send-Command → 운영 서버(Lightsail 하이브리드 노드))
 #
 # 보는 것: ① 운영 .env에 콜백 시크릿 줄이 있는지(개수·길이만 — 값은 찍지 않는다)
 #          ② 떠 있는 컨테이너 ③ 최근 N분의 `toss-unlink` 로그 줄과 앱 기동 줄.
@@ -14,7 +14,7 @@ set -u
 MIN="${1:-90}"
 case "$MIN" in ''|*[!0-9]*) echo "분은 숫자로 준다: $MIN" >&2; exit 2 ;; esac
 PROFILE="${AWS_PROFILE_NAME:-booktimer}"
-INSTANCE="${BOOKTIMER_EC2_INSTANCE:-i-07a649585c25707a3}"
+INSTANCE="${BOOKTIMER_EC2_INSTANCE:-mi-06228272d32560dce}"
 
 aws sts get-caller-identity --profile "$PROFILE" >/dev/null 2>&1 || {
   echo "❌ AWS 인증이 만료됐거나 프로필 '$PROFILE'을 쓸 수 없다 — aws login --profile $PROFILE" >&2; exit 1; }

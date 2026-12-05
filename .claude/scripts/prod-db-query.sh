@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# prod-db-query.sh — 운영 DB 읽기 전용 조회기 (SSM Send-Command → EC2 mysql 컨테이너)
+# prod-db-query.sh — 운영 DB 읽기 전용 조회기 (SSM Send-Command → 운영 서버(Lightsail 하이브리드 노드) mysql 컨테이너)
 #
 # 목적: 운영 DB를 한 번 들여다보려고 매번 손으로 조립하던 절차(SSM 파라미터 JSON 생성 →
 #   base64 SQL 임베드 → send-command → 폴링)를 도구화한다. 손 조립 때 밟은 함정 3종을
@@ -16,7 +16,7 @@
 #   - AWS 프로필 `booktimer`(환경변수 AWS_PROFILE_NAME 로 변경) 로그인 상태.
 #     만료되면 `aws login --profile booktimer` 재인증.
 #   - 그 프로필에 ssm:SendCommand / ssm:GetCommandInvocation 권한.
-#   - 대상 인스턴스 i-07a649585c25707a3 (환경변수 BOOKTIMER_EC2_INSTANCE 로 변경).
+#   - 대상 노드 mi-06228272d32560dce — Lightsail booktimer-prod 의 SSM 하이브리드 노드 (환경변수 BOOKTIMER_EC2_INSTANCE 로 변경).
 #   - python (params.json 생성 + 읽기 전용 가드), base64, cygpath(Git Bash).
 #
 # 안전: 읽기 전용 가드가 SELECT / SHOW / EXPLAIN / DESCRIBE 로 시작하는 문장만 통과시킨다.
@@ -28,7 +28,7 @@
 set -u
 
 PROFILE="${AWS_PROFILE_NAME:-booktimer}"
-INSTANCE="${BOOKTIMER_EC2_INSTANCE:-i-07a649585c25707a3}"
+INSTANCE="${BOOKTIMER_EC2_INSTANCE:-mi-06228272d32560dce}"
 
 SQL_FILE=""
 DRYRUN=0
