@@ -9,13 +9,21 @@ import {
   parseHint,
   progressOf,
   releaseVelocity,
+  SAMPLE_MS,
   settleFor,
   studySwitch,
+  SWITCH_SLOP,
   switchTarget,
 } from './studySwitch';
 
 const W = 400;
 const DAY = 86_400_000;
+
+// 시안 417 · 538 값 — 바꾸려면 상수와 이 줄을 함께 고친다
+test('REQ-563 · 활성 문턱 SWITCH_SLOP = 10pt · 표본 창 SAMPLE_MS = 24ms(시안 값)', () => {
+  expect(SWITCH_SLOP).toBe(10);
+  expect(SAMPLE_MS).toBe(24);
+});
 
 // ── 1. 진행 · 정착 ──
 test('REQ-561 · progressOf — 홈(0)에서 활성 뒤 오른쪽으로 폭의 1/4이면 0.25 · 왼쪽으로 밀면 0에 머문다 · 폭을 넘겨 밀어도 1 · 폭 0이면 잡은 값 그대로', () => {

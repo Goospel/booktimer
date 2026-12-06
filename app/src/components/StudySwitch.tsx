@@ -215,11 +215,12 @@ export function SwitchPan({ children }: { children: ReactElement }) {
   const px = useSharedValue(0); // 마지막 표본의 거리
   const pt = useSharedValue(0); // 마지막 표본 때
   const v = useSharedValue<number | null>(null); // 마지막 표본 창 속도(pt/s) — 없으면 null
-  // JS — 안내 배움 저장(손으로 밀어 연 순간만) · 열림 확정. 같은 값이면 가게가 알리지 않는다
-  const commit = (to: 0 | 1, learned: boolean) => {
+  // JS — 안내 배움 저장(손으로 밀어 연 순간만) · 열림 확정. 같은 값이면 가게가 알리지 않는다.
+  // 메모한다 — 새 함수면 측정 중 1초 다시 그리기마다 처리기를 풀었다 다시 걸어 그 틈의 놓기(END)가 버려질 수 있다
+  const commit = useCallback((to: 0 | 1, learned: boolean) => {
     if (learned) learn();
     studySwitch.set(to === 1);
-  };
+  }, [learn]);
   const pan = usePanGesture({
     activeOffsetX: [-SWITCH_SLOP, SWITCH_SLOP], // 두 방향 다 받는다 — 활성된 손은 시작한 자리 누름을 취소한다(REQ-563). failOffsetX는 두지 않는다
     failOffsetY: [-SWITCH_SLOP, SWITCH_SLOP], // 세로로 먼저 10pt면 스크롤 몫

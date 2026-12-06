@@ -1564,6 +1564,24 @@ const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant
   { id: 'REQ-576 Notice가 announce를 따른다', rel: join('components', 'ui.tsx'), needle: 'if (p.announce !== false)', n: 1, mutant: 'if (true)' },
   { id: 'REQ-576 독서가 끝나면 막힘 띠를 걷는다', rel: STUDY, needle: 'if (!dash?.hasActiveSession) setNotice((n) => (n?.message === BUSY_ELSEWHERE ? null : n));', n: 1, mutant: 'setNotice((n) => (n?.message === BUSY_ELSEWHERE ? null : n));' },
   { id: 'REQ-576 덮인 홈의 띠는 소리 내지 않는다', rel: HOME, needle: 'announce={!studyOpen}', n: 1, mutant: '' },
+  { id: 'REQ-576 정보 띠를 하우징 아래 자리에 꽂는다', rel: STUDY, needle: "band(measuring ? 'any' : 'bar') ?? pre", n: 1, mutant: "band(measuring ? 'any' : 'bar')" },
+  { id: 'REQ-576 빈 서재에도 꽂는다', rel: STUDY, needle: "notice={band('any') ?? pre}", n: 1, mutant: "notice={band('any')}" },
+  { id: 'REQ-565 덮인 홈의 달성 글은 띠로', rel: HOME, needle: 'if (step.message && box && focused && !studyOpen) setGoalNote(step.message);', n: 1, mutant: 'if (step.message && box && focused) setGoalNote(step.message);' },
+  // 리뷰 2회차 — 화면에 바로 닿는 연결(돌연변이가 초록이던 자리)
+  { id: 'REQ-561 switchTo면 끌기로 감싼다', rel: TAB_SCREEN, needle: 'return p.switchTo ? (', n: 1, mutant: 'return false ? (' },
+  { id: 'REQ-561 감싸는 것은 SwitchPan', rel: TAB_SCREEN, needle: '<SwitchPan>', n: 1, mutant: '<>' },
+  { id: 'REQ-569 큰 제목 줄이 aside를 그린다', rel: TAB_SCREEN, needle: '{p.aside}', n: 1, mutant: '' },
+  { id: 'REQ-568 선택된 탭 제목에만 초점(I4)', rel: TAB_SCREEN, needle: 'if (shown && !was.current && focused && title.current)', n: 1, mutant: 'if (shown && !was.current && title.current)' },
+  { id: 'REQ-563 세로가 먼저면 스크롤 몫', rel: SWITCH, needle: 'failOffsetY: [-SWITCH_SLOP, SWITCH_SLOP]', n: 1, mutant: '' },
+  { id: 'REQ-562 덮개 켜짐을 움직임에 맞춘다', rel: SWITCH, needle: 'scheduleOnRN(setMoving, now)', n: 1, mutant: 'scheduleOnRN(setMoving, false)' },
+  { id: 'REQ-578 폭이 바뀌면 끌기 폭도', rel: SWITCH, needle: 'w.value = width;', n: 1, mutant: '' },
+  { id: 'REQ-569 늦은 읽기는 배움을 덮지 않는다', rel: SWITCH, needle: 'setHint((s) => s ?? parseHint(raw))', n: 1, mutant: 'setHint(parseHint(raw))' },
+  { id: 'REQ-564 어둡게 세기 = 진행', rel: SWITCH, needle: 'const dim = useAnimatedStyle(() => ({ opacity: p.value }));', n: 1, mutant: 'const dim = useAnimatedStyle(() => ({ opacity: 1 }));' },
+  { id: 'REQ-564 닫힌 층은 보이지 않는다', rel: SWITCH, needle: 'p.value > 0 ? 1 : 0', n: 1, mutant: '1' },
+  // 어둡게 층 · 앞 가장자리 둘 — 누름 0(REQ-580)
+  { id: 'REQ-580 어둡게 층 · 가장자리는 누름 0', rel: SWITCH, needle: 'pointerEvents="none"', n: 2, mutant: '' },
+  // 메모하지 않으면 측정 중 1초마다 끌기 처리기를 풀었다 다시 건다 — 그 틈의 END가 버려질 수 있다
+  { id: 'REQ-562 commit은 렌더 사이에 같은 함수', rel: SWITCH, needle: 'const commit = useCallback((to: 0 | 1, learned: boolean)', n: 1, mutant: 'const commit = ((to: 0 | 1, learned: boolean)' },
 ];
 test.each(SWITCH_WIRES)('공부 전환 · $id(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);
