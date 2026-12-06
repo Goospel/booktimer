@@ -30,7 +30,7 @@ public class AiBudgetService {
     private final long capMicroUsd;
 
     public AiBudgetService(AiSpendMonthRepository repository,
-                           @Value("${booktimer.writing.monthly-budget-usd:20}") BigDecimal monthlyBudgetUsd) {
+                           @Value("${booktimer.writing.monthly-budget-usd:100}") BigDecimal monthlyBudgetUsd) {
         this.repository = repository;
         this.capMicroUsd = monthlyBudgetUsd.movePointRight(6).longValue();
     }
