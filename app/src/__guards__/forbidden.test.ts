@@ -445,6 +445,24 @@ test('A1 리뷰 14 · _layout이 signedIn 게이트 안에서 startSlotSync를 �
   expect(START.test(cut(s, /void flushMeasures\(\)\.catch\(\(\) => undefined\);\s*return startSlotSync/, 'return startSlotSync'))).toBe(false);
 });
 
+// 다크 머리 제목(2026-12-06 실기기) — 내비 헤더는 테마의 dark로 라이트 · 다크를 정하는데(useHeaderConfigProps 366행) 이 앱엔 테마가 없어 늘 light였다:
+// 다크에서도 머리만 라이트라 DynamicColorIOS 제목이 라이트 ink(검은 글)로 바탕에 묻혔다. 머리를 쓰는 화면은 모두 지금 모드를 넘긴다.
+test('다크 머리 · 머리를 쓰는 스택 화면은 headerUserInterfaceStyle에 지금 모드를 넘긴다(빼면 잡힌다)', () => {
+  const s = srcOf(join('app', '_layout.tsx'));
+  const HEAD = /const head = \{ \.\.\.stacked, headerUserInterfaceStyle: scheme \} as const;/;
+  const uses = (t: string) => (t.match(/options=\{head\}/g) ?? []).length;
+  expect(HEAD.test(s)).toBe(true);
+  expect(uses(s)).toBe(4);
+  expect(s.includes('options={stacked}')).toBe(false);
+  expect(HEAD.test(cut(s, ', headerUserInterfaceStyle: scheme', ''))).toBe(false);
+  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(3);
+  // 새 쌓는 화면을 `options={{ ...stacked, … }}`로 넣어도 모드 칸이 빠진다 — stacked를 펴는 곳은 head 한 곳뿐(리뷰 Minor 2 · M5)
+  const spreads = (t: string) => (t.match(/\.\.\.stacked\b/g) ?? []).length;
+  expect(spreads(s)).toBe(1);
+  const added = cut(s, '<Stack.Screen name="account-delete" options={head} />', `<Stack.Screen name="account-delete" options={head} />\n<Stack.Screen name="x" options={{ ...stacked, title: 'x' }} />`);
+  expect(spreads(added)).toBe(2);
+});
+
 /** 음성 대조용 돌연변이 — 심기가 실제로 들어갔는지 먼저 본다(줄 끝이 CRLF라 안 들어가면 늘 초록) */
 function cut(s: string, from: string | RegExp, to: string): string {
   const m = s.replace(from, to);

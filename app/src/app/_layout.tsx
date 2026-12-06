@@ -102,6 +102,9 @@ export default function RootLayout() {
   }, [ready]);
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: color.bg }} />;
+  // 머리의 라이트 · 다크는 내비 테마를 따르는데 이 앱엔 테마가 없어 늘 light였다 — 지금 모드를 넘긴다(다크 제목이 바탕에 묻히던 것 · 12-06).
+  // 보이는 동안 모드를 바꿀 때 머리가 바로 따라가는지는 기기로 안 봤다(코드 경로상 따라간다 — 리뷰 판독)
+  const head = { ...stacked, headerUserInterfaceStyle: scheme } as const;
   // 제스처 뿌리 — 홈 ↔ 공부 밀어 바꾸기(REQ-572 · iOS는 View + 맥락뿐이라 새 빌드 0)
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -110,12 +113,12 @@ export default function RootLayout() {
           {/* 제목은 화면에 안 보이고 뒤로 기록 메뉴 · VoiceOver에만 쓰인다 — 없으면 route 이름 「(tabs)」가 뜬다(U-60) */}
           <Stack.Screen name="(tabs)" options={{ title: '책생글' }} />
           {/* 쌓는 화면(PR-G · PR-H) — 탭을 덮는다. 뒤로 단추는 갈매기만(「(tabs)」 글자 방지 — U-60) */}
-          <Stack.Screen name="add" options={stacked} />
-          <Stack.Screen name="book/[id]" options={stacked} />
+          <Stack.Screen name="add" options={head} />
+          <Stack.Screen name="book/[id]" options={head} />
           {/* 쪽지(책생글 A1) — 화면이 머리 가운데 책 제목(책 없는 쪽지는 「책 없는 여백」) · 오른쪽 「내보내기」를 단다 */}
-          <Stack.Screen name="margin/[bookId]" options={stacked} />
+          <Stack.Screen name="margin/[bookId]" options={head} />
           {/* 계정 삭제(PR-I — 결정 A ① 쌓는 화면) */}
-          <Stack.Screen name="account-delete" options={stacked} />
+          <Stack.Screen name="account-delete" options={head} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)/login" />
