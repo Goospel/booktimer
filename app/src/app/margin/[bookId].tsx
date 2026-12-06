@@ -682,8 +682,9 @@ export default function MarginNote() {
     Keyboard.dismiss();
     setSheet('questions');
   };
-  // 큰 글자면 AI 키(듣는 동안엔 들은 말)를 아래 줄로 — 키 셋이 폭을 나눠 글이 찌그러지지 않게
-  const barRow = { flexDirection: 'row', flexWrap: stacked ? 'wrap' : 'nowrap', alignItems: 'center', gap: space[2] } as const;
+  // 큰 글자면 AI 키(듣는 동안엔 들은 말)를 아래 줄로 — 키 셋이 폭을 나눠 글이 찌그러지지 않게.
+  // width 100%: Swap 겹 안이라 이 줄 폭을 적어 줘야 아래 줄의 flexBasis '100%'가 잡힌다(없으면 AI 키가 글자 폭으로 찌그러졌다 — 12-06 실기기)
+  const barRow = { width: '100%', flexDirection: 'row', flexWrap: stacked ? 'wrap' : 'nowrap', alignItems: 'center', gap: space[2] } as const;
   const quoteEmpty = quoteText.trim() === '';
   const openQuote = () => {
     quoteNext.current = true;
