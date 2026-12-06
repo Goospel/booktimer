@@ -73,7 +73,7 @@ const ROWS: Row[] = [
     id: 'REQ-221 낱말',
     pattern: /이 글|내 글|쓴 글/,
     skip: [],
-    only: [join('app', 'margin'), join('components', 'QuestionSheet.tsx'), join('components', 'QuestionBand.tsx'), join('lib', 'questions.ts'), join('lib', 'aiStep.ts'), join('lib', 'draftSync.ts')],
+    only: [join('app', 'margin'), join('components', 'QuestionSheet.tsx'), join('components', 'QuestionBand.tsx'), join('lib', 'questions.ts'), join('lib', 'aiStep.ts'), join('lib', 'draftSync.ts'), join('lib', 'dictation.ts')],
     planted: "const LAST_ROUND = '이 글에서 받을 수 있는 질문을 모두 받았어요';",
     strip: true,
   },
@@ -250,6 +250,7 @@ test('REQ-221 · 쪽지 화면 문구에 「이 글」 · 「내 글」 0 — �
   expect(at(join('lib', 'aiStep.ts'), "const NET = '인터넷에 연결되지 않았어요 — 쓴 글은 이 기기에 남아 있어요';")).toHaveLength(1); // 「쓴 글」 갈래 양성 대조(A1 리뷰 5)
   expect(at(join('lib', 'consentCopy.ts'), "'지금 쓰는 글과 이 글에서 앞서 받은 질문'")).toEqual([]); // 동의 1판은 범위 밖(E2 전 그대로 — J35)
   expect(at(join('lib', 'questions.ts'), '// 꼬리 질문은 내 글을 읽는다')).toEqual([]); // 주석은 걸리지 않는다
+  expect(at(join('lib', 'dictation.ts'), "message: '이 글에 넣었어요'")).toHaveLength(1); // 말로 쓰기 문구(FAILURE_NOTICE)도 범위 안
 });
 
 // 책 화면 검정 단추는 「여백에 글쓰기」 하나다(D9 · 사용자 확인 질문 1) — 옛 [이 책으로 글쓰기] · 「이 책의 글」 단은 없다.
@@ -1470,3 +1471,146 @@ test('D1 · 앱 소스에 Linking.openURL( 직접 호출 0 — openUrl로만(심
 });
 
 // ── UI 개편 U8 ──
+
+// ── 여백 말로 쓰기(설계 2026-11-23 · 11-30) ──
+const DICT_HOOK = join('lib', 'useDictation.ts');
+// 패키지 JS는 import 때 requireNativeModule로 던진다 — 모듈이 없는 바이너리(1.3.0)에서 쪽지 화면이 통째로 깨진다(REQ-513). 타입 import만 된다
+const SR_VALUE = /\b(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+['"]expo-speech-recognition[^'"]*['"]|\bimport\s+['"]expo-speech-recognition|\brequire\(\s*['"]expo-speech-recognition|\bimport\(\s*['"]expo-speech-recognition/;
+const SR_REQUIRED = /\brequireNativeModule(?:<[^>]*>)?\(\s*['"]ExpoSpeechRecognition['"]/;
+const SR_OPTIONAL = /requireOptionalNativeModule(?:<[^>]*>)?\(\s*['"]ExpoSpeechRecognition['"]/g;
+const voiceModuleOk = (all: { rel: string; text: string }[]) => {
+  const src = all.filter((f) => !f.rel.startsWith(SELF)).map((f) => ({ rel: f.rel, s: stripComments(f.text) }));
+  const optional = src.flatMap((f) => (f.s.match(SR_OPTIONAL) ?? []).map(() => f.rel));
+  return src.every((f) => !SR_VALUE.test(f.s) && !SR_REQUIRED.test(f.s)) && optional.length === 1 && optional[0] === DICT_HOOK;
+};
+const withFile = (rel: string, f: (t: string) => string) => ALL.map((x) => (x.rel === rel ? { ...x, text: f(x.text) } : x));
+test("REQ-513 · 모듈이 없는 바이너리에서도 쪽지 화면이 뜬다 — 앱 소스에 expo-speech-recognition 값 import 0(타입만) · requireOptionalNativeModule('ExpoSpeechRecognition')는 lib/useDictation.ts에 한 번(심은 견본은 잡힌다)", () => {
+  expect(voiceModuleOk(ALL)).toBe(true);
+  expect(voiceModuleOk(withFile(NOTE, (t) => `import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';\n${t}`))).toBe(false);
+  expect(voiceModuleOk(withFile(NOTE, (t) => `${t}\nconst M = requireNativeModule('ExpoSpeechRecognition');`))).toBe(false);
+  expect(voiceModuleOk(withFile(NOTE, (t) => `${t}\nconst M = require('expo-speech-recognition');`))).toBe(false);
+  expect(voiceModuleOk(withFile(NOTE, (t) => `${t}\nconst M = requireOptionalNativeModule('ExpoSpeechRecognition');`))).toBe(false); // 두 곳에서 읽는다
+  expect(voiceModuleOk(withFile(NOTE, (t) => `import 'expo-speech-recognition';\n${t}`))).toBe(false); // 부수 효과 import도 패키지 JS를 읽는다
+  expect(voiceModuleOk(withFile(join('lib', 'dictation.ts'), (t) => `${t}\nexport { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';`))).toBe(false); // 다시 내보내기
+  expect(voiceModuleOk(withFile(NOTE, (t) => `import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';\n${t}`))).toBe(true); // 음성 대조 — 타입만
+  expect(voiceModuleOk(withFile(join('lib', 'dictation.ts'), (t) => `${t}\nexport type { ExpoSpeechRecognitionErrorCode } from 'expo-speech-recognition';`))).toBe(true); // 음성 대조 — 타입 다시 내보내기
+});
+
+// 서버 길(REQ-506 · 설계 8.0) — 모듈은 ko-KR 기기 안이 안 되는 기기에서 기기 안 요청을 말없이 서버 요청으로 바꾼다. 마이크 권한 뒤 · 모듈 시작 앞에서 ⓐ 게이트를 다시 본다
+const SPEECH_PERMISSION = /\b(?:requestPermissionsAsync|getPermissionsAsync|requestSpeechRecognizerPermissionsAsync|getSpeechRecognizerPermissionsAsync)\b/;
+const serverPathOk = (h: string) => {
+  const st = bodyOf(h, 'async function start(');
+  const mic = st.indexOf('requestMicrophonePermissionsAsync');
+  const gate = st.indexOf('gate()');
+  const begin = st.indexOf('SR.start(');
+  return (
+    mic >= 0 && mic < gate && gate < begin &&
+    count(st, 'SR.start({ ...START_OPTIONS, contextualStrings: cb.current.hints });') === 1 && // 호출 전체를 글자째 — 펼친 뒤 덮어쓰기도 잡는다
+    count(h, 'requiresOnDeviceRecognition') === 0 &&
+    count(h, 'SR.start(') === 1 &&
+    count(h, 'voiceReady(') === 1 &&
+    bodyOf(h, 'function gate(').includes('voiceReady(') &&
+    count(h, 'useState(gate)') === 1 &&
+    !SPEECH_PERMISSION.test(h)
+  );
+};
+test('REQ-506 · 서버 길 — start는 마이크 권한 뒤 gate()를 지나야 SR.start를 부르고 START_OPTIONS를 편다 · 키는 gate 값 · 음성 인식 권한 API 0(심은 견본은 잡힌다)', () => {
+  const h = srcOf(DICT_HOOK);
+  expect(serverPathOk(h)).toBe(true);
+  expect(serverPathOk(cut(h, /\n[^\n]*if \(!gate\(\)\) return fail\('unsupported'\);/, ''))).toBe(false); // 시작 직전 게이트를 지운 견본
+  expect(serverPathOk(cut(h, /SR\.start\(\{ \.\.\.START_OPTIONS,[^)]*\)/, "SR.start({ lang: 'ko-KR' })"))).toBe(false); // 기기 안 필수를 빼는 길
+  expect(serverPathOk(cut(h, 'contextualStrings: cb.current.hints }', 'contextualStrings: cb.current.hints, requiresOnDeviceRecognition: false }'))).toBe(false); // 펼친 뒤 덮어쓰는 길(V0 서버 대조군 꼴)
+  expect(serverPathOk(`${h}\nSTART_OPTIONS.requiresOnDeviceRecognition = false;`)).toBe(false); // 설정을 고쳐 쓰는 길
+  expect(serverPathOk(cut(h, 'useState(gate)', 'useState(() => SR !== null)'))).toBe(false); // 키가 게이트를 안 본다
+  expect(serverPathOk(cut(h, 'setPhase(\'starting\');', "setPhase('starting');\n  await SR.requestPermissionsAsync();"))).toBe(false); // 음성 인식 권한 창
+});
+
+// 떠날 때 정리(REQ-508) — 듣는 중 떠나면 들은 말을 먼저 넣는다. 저장 타이머 지우기 · 빈 쪽지 판정보다 앞이고, 화면의 AppState 구독은 하나(가드 「A1 리뷰 1 · 12」가 첫 구독으로 본문을 찾는다)
+const leaveCommitOk = (s: string) => {
+  const cleanup = bodyOf(s.slice(s.indexOf("AppState.addEventListener('change'")), 'return () =>');
+  const at = cleanup.indexOf('dict.commitNow()');
+  return count(cleanup, 'dict.commitNow()') === 1 && at >= 0 && at < cleanup.indexOf('clearTimeout(timer.current)') && at < cleanup.indexOf('shouldDiscard(') && count(s, 'AppState.addEventListener(') === 1;
+};
+test('REQ-508 · 떠날 때 정리는 들은 말을 먼저 넣는다 — 정리 본문에 dict.commitNow()가 한 번 · clearTimeout(timer.current) · shouldDiscard(보다 앞 · 화면 파일의 AppState 구독은 하나(뒤로 옮긴 견본 · 구독을 더한 견본은 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(leaveCommitOk(s)).toBe(true);
+  const moved = cut(cut(s, /\n[^\n]*dict\.commitNow\(\);/, ''), 'pendingLeave.set(', 'dict.commitNow();\n      pendingLeave.set(');
+  expect(leaveCommitOk(moved)).toBe(false);
+  expect(leaveCommitOk(`${s}\nconst sub2 = AppState.addEventListener('change', () => undefined);`)).toBe(false);
+});
+
+// 듣기 연결(REQ-508 · REQ-509) — 넣은 뒤엔 TAKEN(늦은 결과 · 끝 사건이 다시 넣지 않게) · 권한을 기다리는 사이 떠나면 시작하지 않는다 ·
+// 시작 전 오류(끝 사건 없이 오류만)는 잠금을 푼다 · nomatch도 못 들음이다
+const dictWiresOk = (h: string) => {
+  const commit = bodyOf(h, 'const commitNow = useRef(');
+  const st = bodyOf(h, 'async function start(');
+  const mic = st.indexOf('await SR.requestMicrophonePermissionsAsync');
+  const alive = st.indexOf('if (!alive.current) return;');
+  const begin = st.indexOf('SR.start(');
+  const reset = st.indexOf('heard.current = EMPTY_HEARD'); // 백그라운드의 TAKEN을 푸는 곳은 여기 하나(쉬는 중엔 끝 사건이 없다)
+  const end = bodyOf(h, "SR.addListener('end'");
+  return (
+    count(commit, 'heard.current = TAKEN') === 1 &&
+    !commit.includes('EMPTY_HEARD') &&
+    count(commit, 'if (t) cb.current.onText(t)') === 1 &&
+    count(commit, 'SR?.abort()') === 1 &&
+    count(h, "if (st === 'background') commitNow();") === 1 &&
+    count(end, 'if (t) cb.current.onText(t)') === 1 &&
+    count(end, 'releaseSession()') === 1 &&
+    count(bodyOf(h, 'const once = SR.addListener('), 'releaseSession()') === 1 &&
+    count(bodyOf(h, "SR.addListener('error'"), 'if (heard.current.taken) return;') === 1 &&
+    count(bodyOf(h, "SR.addListener('nomatch'"), '!heard.current.taken') === 1 &&
+    count(st, 'heard.current = EMPTY_HEARD') === 1 && st.indexOf('gate()') < reset && reset < begin &&
+    mic >= 0 && mic < alive && alive < begin &&
+    count(h, 'alive.current = false') === 1 &&
+    count(h, 'alive.current = true') === 1 &&
+    count(bodyOf(h, "SR.addListener('error'"), "if (phase.current === 'starting') setPhase('idle');") === 1 &&
+    count(h, "SR.addListener('nomatch'") === 1
+  );
+};
+test('REQ-508 · REQ-509 · 듣기 연결 — 넣은 뒤엔 TAKEN · 떠난 뒤엔 시작하지 않는다 · 시작 전 오류는 잠금을 푼다 · nomatch도 듣는다(갈래를 지운 견본은 잡힌다)', () => {
+  const h = srcOf(DICT_HOOK);
+  expect(dictWiresOk(h)).toBe(true);
+  expect(dictWiresOk(cut(h, 'heard.current = TAKEN', 'heard.current = EMPTY_HEARD'))).toBe(false);
+  expect(dictWiresOk(cut(h, /\n[^\n]*if \(!alive\.current\) return;/, ''))).toBe(false);
+  expect(dictWiresOk(cut(h, "if (phase.current === 'starting') setPhase('idle');", ''))).toBe(false);
+  expect(dictWiresOk(cut(h, "SR.addListener('nomatch'", "SR.addListener('speechend'"))).toBe(false);
+  expect(dictWiresOk(cut(h, /heard\.current = EMPTY_HEARD;(\s*setLive\(''\);\s*try)/, '$1'))).toBe(false); // 시작이 TAKEN을 안 푼다 — 백그라운드 한 번 뒤 말로 쓰기가 조용히 버려진다
+  expect(dictWiresOk(cut(h, 'if (t) cb.current.onText(t);', ''))).toBe(false); // commitNow가 안 넣는다(첫 자리 = commitNow)
+  expect(dictWiresOk(cut(h, "if (phase.current !== 'idle') SR?.abort();", ''))).toBe(false); // commitNow가 마이크를 안 끈다
+  expect(dictWiresOk(cut(h, "if (st === 'background') commitNow();", ''))).toBe(false); // 백그라운드에서 안 넣고 안 끈다
+  expect(dictWiresOk(cut(h, /(setPhase\('idle'\);\s*)if \(t\) cb\.current\.onText\(t\);/, '$1'))).toBe(false); // 끝 사건이 안 넣는다
+  expect(dictWiresOk(cut(h, /(cb\.current\.onText\(t\);\s*)releaseSession\(\);/, '$1'))).toBe(false); // 끝 사건이 세션을 안 놓는다(REQ-511)
+  expect(dictWiresOk(cut(h, /(once\.remove\(\);\s*)releaseSession\(\);/, '$1'))).toBe(false); // 떠날 때 세션을 안 놓는다(REQ-511)
+  expect(dictWiresOk(cut(h, 'if (heard.current.taken) return;', ''))).toBe(false); // 넣은 뒤 오류를 알린다(REQ-507)
+  expect(dictWiresOk(cut(h, '!heard.current.taken && ', ''))).toBe(false); // 넣은 뒤 못 들음을 알린다(REQ-507)
+});
+
+// 쪽지 화면 말로 쓰기 연결(REQ-502 · REQ-509) — 들은 말은 저장 길(edit)을 탄다(빠지면 칸엔 보이고 기존 쪽지를 떠날 때 옛 칸이 간다) ·
+// 듣는 동안 두 칸 · 내보내기 잠금 · 키보드가 있으면 마이크 숨김 · 누르면 칸을 놓고 한 틱 뒤 듣는다(하드웨어 키보드)
+const noteVoiceWiresOk = (s: string) => {
+  const put = bodyOf(s, 'function putSpoken(');
+  const a = put.indexOf('applyText(');
+  const b = put.indexOf('setEditorKey(');
+  const c = put.indexOf('edit({ text })');
+  const go = bodyOf(s, 'async function startDictation(');
+  const d = go.indexOf('Keyboard.dismiss()');
+  const t = go.indexOf('await nextTick()');
+  const st = go.indexOf('dict.start()');
+  return (
+    a >= 0 && a < b && b < c &&
+    d >= 0 && d < t && t < st &&
+    count(s, 'editable={!locked}') === 2 &&
+    count(s, 'const exportOff = !canExport || locked;') === 1 &&
+    count(s, '{!keyboard && dict.ready ? (') === 1
+  );
+};
+test('REQ-502 · REQ-509 · 쪽지 화면 말로 쓰기 — 들은 말은 applyText → setEditorKey → edit 순 · 마이크 키는 칸을 놓고 한 틱 뒤 듣는다 · 듣는 동안 두 칸 · 내보내기 잠금 · 키보드가 있으면 마이크 숨김(지운 견본은 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(noteVoiceWiresOk(s)).toBe(true);
+  expect(noteVoiceWiresOk(cut(s, /\n[^\n]*edit\(\{ text \}\);/, ''))).toBe(false); // 저장 길을 안 탄다
+  expect(noteVoiceWiresOk(cut(s, /(async function startDictation\(\) \{\s*)Keyboard\.dismiss\(\);/, '$1'))).toBe(false); // 하드웨어 키보드 칸을 안 놓는다
+  expect(noteVoiceWiresOk(cut(s, 'editable={!locked}', 'editable'))).toBe(false); // 한 칸이 안 잠긴다
+  expect(noteVoiceWiresOk(cut(s, 'const exportOff = !canExport || locked;', 'const exportOff = !canExport;'))).toBe(false); // 듣는 동안 내보내기
+  expect(noteVoiceWiresOk(cut(s, '{!keyboard && dict.ready ? (', '{dict.ready ? ('))).toBe(false); // 키보드 위에도 마이크
+});
