@@ -456,6 +456,11 @@ test('다크 머리 · 머리를 쓰는 스택 화면은 headerUserInterfaceStyl
   expect(s.includes('options={stacked}')).toBe(false);
   expect(HEAD.test(cut(s, ', headerUserInterfaceStyle: scheme', ''))).toBe(false);
   expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(3);
+  // 새 쌓는 화면을 `options={{ ...stacked, … }}`로 넣어도 모드 칸이 빠진다 — stacked를 펴는 곳은 head 한 곳뿐(리뷰 Minor 2 · M5)
+  const spreads = (t: string) => (t.match(/\.\.\.stacked\b/g) ?? []).length;
+  expect(spreads(s)).toBe(1);
+  const added = cut(s, '<Stack.Screen name="account-delete" options={head} />', `<Stack.Screen name="account-delete" options={head} />\n<Stack.Screen name="x" options={{ ...stacked, title: 'x' }} />`);
+  expect(spreads(added)).toBe(2);
 });
 
 /** 음성 대조용 돌연변이 — 심기가 실제로 들어갔는지 먼저 본다(줄 끝이 CRLF라 안 들어가면 늘 초록) */

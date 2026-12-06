@@ -100,7 +100,7 @@ export default function RootLayout() {
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: color.bg }} />;
   // 머리의 라이트 · 다크는 내비 테마를 따르는데 이 앱엔 테마가 없어 늘 light였다 — 지금 모드를 넘긴다(다크 제목이 바탕에 묻히던 것 · 12-06).
-  // 머리는 보이는 동안 이 값이 바뀌어도 따라가지 않는다 — 모드를 바꾼 뒤 그 화면을 다시 열면 맞는다
+  // 보이는 동안 모드를 바꿀 때 머리가 바로 따라가는지는 기기로 안 봤다(코드 경로상 따라간다 — 리뷰 판독)
   const head = { ...stacked, headerUserInterfaceStyle: scheme } as const;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
