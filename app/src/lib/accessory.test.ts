@@ -28,7 +28,8 @@ function dash(p: Partial<Dashboard> = {}, study: Partial<Dashboard['study']> = {
   };
 }
 
-test('REQ-477 · 액세서리는 측정 중(독서 · 공부)일 때만 · 독서 = 홈 · 공부 = 공부 탭', () => {
+// 누르면 가는 곳은 mode가 가른다(독서 = 홈 · 공부 = 공부 층 — REQ-566). 공부는 길이 아니라 층이라 href가 없다
+test('REQ-477 · REQ-566 · 액세서리는 측정 중일 때만 · 독서 · 공부를 mode가 가른다(href 없음)', () => {
   expect(accessoryOf(null)).toBeNull(); // 아직 못 읽음
   expect(accessoryOf(dash())).toBeNull(); // 측정 전
   expect(accessoryOf(dash({ hasActiveSession: true, activeStartedAt: READ_AT, activeBook: book }))).toEqual({
@@ -36,14 +37,12 @@ test('REQ-477 · 액세서리는 측정 중(독서 · 공부)일 때만 · 독�
     label: '읽는 중',
     title: '메밀꽃 필 무렵',
     startedAt: Date.parse(READ_AT),
-    href: '/',
   });
   expect(accessoryOf(dash({}, { hasActiveSession: true, activeStartedAt: STUDY_AT, activeBook: studyBook }))).toEqual({
     mode: 'study',
     label: '공부 중',
     title: '정보처리기사 필기',
     startedAt: Date.parse(STUDY_AT),
-    href: '/study',
   });
   // 켜짐 표시만 있고 시각이 없는 값은 측정이 아니다(홈 measuring 판정과 같다)
   expect(accessoryOf(dash({ hasActiveSession: true, activeStartedAt: null }))).toBeNull();

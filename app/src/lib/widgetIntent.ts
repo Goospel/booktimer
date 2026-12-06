@@ -20,10 +20,10 @@ export const WIDGET_INTENT_TTL_MS = 20_000;
 const KINDS = {
   start: { action: 'start', mode: 'reading', route: '/' },
   'stop-reading': { action: 'stop', mode: 'reading', route: '/' },
-  'stop-study': { action: 'stop', mode: 'study', route: '/study' },
+  'stop-study': { action: 'stop', mode: 'study', route: '/' }, // 공부는 길이 아니라 층이다 — 층은 +native-intent가 mode로 연다(REQ-567)
 } as const;
 
-/** 위젯 주소면 동작 · 모드 · 갈 탭, 아니면 null. 스킴은 보지 않는다 — 위젯 주소는 그 위젯의 앱으로 온다(Apple 원문 · 개발 앱 · TF 앱 둘 다). */
+/** 위젯 주소면 동작 · 모드 · 경로(셋 다 홈), 아니면 null. 스킴은 보지 않는다 — 위젯 주소는 그 위젯의 앱으로 온다(Apple 원문 · 개발 앱 · TF 앱 둘 다). */
 export function parseWidgetUrl(url: string): (typeof KINDS)[keyof typeof KINDS] | null {
   const m = /^[a-z][a-z0-9+.-]*:\/\/widget\/(start|stop-reading|stop-study)\/?(?:[?#].*)?$/i.exec(url);
   return m ? KINDS[m[1] as keyof typeof KINDS] : null;
