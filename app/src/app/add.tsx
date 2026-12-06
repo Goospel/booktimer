@@ -143,7 +143,7 @@ export default function AddBook() {
       const saved = forStudy ? await study.add(studyAddBody(row)) : await library.add(addBody(row));
       setRows((list) => list?.map((r, i) => (rowKey(r, i) === key ? { ...r, owned: true } : r)) ?? null);
       const named = `『${row.title}』${objectParticle(row.title)}`;
-      // 공부 책은 동작 없음 — 뒤로 = 공부 탭(공부 책 화면이 없다)
+      // 공부 책은 동작 없음 — 뒤로 = 공부 화면(공부 책 화면이 없다)
       setNotice(
         forStudy
           ? { message: `${named} 공부 서재에 담았어요` }
