@@ -1513,6 +1513,9 @@ const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant
   { id: 'REQ-565 홈은 덮이면 쉰다', rel: HOME, needle: 'covered: studyOpen', n: 3, mutant: 'covered: false' },
   { id: 'REQ-565 공부는 닫히면 쉰다', rel: STUDY, needle: 'covered: !studyOpen', n: 3, mutant: 'covered: false' },
   { id: 'REQ-565 읽기는 덮이지 않았을 때만', rel: DASH_HOOK, needle: 'if (!covered.current) void load();', n: 1, mutant: 'void load();' },
+  { id: 'REQ-565 덮임 ref = p.covered', rel: DASH_HOOK, needle: 'covered.current = !!p.covered;', n: 1, mutant: 'covered.current = false;' },
+  { id: 'REQ-565 자정 다시 읽기도 덮이지 않았을 때만', rel: DASH_HOOK, needle: 'if (rolled && inflight.current === 0 && !covered.current) void load();', n: 1, mutant: 'if (rolled && inflight.current === 0) void load();' },
+  { id: 'REQ-565 덮인 홈은 햅틱을 내지 않는다', rel: HOME, needle: 'if (m && focused && !studyOpen) haptic(kindOf(m));', n: 1, mutant: 'if (m && focused) haptic(kindOf(m));' },
   { id: 'REQ-565 앞으로 올 때 읽기', rel: DASH_HOOK, needle: "s === 'active' && read()", n: 1, mutant: "s === 'active' && void load()" },
   { id: 'REQ-565 포커스 읽기', rel: DASH_HOOK, needle: 'useFocusEffect(useCallback(() => read(), [read]));', n: 1, mutant: 'useFocusEffect(useCallback(() => void load(), [load]));' },
   { id: 'REQ-565 걷힐 때 한 번 읽기', rel: DASH_HOOK, needle: 'if (wasCovered.current && !p.covered) void load();', n: 1, mutant: '' },
@@ -1528,8 +1531,10 @@ const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant
   { id: 'REQ-562 정착은 목표를 넘지 않는다', rel: SWITCH, needle: 'overshootClamping: true', n: 1, mutant: 'overshootClamping: false' },
   { id: 'REQ-562 정착 덮개는 움직이는 동안만 받는다', rel: SWITCH, needle: "pointerEvents={moving ? 'auto' : 'none'}", n: 1, mutant: 'pointerEvents="none"' },
   { id: 'REQ-562 정착 덮개를 단다', rel: SWITCH, needle: '<SettleCatcher />', n: 1, mutant: '' },
+  { id: 'REQ-562 움직임 = 진행값이 목표와 다름', rel: SWITCH, needle: '() => p.value !== target.value,', n: 1, mutant: '() => false,' },
+  { id: 'REQ-561 놓은 속도를 정착에 잇는다', rel: SWITCH, needle: 'animateTo(p, to, t, w.value > 0 ? toward / w.value : 0)', n: 1, mutant: 'animateTo(p, to, t)' },
   { id: 'REQ-563 두 방향을 받는다', rel: SWITCH, needle: 'activeOffsetX: [-SWITCH_SLOP, SWITCH_SLOP]', n: 1, mutant: 'activeOffsetX: -SWITCH_SLOP' },
-  { id: 'REQ-561 끊긴 손은 속도 0', rel: SWITCH, needle: 'releaseVelocity(!e.canceled,', n: 1, mutant: 'releaseVelocity(true,' },
+  { id: 'REQ-561 끊긴 손은 속도 0', rel: SWITCH, needle: 'releaseVelocity(!e.canceled, now - pt.value, now - d0.value,', n: 1, mutant: 'releaseVelocity(true, now - d0.value, now - pt.value,' },
   { id: 'REQ-561 표본 창', rel: SWITCH, needle: 'if (now - pt.value >= SAMPLE_MS)', n: 1, mutant: 'if (true)' },
   // 첫 사용 안내(REQ-569)
   { id: 'REQ-569 배움은 손으로 밀어 연 순간만', rel: SWITCH, needle: 'scheduleOnRN(commit, to, learnedBy(start.value, to))', n: 1, mutant: 'scheduleOnRN(commit, to, learnedBy(p.value, to))' },
@@ -1546,6 +1551,10 @@ const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant
   { id: 'REQ-568 큰 제목 동작 이름', rel: TAB_SCREEN, needle: "label: p.switchTo === 'study' ? '공부로 전환' : '독서로 전환'", n: 1, mutant: "label: '공부로 전환'" },
   { id: 'REQ-568 큰 제목 동작 = 열림 바꾸기', rel: TAB_SCREEN, needle: "e.nativeEvent.actionName === 'switch' && studySwitch.set(p.switchTo === 'study')", n: 1, mutant: "e.nativeEvent.actionName === 'switch'" },
   { id: 'REQ-575 보이는 쪽만 맨 위로', rel: TAB_SCREEN, needle: 'scrollsToTop={shown}', n: 1, mutant: '' },
+  { id: 'REQ-575 보이는 쪽 = 열림과 화면 방향', rel: TAB_SCREEN, needle: "const shown = p.switchTo === 'reading' ? open : !open;", n: 1, mutant: 'const shown = true;' },
+  // 가로 스크롤 뷰는 맨 위로가 쓸모없다 — 끄면 상태 바 누름이 세로 스크롤 뷰 하나로만 간다
+  { id: 'REQ-575 서재 가로 선반은 맨 위로 끔', rel: LIBRARY, needle: 'scrollsToTop={false}', n: 1, mutant: '' },
+  { id: 'REQ-575 목표 다이얼은 맨 위로 끔', rel: join('components', 'GoalDial.tsx'), needle: 'scrollsToTop={false}', n: 1, mutant: '' },
   { id: 'REQ-575 보이는 쪽이 되면 큰 제목 초점', rel: TAB_SCREEN, needle: "sendAccessibilityEvent(title.current, 'focus')", n: 1, mutant: '' },
   { id: 'REQ-560 홈이 끌기를 단다', rel: HOME, needle: 'switchTo="study" aside={<StudyHint />}', n: 2, mutant: '' },
   { id: 'REQ-560 공부 층이 끌기를 단다', rel: STUDY, needle: 'switchTo="reading"', n: 2, mutant: '' },
@@ -1553,7 +1562,8 @@ const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant
   { id: 'REQ-576 띠는 열림과 무관하게 그린다', rel: STUDY, needle: '!measuring && dash.hasActiveSession ?', n: 1, mutant: '!measuring && dash.hasActiveSession && studyOpen ?' },
   { id: 'REQ-576 소리는 열렸을 때만', rel: STUDY, needle: 'announce={studyOpen}', n: 1, mutant: '' },
   { id: 'REQ-576 Notice가 announce를 따른다', rel: join('components', 'ui.tsx'), needle: 'if (p.announce !== false)', n: 1, mutant: 'if (true)' },
-  { id: 'REQ-576 독서가 끝나면 막힘 띠를 걷는다', rel: STUDY, needle: 'n?.message === BUSY_ELSEWHERE ? null : n', n: 1, mutant: 'n' },
+  { id: 'REQ-576 독서가 끝나면 막힘 띠를 걷는다', rel: STUDY, needle: 'if (!dash?.hasActiveSession) setNotice((n) => (n?.message === BUSY_ELSEWHERE ? null : n));', n: 1, mutant: 'setNotice((n) => (n?.message === BUSY_ELSEWHERE ? null : n));' },
+  { id: 'REQ-576 덮인 홈의 띠는 소리 내지 않는다', rel: HOME, needle: 'announce={!studyOpen}', n: 1, mutant: '' },
 ];
 test.each(SWITCH_WIRES)('공부 전환 · $id(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);

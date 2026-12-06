@@ -82,7 +82,7 @@ export function useMeasureDashboard(p: { mode: 'reading' | 'study'; onNotice: (m
     return () => clearTimeout(id);
   }, [measuring, shown, todayEnd]);
   useEffect(() => {
-    if (rolled && inflight.current === 0) void load(); // 이미 나간 읽기가 있으면 그 응답이 오늘 값이다
+    if (rolled && inflight.current === 0 && !covered.current) void load(); // 이미 나간 읽기가 있으면 그 응답이 오늘 값이다 · 덮인 쪽은 걷힐 때 읽는다(REQ-565)
   }, [rolled, todayEnd, load]);
 
   // 보내기 차례의 알림(REQ-366) — 포커스된 측정 탭만 가져간다(숨은 탭이 가져가지 않는다). 어느 차례(화면 · 루트)에서 처리됐든 한 번 보인다

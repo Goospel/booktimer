@@ -65,7 +65,7 @@ function Frame(p: Props) {
   // 공부 층(탭 바 · 액세서리 없음 — 시안 G-study · G-study-ipad)
   const layer = p.switchTo === 'reading';
   // shortcut: iPad 좁은 창(Slide Over · 좁은 분할 — 홈 탭 바가 아래로 가 홈 큰 제목이 92보다 위)에서도 92로 둔다 · 홈과 어긋나면(U-373 ③) 창 폭으로 가른다
-  const lift = layer && Platform.OS === 'ios' && Platform.isPad ?Math.max(0, IPAD_TITLE_Y - space[2] - top) : 0;
+  const lift = layer && Platform.OS === 'ios' && Platform.isPad ? Math.max(0, IPAD_TITLE_Y - space[2] - top) : 0;
   const y = useSharedValue(0);
   // automatic 안쪽 여백이라 쉬는 자리의 contentOffset.y가 −top이다 — 머리부터 잰 거리로 바꾼다(기기 U-271)
   const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { y.value = e.contentOffset.y + top; } });

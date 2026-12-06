@@ -144,7 +144,7 @@ export default function Home() {
   const text = boxGoalText(goalArgs);
   const label = boxGoalLabel(goalArgs);
   const elapsed = startedAt === null ? null : Math.min(now - startedAt, SESSION_CAP_MS) / 1000;
-  const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} /> : null;
+  const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} announce={!studyOpen} /> : null; // 공부 층에 덮인 동안은 소리 내지 않는다(REQ-576)
   // 한 return — 갈래마다 다른 틀이면 fiber 재사용 함정(T-256). 알림 칸은 하나이고 자리만 둘이다(박스가 있으면 박스 바로 아래 — F1 §4.1-1)
   return (
     <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs)} late={drawn} />} switchTo="study" aside={<StudyHint />}>
