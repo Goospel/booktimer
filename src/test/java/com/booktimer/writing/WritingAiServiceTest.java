@@ -407,7 +407,7 @@ class WritingAiServiceTest {
     void monthlyBudgetBlocks() {
         User u = user(true);
         Story d = note(u, true, null);
-        budgetService.add(clock.instant(), 20_000_000L); // 기본 상한 $20
+        budgetService.add(clock.instant(), 100_000_000L); // 기본 상한 $100
 
         assertThat(statusOf(() -> aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null)))
                 .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
