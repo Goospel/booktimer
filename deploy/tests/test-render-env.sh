@@ -197,7 +197,7 @@ assert_eq "render-env APP_UID 를 읽어낸다(형식 변경 감지)"  "$(printf
 assert_eq "컨테이너 uid == PEM 소유자 uid" "$docker_uid" "$render_uid"
 
 # ── Case 7: compose가 인증서 디렉터리를 컨테이너에 읽기전용 마운트한다 ──
-# 렌더만 되고 마운트가 없으면 파일은 EC2에 있는데 컨테이너 안엔 없다 — 증상이 "인증서 없음"으로 같아 헷갈린다.
+# 렌더만 되고 마운트가 없으면 파일은 서버에 있는데 컨테이너 안엔 없다 — 증상이 "인증서 없음"으로 같아 헷갈린다.
 compose="$(cat "$REPO/deploy/compose.prod.yaml")"
 assert_has "compose 마운트(읽기전용)" "$compose" "./toss:/etc/booktimer/toss:ro"
 

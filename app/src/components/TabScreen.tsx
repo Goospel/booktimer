@@ -35,8 +35,10 @@ export function TabScreen(p: { title: string; line?: ReactNode; fill?: boolean; 
   // automatic 안쪽 여백이라 쉬는 자리의 contentOffset.y가 −top이다 — 머리부터 잰 거리로 바꾼다(기기 U-271)
   const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { y.value = e.contentOffset.y + top; } });
   const nav = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [NAV_FROM, NAV_TO], [0, 1], Extrapolation.CLAMP) }));
+  // collapsable={false}: 배경색만 있으면 Fabric이 자식을 부모로 끌어올려 첫 자식이 빈 View가 되고, 탭 바 최소화(onScrollDown) ·
+  // 같은 탭 다시 누르면 맨 위로가 스크롤 뷰를 못 찾는다(D2 1-6 · react-native-screens 이슈 3954) — 「어차피 네이티브 뷰」라고 지우지 말 것
   return (
-    <View style={{ flex: 1, backgroundColor: color.bg }}>
+    <View collapsable={false} style={{ flex: 1, backgroundColor: color.bg }}>
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}

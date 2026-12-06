@@ -1160,6 +1160,39 @@ test('D2 1-3 · Txt는 allowFontScaling을 fontScales(v)로 rest 앞에 넘기�
   expect(hitWired('if (width < layout.hit || height < layout.hit) console.warn')).toBe(false);
 });
 
+// 탭 바 최소화(onScrollDown) · 같은 탭 다시 누르면 맨 위로는 탭 화면의 첫 자손 사슬에서 스크롤 뷰를 찾을 때만 걸린다. 배경색만 있는 루트 View는
+// Fabric이 자기는 빈 뷰로 남기고 자식을 부모로 끌어올려 첫 자식이 빈 View가 된다(ViewShadowNode formsView · 스태킹 컨텍스트 아님) — collapsable={false}가
+// 자식을 안에 중첩시킨다(D2 1-6 실기기 · 서재 고치기 전 1057px 고정 → 고친 뒤 원으로 줆 · react-native-screens 이슈 3954). 네 탭이 TabScreen 하나를 쓴다.
+test('D2 1-6 · TabScreen 루트 View는 collapsable={false}이고 첫 자식이 스크롤 뷰다(빠진 견본은 잡힌다 · 속성 순서는 자유)', () => {
+  const rootOk = (s: string) => /return \(\s*<View\b(?=[^>]*\bcollapsable=\{false\})[^>]*>\s*<Animated\.ScrollView\b/.test(s);
+  expect(rootOk(srcOf(join('components', 'TabScreen.tsx')))).toBe(true);
+  expect(rootOk('return (\n    <View style={{ flex: 1 }} collapsable={false}>\n      <Animated.ScrollView')).toBe(true); // 속성 순서 바꿈은 무해
+  expect(rootOk('return (\n    <View style={{ flex: 1 }}>\n      <Animated.ScrollView')).toBe(false); // 줄이 빠짐
+  expect(rootOk('return (\n    <View collapsable={true} style={{ flex: 1 }}>\n      <Animated.ScrollView')).toBe(false); // true
+  expect(rootOk('return (\n    <View collapsable={false} style={{ flex: 1 }}>\n      <View />\n      <Animated.ScrollView')).toBe(false); // 스크롤 뷰가 첫 자식이 아님
+  expect(rootOk('return (\n    <View style={{ flex: 1 }}>\n      <View collapsable={false} />\n      <Animated.ScrollView')).toBe(false); // 안쪽 View에만
+});
+
+// 자리 기둥의 숫자 한 칸은 높이를 LINE으로 직접 갖는다 — 글자가 스스로 잰 높이(실기기 157px ≠ 52pt 156px)로 쌓이면
+// -idx*LINE 굴림과 칸마다 1px씩 어긋나 끝 칸 → 첫 칸 되돌림에서 일의 자리가 10px 튄다(D2 1-5 · 10초마다)
+// RN은 글자 높이를 ceil((h + 0.001) × 배율) / 배율로 잰다(TextMeasurementRounding.h) — 정수 pt 줄은 늘 1px 커진다. 책 화면 RollDigit도 같은 꼴(리뷰 Minor 1).
+test('D2 1-5 · 자리 기둥 숫자 칸은 굴림 걸음과 같은 height를 직접 갖는다(lineHeight만으론 안 된다) — 판독값 · 책 화면', () => {
+  const rowFixed = (s: string, mapStart: string, step: string) => {
+    const at = s.indexOf(mapStart);
+    if (at < 0) return false;
+    return new RegExp(`[{\\s,]height: ${step}\\s*[,}]`).test(s.slice(at, s.indexOf('))}', at)));
+  };
+  expect(rowFixed(srcOf(join('components', 'gauge', 'Readout.tsx')), 'COLUMN[slot.top].map(', 'LINE')).toBe(true);
+  expect(rowFixed(srcOf(join('app', 'book', '[id].tsx')), 'DIGITS.map(', 'line')).toBe(true);
+  for (const bad of [
+    'COLUMN[slot.top].map((n, i) => (<Txt key={i} v={v} accessible={false}>{String(n)}</Txt>))}',
+    'COLUMN[slot.top].map((n, i) => (<Txt key={i} v={v} style={{ lineHeight: LINE }}>{String(n)}</Txt>))}',
+    '<View style={{ height: LINE }}>{COLUMN[slot.top].map((n, i) => (<Txt key={i} v={v}>{String(n)}</Txt>))}',
+    'COLUMN[slot.top].map((n, i) => (<Txt key={i} v={v} style={{ height: LINE + 1 }}>{String(n)}</Txt>))}',
+  ])
+    expect(rowFixed(bad, 'COLUMN[slot.top].map(', 'LINE')).toBe(false);
+});
+
 // ── UI 개편 U3c ──
 // 대기 ↔ 측정 중 두 겹 교대는 Swap 하나(언어 1.7-2 키 · 1.7-9 판독값 · 1.7-10 작은 글 — 새 움직임 체계 0) · 사라지는 겹은 누름 · VoiceOver에서 빠진다(시작 직후 키 · 글이 두 번 읽히지 않게)
 // 곡선은 판 스프링 — 줄이기면 transitionFor가 transform은 바로 · opacity는 150ms(REQ-435). 작은 글은 계산 한 번(boxGoalText · textChunks needle n 1 그대로 — 사라지는 겹은 마지막 그림을 쥔다)

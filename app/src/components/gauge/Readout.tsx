@@ -47,8 +47,9 @@ function Slot({ slot, v }: { slot: RollSlot; v: Size }) {
           {/* 폭 잡이 — 고정폭 글꼴의 한 자리 */}
           <Txt v={v} accessible={false} style={{ opacity: 0 }}>0</Txt>
           <Animated.View style={[{ position: 'absolute', left: 0, top: 0 }, roll]}>
+            {/* 칸 높이를 직접 준다 — 글자가 잰 높이는 157px로 올림돼(52pt = 156px) 굴림과 칸마다 1px 어긋났다(D2 1-5) */}
             {COLUMN[slot.top].map((n, i) => (
-              <Txt key={i} v={v} accessible={false}>{String(n)}</Txt>
+              <Txt key={i} v={v} accessible={false} style={{ height: LINE }}>{String(n)}</Txt>
             ))}
           </Animated.View>
         </>

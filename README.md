@@ -110,8 +110,8 @@ BookTimer는 사용자가 하루에 일정 시간 책을 읽도록 **독려**하
 | **백엔드** | Spring Boot 4.1.1 (Java 21) | 빌드 툴 Gradle (Groovy DSL) |
 | **인증** | Spring Security | 아이디+비밀번호 자체 인증 + Google OAuth2/OIDC, 세션 외부화(JDBC). `/api/**`는 Bearer 토큰(토스·Apple 로그인) |
 | **DB / 마이그레이션** | MySQL 8.4 + JPA(Hibernate), **Flyway** | 운영 MySQL, 테스트는 H2 인메모리. 스키마는 Flyway가 단일 소스 |
-| **클라우드** | AWS (EC2 단일 인스턴스, Route 53, S3, SSM, ECR) | Docker Compose — Caddy(TLS · Let's Encrypt) + app-blue/app-green 무중단 전환 + MySQL 컨테이너, 일일 S3 백업. 2026-08-03 ECS Fargate·ALB·RDS에서 이전 |
-| **CI/CD** | GitHub Actions | 빌드 / 테스트 / OIDC 키리스 배포(ECR 푸시 → SSM으로 EC2에서 blue-green 전환) |
+| **클라우드** | AWS (Lightsail 단일 서버 — SSM 하이브리드 노드, Route 53, S3, SSM, ECR) | Docker Compose — Caddy(TLS · Let's Encrypt) + app-blue/app-green 무중단 전환 + MySQL 컨테이너, 일일 S3 백업. 2026-08-03 ECS Fargate·ALB·RDS에서 EC2로, 2026-12-04 EC2에서 Lightsail로 이전 |
+| **CI/CD** | GitHub Actions | 빌드 / 테스트 / OIDC 키리스 배포(ECR 푸시 → SSM으로 서버에서 blue-green 전환) |
 
 ---
 
@@ -132,6 +132,7 @@ BookTimer는 사용자가 하루에 일정 시간 책을 읽도록 **독려**하
 - [x] **per-day 부채 모델** — 날짜별 독립 부채, 초과 읽기로 과거 빚 상환 (2026-06-07, 처음엔 7일 윈도우 + 자동 용서)
 - [x] **부채 무제한 누적** — 7일 자동 소멸 폐지, 리워드 광고 용서(횟수 제한 없음, 오늘 몫 제외) (2026-08-14)
 - [x] **ECS Fargate → EC2 단일 인스턴스 이전** — Caddy TLS + blue-green 무중단 전환, 월 원가 ~$100 → ~$30 (2026-08-03)
+- [x] **EC2 → Lightsail 이전** — 월 ~$30 → ~$15 (2026-12-04)
 - [x] **책BTI(독서 성향 분석)** — 책장 기반 성향 + 책방에 노출되는 성향 태그 (2026-06-07 ~ 06-10)
 - [x] **공부 모드** — 공부 타이머·공부 서재·필기·백지복습 (2026-09~)
 - [x] **작가 격언** — 대시보드 랜덤 격언 노출 (DB 관리·운영자 추가 가능)
@@ -150,7 +151,7 @@ BookTimer는 사용자가 하루에 일정 시간 책을 읽도록 **독려**하
 [ 사용자 브라우저 · 토스 미니앱(동결) · 책생글 앱(개발 중) ]
         │  HTTPS
         ▼
-[ EC2 단일 인스턴스 — Docker Compose ]
+[ Lightsail 단일 서버 — Docker Compose ]
   │
   ├─ Caddy  ── TLS termination (Let's Encrypt 자동 발급), HTTP→HTTPS·호스트 301
   │     │  HTTP (내부) — active health check로 살아 있는 쪽에만 보낸다
@@ -164,11 +165,11 @@ BookTimer는 사용자가 하루에 일정 시간 책을 읽도록 **독려**하
   │     ▼
   └─ MySQL 8.4  ── 일일 백업 → S3
 
-도메인/DNS: Route 53 (booktimer.app → EIP)
-CI/CD: GitHub Actions → Docker 이미지(ECR) → SSM Send-Command → EC2에서 blue-green 전환 → 라이브 헬스체크
+도메인/DNS: Route 53 (booktimer.app → Lightsail 고정 IP)
+CI/CD: GitHub Actions → Docker 이미지(ECR) → SSM Send-Command → 서버(하이브리드 노드)에서 blue-green 전환 → 라이브 헬스체크
 ```
 
-> 인프라 상세는 `deploy/` 및 [claude-docs/deploy-ec2.md](claude-docs/deploy-ec2.md)(현행) 참고. 같은 인스턴스에 다른 미니앱 **facefit**의 API 서버가 함께 산다 — 자원·MySQL·Caddy 문제를 볼 땐 [claude-docs/facefit-tenant.md](claude-docs/facefit-tenant.md)부터.
+> 인프라 상세는 `deploy/` 및 [claude-docs/deploy-ec2.md](claude-docs/deploy-ec2.md)(현행) 참고.
 
 ---
 
@@ -262,7 +263,7 @@ npm --prefix frontend run test:e2e   # E2E (Playwright; 별도 터미널에서 b
 - [claude-docs/sns-design.md](claude-docs/sns-design.md) — 소셜(공개범위·관계·IDOR·스키마) 설계
 - [claude-docs/admin-data-lookup-design.md](claude-docs/admin-data-lookup-design.md) — 운영자 데이터 조회 설계
 - [claude-docs/reading-personality-design.md](claude-docs/reading-personality-design.md) — 책BTI(독서 성향 분석) 설계
-- [claude-docs/deploy-ec2.md](claude-docs/deploy-ec2.md) — AWS 배포 가이드 (현행 — EC2 단일 인스턴스)
+- [claude-docs/deploy-ec2.md](claude-docs/deploy-ec2.md) — AWS 배포 가이드 (현행 — Lightsail 단일 서버)
 - [claude-docs/deploy-aws.md](claude-docs/deploy-aws.md) — 구 아키텍처(ECS Fargate + ALB + RDS) 배포 가이드 (역사 — SSM·SES 설정은 아직 유효)
 - [claude-docs/learning-notes.md](claude-docs/learning-notes.md) — 작업 중 배운 개념 정리 (**아카이브** — 2026-08-18 폐기, 새 항목 추가 안 함)
 - [claude-docs/troubleshooting.md](claude-docs/troubleshooting.md) — 함정·해결 기록

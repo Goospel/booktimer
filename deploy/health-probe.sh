@@ -4,7 +4,7 @@
 # 어디서 도는가: `.github/workflows/uptime.yml`(스케줄)이 부른다. 실패하면 Actions 런이 빨개지고
 # GitHub이 레포 소유자에게 메일을 보낸다 — 그게 알림 채널이다(서버에 아무것도 올리지 않는다).
 #
-# 왜 이 방식인가: 운영은 EC2 t3.small 1대(2GB)이고 메모리 예산이 이미 평시 1.23GB·배포 순간
+# 왜 이 방식인가: 운영은 Lightsail 2GB 1대이고 메모리 예산이 이미 평시 1.23GB·배포 순간
 # 1.78GB로 다 팔려 있다(compose.prod.yaml). Prometheus·Grafana를 그 위에 얹으면 배포 순간
 # OOM killer가 MySQL을 잡는다 — bootstrap-ec2.sh가 스왑을 만든 이유가 바로 그 시나리오다.
 # 그래서 「죽었을 때 아는 것」만 **서버 밖에서** 공짜로 챙긴다. 대시보드는 그다음 문제다.
@@ -16,9 +16,10 @@
 # ⚠️ 재시도가 있는 이유는 **오탐이 감시를 죽이기 때문**이다. 멀쩡한데 메일이 오면 사람은 두 번째
 #    메일부터 안 읽는다. 네트워크 blip 한 번은 장애가 아니므로, 연속 PROBE_TRIES번 실패해야 쏜다.
 #
-# 쓰는 곳 둘(uptime.yml): ① 서버 생존 `/actuator/health`(기본) ② 책 검색 제공자 `/api/public/status/book-search`
+# 쓰는 곳 셋(uptime.yml): ① 서버 생존 `/actuator/health`(기본) ② 책 검색 제공자 `/api/public/status/book-search`
 #   (PROBE_PATH로 준다 — 서버가 10분마다 알려진 책 한 권을 조회해 둔 결과. 알라딘 종료가 4일간 「0건」으로
-#   숨었던 T-278 대책). 둘 다 본문 `"status":"UP"`으로 판정한다.
+#   숨었던 T-278 대책) ③ Claude 키 `/api/public/status/claude-key`(서버가 10분마다 무료 목록 문으로 키를 재 둔
+#   결과 — 키가 3개월 401이었던 T-281 대책). 셋 다 본문 `"status":"UP"`으로 판정한다.
 #
 # 사용: BASE_URL=https://booktimer.app bash deploy/health-probe.sh
 #       BASE_URL=https://booktimer.app PROBE_PATH=/api/public/status/book-search bash deploy/health-probe.sh

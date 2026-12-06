@@ -238,6 +238,22 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 > ⚠️ 수용한 한계: 단일 장애점(인스턴스 다운 = 서비스 다운) · 배포 시 in-flight 요청 1건 끊김 가능
 > (로컬 150요청 프로브 실측) · 백업 입도 24시간(RDS PITR 상실).
 
+### EC2 → Lightsail 이전 · facefit 걷어내기 (✅ 2026-12-05 이전·정리 끝 — 비용 확인만 남음)
+
+**왜**: 9~11월 실청구 월 $29.3~30.2인데 CPU 평균 2.1%. Lightsail 서울 2GB($12 — IPv4·60GB·3TB 포함)로 옮기면
+세금 포함 월 약 $14.9(월 −$14.7). facefit은 개발 중단(2026-12-03 사용자) — 옮기지 않고 걷어냈다(마지막 덤프도 2026-12-05 사용자 결정으로 삭제).
+**방식**: 배포 경로(OIDC → SSM Run Command)는 그대로 — Lightsail을 SSM 하이브리드 노드로 등록한다.
+
+- [x] **PR-1 사전** — 백업에서 facefit 제거(TDD) · Caddy facefit 블록 삭제 · 배포 명령 리전 순서 · 동거 문서 삭제
+- [x] **facefit 마지막 덤프** — S3 `archive/facefit-final-20261203T111612Z.sql.gz` 1부(2026-12-03 · 표 3개) → 2026-12-05 사용자 「지금 지워」로 삭제
+- [x] **리허설** — Lightsail 생성 · 하이브리드 등록 · 권한 관문 · 야간 백업 적재 · 인증서 복사 · 연동 · 재부팅(2026-12-04 · `booktimer-prod` · 고정 IP `52.78.251.218` · 노드 `mi-06228272d32560dce`)
+- [x] **전환** — 옛 앱 정지 → 덤프 → 적재 → 행 수 대조 → 새 앱 → DNS 4개 → 배포 경로 전환(2026-12-04 15:11~15:17 KST · 다운타임 약 6분 · 표 40개 행 수 · 체크섬 일치 · 새 서버 첫 야간 백업 확인)
+- [x] **PR-2 사후** — 운영 도구 기본값 `mi-…` · deploy-ec2.md Lightsail 런북 · uptime 백업 신선도 감시(읽기 전용 역할 `booktimerBackupWatchRole` — 머지 전 역할 · secret)
+- [x] **facefit AWS 정리** — 워크플로 · DNS · ECR · SSM · 역할 · S3 자산(2026-12-05). 토스 미니앱은 사용자가 콘솔에서 내린다
+- [x] **옛 자원 정리** — EC2(EBS 함께) · EIP · 역할 · SG · 배포 정책(2026-12-05 — 롤백 기간 7일을 사용자 결정으로 하루로 줄임). EIP `15.165.95.129`는 팀원 moodiary 프론트(Vercel) `/api` rewrite가 아직 부르는 채로 풀었다 — 팀원이 내리기로 함, 사용자가 위험 수용
+- [x] **계정 잔재 정리** — RDS 스냅샷 5개 · 보안그룹 22개 · 키페어 2개 · ECS·데모 시절 IAM 역할 8개 · 배포 역할의 ECS·autoscaling 권한 · secret `ECS_CLUSTER`·`ECS_SERVICE`(2026-12-05). 남은 역할은 배포 · 백업 감시 · 새 서버 셋
+- [ ] **비용 확인** — 2026-12-07부터 Cost Explorer로 12-06 하루치 EC2·EBS·IPv4 $0 · 2027-02 청구서
+
 ### 세션 외부화 — Spring Session JDBC (완료 ✅ 2026-06-02)
 
 **왜**: 배포(태스크 교체) 때마다 **재로그인** 발생. 원인은 세션이 **JVM 메모리**(기본 `HttpSession`)에
@@ -301,8 +317,21 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - ⚠️ **감시기 자체의 사각**(알고 쓴다): 스케줄 정시 보장 없음(수 분~수십 분 지연) · GitHub이 죽으면
     감시도 죽음(2026-08-17 API 대장애 실측) · **레포 60일 무활동 시 GitHub이 스케줄을 자동 정지**.
     셋 중 하나가 아파지면 그때가 유료·외부 감시로 올라갈 신호다.
+- **✅ 켠 것 — Claude 키 감시 (2026-12-04)**: 운영 Claude 키가 2026-09-03부터 약 3개월 `401 invalid x-api-key`였는데
+  두 어댑터가 `log.warn` 뒤 폴백만 해서 아무도 몰랐다(T-281 · 이전 U-09가 찾았다). `ClaudeKeyProbe`가 10분마다 과금 없는
+  `GET /v1/models`로 재고(거절 두 번 잇달아 = DOWN · 키 없음 = 바로 · 5xx · 429 · 연결 실패는 상태 그대로), 익명
+  `GET /api/public/status/claude-key`를 uptime 「Probe Claude key」 단계가 읽는다. `/actuator/health`엔 넣지 않는다.
+  ⚠️ 크레딧 소진은 못 본다(목록 문은 잔액과 무관 — 그건 Messages만 안다).
+  - ✅ 곁가지 정리(2026-12-05): 공부 어댑터 catch-all이 `e.toString()`을 찍어, 키에 헤더에 못 싣는 글자가 섞이면
+    OkHttp 예외 메시지에 실린 키 값이 로그로 나갔다(재현 테스트로 확인) — 글쓰기 어댑터처럼 예외 클래스 이름만 남긴다.
+  - ✅ 남은 길 하나는 문서로 막았다(2026-12-05): SDK 자체 로깅(`ANTHROPIC_LOG`)을 켜면 같은 키가 SDK 실패 줄로 샌다 —
+    `claude-docs/deploy-aws.md` §12-4 ⑤ 「운영에서 켜지 않는다」.
+  - ⏸ 고르지 않은 후보 둘(왜 지금 안 하나: 지금 새는 길이 없고, 둘 다 들인 값보다 막는 일이 작다):
+    ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
+    ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
+    대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
 
-- **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **EC2 t3.small 1대(2GB)**이고 메모리 예산이
+- **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
   1.78GB**이고 스왑 2GB가 그 순간을 흡수하도록 설계돼 있다(`compose.prod.yaml`·`bootstrap-ec2.sh`).
   Prometheus(200~400MB) + Grafana(150~250MB)를 얹으면 배포 순간에 **OOM killer가 MySQL을 잡는다** —
@@ -528,6 +557,9 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   | U3c | `feat/app-ui-motion-swap` | 측정 키 라벨 두 겹 교대(언어 1.7-2 — 위아래 10 엇갈린 opacity · `Button` 안이라 홈 · 공부 키가 함께 바뀐다) · 작은 글 대기 ↔ 측정 중 교대(1.7-10 — 위아래 6 / 8 엇갈린 opacity · 두 겹이면 계약 needle `textChunks(text).map(` n 1을 함께 고친다) | ✅ 2026-11-30 머지(reviewer NEEDS_FIXES → 고침 — busy 투명을 Swap 바깥으로: [읽기 시작] 누름에서 대기 겹이 투명한 그림을 쥔 채 나가던 반쪽 교대 · 가드가 Swap 안쪽까지 센다) — `ui.tsx` `Swap`(두 겹 하나 — 판 스프링 · 사라지는 겹은 마지막 그림을 쥐고 누름 · VoiceOver 0) · `lib/motion.ts` `SWAP` · `swapY` · `Button swap`(MeasureKey가 켠다) · 홈 작은 글 · 판독값도 같은 Swap(판독값 제자리 opacity — U3b 동작 그대로) · needle 그대로(계산 한 번). 공부 키도 U4가 같은 `MeasureKey`로 옮겨 함께 바뀐다. 기기 확인은 D2(U3c 교대 줄) |
   | U4 | `feat/app-ui-study` | 공부 iPhone · iPad 두 칸 · 공부 서재 행 → D2 | ✅ 2026-11-30 머지(reviewer 1회 NEEDS_FIXES → 고침 — 측정 키를 홈과 같은 `MeasureKey`로(측정 전 라벨 prop 「공부 시작」 — U3c의 라벨 · 램프 두 겹 교대가 홈 · 공부에 함께 닿는다) · 큰 시계가 줄 때 자리 덮개 12도 같은 배율 · 자리로 · 가드 하우징 · 옮기는 판 key 0 · `TabScreen` readColumn 재사용) — 한 return(측정 전 · 측정 중 같은 하우징 1행 · 측정 키 라벨 · 램프만 교대 · 이른 return 0) · 측정 중 하우징이 보이는 칸을 채움(`TabScreen` fill — 그 화면 뷰의 안쪽 여백으로 잰다 · U-260) · 시계 묶음 가운데(「공부 중」 · 큰 시계 104 자리 굴림 · 「1:00:00」은 한 줄로 줄임 `clockFit`) · 테이프 바닥(측정 전엔 멈춘 오늘 누적) · `lib/studyLayout.ts`(1144 문턱 · 서재 = 남는 폭 최대 480 · 두 칸 묶음 가운데) · iPad 측정 판 옮겨 감(translateX 판 스프링) · 공부 서재 책 행(표지 S · hairline 마지막 포함) · 빈 공부 서재 · legacy import 0 · 가드 REQ-463 · REQ-450(공부) · 기기 확인은 D2(U-259 · 260 · 248 · 251) |
   | D2-a | `fix/app-readout-font-scale` | D2 1-3 실기기에서 찾은 판독값 숫자 어긋남 | ✅ 2026-12-01 머지(reviewer APPROVE · Minor 2 가드 빈틈 메인이 막음 · 실기기 1-3 재측정 16/16 같은 숫자) — 시스템 글자 크기가 작으면(0.82배) 판독값 글자만 줄고 자리 기둥은 칸 52 · 104를 고정으로 굴려 틀린 숫자가 창에 들었다 → 큰 글자 상한 1.0 단계(판독값 · 큰 시계)는 `allowFontScaling` 끔(`ui.tsx` `fontScales`) · 개발 누름 검사 소수점 오차 0.5 여유(`hitShort` — 「더 보기」 43.99997 거짓 경고). JS만(지문 그대로) — 기기 확인은 D2 1-2 · 1-3 다시 |
+  | D2-b | `fix/app-readout-row-height` | D2 1-5 실기기에서 찾은 판독값 끝 칸 되돌림 튐 | ✅ 2026-12-01 머지(reviewer APPROVE · Minor 2 — 책 화면 RollDigit 같은 함정 · 가드 정규식 — 같은 PR에서 닫음) — 끝 칸(9 → 0 · 5 → 0)에서 첫 칸으로 되돌리는 순간(560ms) 일의 자리가 10px · 십의 자리가 6px 위로 튀었다(10초마다). 기둥 숫자 한 줄이 글자가 잰 높이 157px(@3x — RN `TextMeasurementRounding` 올림)로 쌓여 `-idx*52`(156px) 굴림과 칸마다 1px 어긋났다 → 기둥 숫자 Txt에 `height: LINE`(책 화면 RollDigit `height: line`도) · T-279. 실기기 재측정: 0:01~0:12 되돌림 구간 변화 최대 0.16(고치기 전 13.2) · 0:10의 「0」이 0:00과 같은 높이(0px). JS만(지문 그대로) |
+  | D2-c | `feat/app-dev-dummy-blog` | D2 기기 확인용 홈 블로그 가짜 글(개발 앱 전용) | ✅ 2026-12-01 머지(reviewer APPROVE · Minor 1 — 출시 모드 연결 테스트 — 같은 PR에서 닫음) — 개발 앱도 운영 서버에 운영 계정으로 붙어(`client.ts` BASE_URL) 개발 앱으로 블로그 글을 쓰면 실제 공개 글이 된다 → 서버에 쓰지 않고 `__DEV__` + Metro `EXPO_PUBLIC_DUMMY_BLOG=1`일 때만 `blog.posts`가 앱 안 가짜 글 3편(`api/devFixtures.ts` — 글쓴이 「더미 글쓴이」 · id 음수 · 긴 제목 하나)을 돌려준다. 출시 export는 `dummyBlogOn(!1, …)`으로 인라인돼 늘 꺼짐(리뷰 실측) · 지문 그대로. 켜는 법: Metro를 `$env:EXPO_PUBLIC_DUMMY_BLOG = '1'`과 함께 띄운다(npm 스크립트로 만들지 않는다 — 지문). 홈이 화면보다 길어져 1-6 · 1-7을 홈에서 볼 수 있다 |
+  | D2-d | `fix/app-tabbar-minimize` | D2 1-6 실기기에서 찾은 탭 바 최소화 안 걸림 | ✅ 2026-12-02 머지 — `minimizeBehavior="onScrollDown"`인데 홈 · 서재 어디서도 탭 바가 한 번도 줄지 않았다(녹화 탭 바 폭 1057px 고정). UIKit이 탭 화면 첫 자손 사슬에서 스크롤 뷰를 스스로 찾는데 TabScreen의 스타일 있는 루트 View가 사슬을 끊었다(react-native-screens 이슈 3954) → 루트 View `collapsable={false}`(네 탭 공통). 실기기: 같은 서재 밀기에서 고치기 전 0회 → 고친 뒤 원으로 줆 · 맨 위에서 펴짐. 홈(밀리는 거리 약 100~150pt)은 고친 뒤에도 안 줆 — 거리 문턱 추정(미확인). T-280. JS만(지문 그대로) |
   | U5a | `feat/app-ui-shelf` | 서재(목표 줄 · 가로 선반 · 빈 서재) · 목표 시트 가로 눈금 다이얼(MaskedView) | ✅ 2026-11-30 머지(reviewer 1회 APPROVE · Minor 3건 반영 — 목록 밖 목표 칸 탭 확정 · VoiceOver 값에 「지금 목표」 · D14 require 꼴) — 서재 `TabScreen`(큰 제목 「서재」) · 목표 줄(`libraryGoalLine` 한 번 → 「 · 」 조각 + 연속 막대 · 「바꾸기」) · 담기 보조 키 둘(SF 찾기 · 바코드) · 단 셋 가로 선반(읽는 중 XL · 그 밖 L · 메타 조각 2줄) · 빈 서재(채움 「제목으로 찾기」 · 보조 「바코드로 담기」) · 쪽지 행 새 토큰(행 사이 선) · 목표 시트 `GoalDial`(칸 72 snap · 양 끝 56 MaskedView · 놓고 450ms 확정 · VoiceOver adjustable) · `lib/goalDial.ts` · `goalLinePieces` · `streakBars` · `metaChunks` · 가드 D14(MaskedView import 한 곳). 다크에서 안 보이던 서재 글자(옛 legacy 글자색 2.02:1)를 새 토큰으로(text2 7.35:1). 기기 확인은 D3(U-276 · U-269 · U-233 · U-235 ①) |
   | U5b | `feat/app-ui-book-zoom` | 책 화면(씻김 · XXL · 각인 판) · 줌 · 맥락 메뉴 · 사진 표지 평균색 | ✅ 2026-11-30 머지(reviewer 1회 NEEDS_FIXES → 고침 → 2회 승인 · 가드 보강(일찍 돌아감 · 조건 감쌈 · href 배선) — I1 줌 도착 표적을 불러오기 전에도 그린다(서재 href가 제목 · 표지를 싣는다 · 가드 「표적 앞 일찍 돌아가는 갈래 0」) · 움직임 줄이기면 굴림 없이 바로 · 큰 글자 미리보기 카드 높이 · 메타 text2 지적은 이미 text2라 기각) — 책 화면 씻김 머리(표지 XXL = 줌 도착 · 위 가장자리 씻김색) · 제목 22/30 가운데 · 「N 읽었어요」 도착 숫자 굴림 · 분할 키(radiogroup · 고른 칸 = 눌린 칸) · 24 → 채움 「여백에 글쓰기」 + 보조 「읽기 시작」(램프) · 「여백」 섹션 라벨 · 빈 여백 각인 판 56(로그인과 한 부품 `OwlPlate`) · legacy import 0 · 서재 표지 `Link.AppleZoom` 줌 + `Link.Preview` 씻김 카드 + `Link.Menu`(상태 셋 · 여백에 글쓰기) · `theme/wash.ts`(OKLCH 씻김 · 블러해시 DC · 바탕 색조) · `lib/coverTone.ts`(사진 평균색 세션 캐시) · 가드 U-268(줌 출발 · 도착 한 곳씩). 기기 확인은 D3(U-268 · U-250 · U-236 · U-241 · U-232) |
   | U6 | `feat/app-ui-margin-write` | 여백 쓰기(쓰는 창 b · 쓰는 띠 · 질문 시트) | ✅ 2026-11-30 머지(reviewer 1회 NEEDS_FIXES → 고침 — 판 0 끌어올림 78(`liftOf` · onLayout y에 이미 든 위 12를 두 번 세던 것) · 고른 직후 포커스 칸 먼저 · REQ-461 · 462 가드 허용 목록 · [키보드 내리기] 안쪽 12 / 2회 NEEDS_FIXES → 고침 — 키보드 없이 누른 칸이 포커스 칸을 먼저(`onPressIn`) · 내려가면 칸 비움 · 키보드 곡선은 보임이 바뀔 때만 · REQ-462 가드는 함수 몸통만 뺌 · 배선 needle) — `lib/writeMode.ts`(쓰는 모드 규칙 넷) · 쓰는 띠 68 · 옮긴 문장 접힌 줄 · AI 키 키보드면 보조 · 질문 시트 카드 · 동의 시트 새 글자색 · 여백 링크 `openUrl` · legacy 0 → D3. 마이크 키(말로 쓰기)는 이 위 별도 PR(✅ 2026-12-01 `feat/app-margin-voice`) |
@@ -4483,7 +4515,7 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - [ ] (필요해지면) **CloudWatch 알람**(CPU·5xx) 사전 경보 — 증설보다 먼저 할 값싼 안전판.
 - [ ] (필요해지면) **인스턴스 상향** — 병목이 CPU이므로 메모리를 늘리는 t3.medium이 아니라 **c 계열(compute-optimized)**이 맞다.
 
-> 인프라 스펙 근거(현행): `deploy/compose.prod.yaml`(EC2 t3.small 1대에 app 700m·MySQL 600m·Caddy 128m 동거,
+> 인프라 스펙 근거(현행): `deploy/compose.prod.yaml`(Lightsail 2GB 1대 — 2026-12-04 전엔 EC2 t3.small — 에 app 700m·MySQL 600m·Caddy 128m 동거,
 > 스왑 2GB), `application-prod.properties`(Spring Session JDBC), `claude-docs/deploy-ec2.md`.
 >
 > **⚠️ 아래는 ECS Fargate 시절(~2026-07-28) 이력** — §ECS→EC2 이전으로 **전제가 통째로 바뀌었다**.
@@ -4996,6 +5028,7 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
       비용 문제와 수익 문제는 같이 왔을 뿐 한 번에 안 풀린다.
 - 📌 운영 Claude 키는 **2026-09-03 생성**(SSM 버전 1, 이후 변경 없음) — 나흘짜리다. 승인제 + 하루 상한
       + MAU 40이라 지금 총액은 작다. 그런데 **회당 153원**(위 원가 항목)이라 승인제를 푸는 날 터진다.
+      → 2026-12-04 새 키로 바뀌었다(옛 키는 그날까지 401 — T-281).
 - ❌ **「프롬프트를 사용자에게 넘기기」는 기각** — 출력이 앱으로 **돌아와야** 하는 기능(분석·일정)은
       붙여넣기 파싱이라는 새 실패 지점을 만든다. 전사만 성질이 맞는데, 전사는 제일 싼 축이 아니다.
 - ❌ **BYO API 키도 기각** — 40 MAU의 연령 분포(40대 이상 45%)에 키 발급을 시킬 수는 없다.

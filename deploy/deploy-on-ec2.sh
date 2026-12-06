@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# BookTimer 무중단 배포 (EC2 단일 인스턴스, blue-green).
+# BookTimer 무중단 배포 (단일 서버 — Lightsail, blue-green).
 #
-# GitHub Actions가 SSM Send-Command로 EC2에서 이 스크립트를 실행한다.
+# GitHub Actions가 SSM Send-Command로 운영 서버(Lightsail 하이브리드 노드)에서 이 스크립트를 실행한다.
 # 앞단 Caddy가 app-blue·app-green 두 upstream을 active health check로 지켜보므로,
 # **blue-green 전환 자체는 Caddy 설정을 건드릴 필요가 없다** — 새 쪽이 healthy가 되면 Caddy가
 # 알아서 붙이고, 옛 쪽이 사라지면 알아서 뗀다. 그래서 본체는 "반대 색을 띄우고 → 확인되면 옛 색을 지운다" 뿐이다.

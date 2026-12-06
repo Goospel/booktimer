@@ -259,8 +259,8 @@ public class ClaudeStudyAssistant {
             log.warn("Claude {} 요청 거부: {}", kind, e.toString());
             return AiResult.fail(Failure.BAD_INPUT);
         } catch (Exception e) {
-            // 키·본문·사진은 로그에 남기지 않는다(Gemini 선례) — toString만.
-            log.warn("Claude {} 실패: {}", kind, e.toString());
+            // 키·본문·사진은 로그에 남기지 않는다 — 클래스 이름만(OkHttp 헤더 예외 메시지는 키 값을 그대로 싣는다).
+            log.warn("Claude {} 실패: {}", kind, e.getClass().getSimpleName());
             return AiResult.fail(Failure.UNAVAILABLE);
         }
     }

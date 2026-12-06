@@ -4,7 +4,8 @@
 > 현행 정본은 **[deploy-ec2.md](deploy-ec2.md)** 다.
 > 🛑 **2026-08-03: ALB·타깃그룹·ECS 서비스/클러스터·RDS를 전부 삭제했다.** 아래 리소스 생성·운영
 > 절차는 **더 이상 실재하는 인프라를 설명하지 않으니 그대로 따라 하지 말 것**(롤백 경로도 함께 사라졌다).
-> RDS는 최종 스냅샷 `booktimer-db-final-20260803` 으로만 남아 있다.
+> RDS 최종 스냅샷 `booktimer-db-final-20260803`과 ECS 시절 역할(`ecsTaskExecutionRole`)·배포 역할의 ECS·autoscaling 권한·secret
+> `ECS_CLUSTER`·`ECS_SERVICE`도 2026-12-05 지웠다 — 이 문서의 어떤 자원도 이제 계정에 없다.
 > 그럼에도 이 문서를 지우지 않는 이유는 SSM 파라미터 목록·SES 설정처럼 **지금도 유효한 지식**이
 > 섞여 있어서다 — 읽을 때 "ECS/ALB/RDS 부분은 역사"라고 구분해서 볼 것.
 > 배경: 크레딧 고갈로 원가 월 ~$100이 드러남 → EC2 1대(월 ~$30)로 전환. `plan.md` §ECS→EC2 이전.
@@ -665,6 +666,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /booktimer/CLAUDE_API_KEY \
 > 위처럼 `MSYS_NO_PATHCONV=1`을 꼭 얹는다(안 그러면 「없는 파라미터」로 오판한다).
 >
 > 아직 키를 안 넣을 거면 값 `not-configured`로 만들어 두면 된다 — 배포는 통과하고 앱은 폴백으로 뜬다.
+> 그러면 키 감시가 DOWN을 낸다(uptime 「Probe Claude key」 빨강 · 메일) — 키를 일부러 끌 땐 그 단계도 지운다.
 
 확인:
 ```bash
@@ -676,6 +678,23 @@ bash deploy/tests/test-render-env.sh   # SECRET_MAP 매핑 회귀 가드
 ### ③ 배포 후 확인
 승인된 계정으로 `/study` → 백지복습에 글을 쓰고 「저장하고 분석」. 정리·빠진 곳·내일 풀 문제가 뜨면 성공.
 안 되면 서버 로그의 `claude analyze …ms`(성공 시 지연·캐시 토큰) 또는 `Claude 분석 실패: …`를 본다.
+
+### ④ 감시
+서버가 10분마다(첫 회 기동 1분 뒤) 무료 문(`GET /v1/models`)으로 키를 재고, 거절이 두 번 잇달면
+`/api/public/status/claude-key`가 503 → uptime 「Probe Claude key」가 빨개져 메일이 온다(T-281).
+배포 · 키 교체 뒤 2분 안에 서버 로그에 `claude-key-probe UP`이 한 줄 남는다. 거절이면 `claude-key-probe fail http=401`
+→ 10분 뒤 `claude-key-probe DOWN http=401`(① 새 키 → ② `--overwrite` → 재배포). `DOWN no-key`는 SSM 값이 비었다는 뜻이다.
+크레딧 소진은 이 감시가 못 본다.
+
+### ⑤ 금지 — 운영에서 `ANTHROPIC_LOG`를 켜지 않는다
+Claude SDK(`anthropic-java`)는 env `ANTHROPIC_LOG`(`error` · `info` · `debug`)가 있으면 자체 로그를 stderr로 낸다.
+운영 `.env` · `compose.prod.yaml` · SSM 어디에도 넣지 않는다. Claude 장애를 조사할 때도 켜지 않는다.
+- **키가 샌다**: 키에 헤더에 못 싣는 글자(폭 없는 공백 같은 붙여넣기 실수)가 섞이면 SDK가 실패 줄
+  `<-- !! IllegalArgumentException: … in X-Api-Key value: <키>`를 그대로 찍는다. 요청 헤더 줄은 가리지만
+  실패 줄은 안 가린다(2026-12-05 리뷰 재현). 우리 어댑터 로그는 예외 클래스 이름만 남기지만, 이 길은 우리 코드 밖이다.
+- **사용자 글이 샌다**: `debug`는 요청 본문 — 백지복습 글 · 필기 · 책에서 건진 문장 — 을 그대로 찍는다.
+- 조사는 우리 로그(`claude analyze …ms` · `Claude … 실패: <예외 이름>` · `claude-key-probe …`)로 한다.
+  더 필요하면 로컬에서 버리는 키로만 켠다.
 
 ### (선택) 모델 변경
 기본은 `claude-sonnet-5`(`@Value("${booktimer.claude.model:claude-sonnet-5}")`). 코드 수정 없이 바꾸려면
