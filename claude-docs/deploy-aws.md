@@ -648,6 +648,15 @@ Google이 2026년 들어 API 키를 구형 `AIza…`(Traffic key)에서 신형 `
 ⚠️ **키 소비의 실질 분모는 「관리자가 승인한 사용자 수」다** — AI 문 3종은 `/admin`의 「AI 기능 승인」에서
 켜 준 사람만 쓸 수 있고(관리자 본인 포함, 우회 없음), 그 위에 하루 상한(분석 1 · 전사 3 · 일정 3)이 걸린다.
 
+⚠️ **원가 상한** — 공부 분석 · 사진 읽기도 글쓰기 AI와 같은 전역 월 원가 상한(`booktimer.ai.monthly-budget-usd`,
+기본 $100, UTC 달)에 든다. 다 차면 두 탭 Claude AI가 한국 시간 다음 달 1일 09:00까지 503. 이번 달 누적은
+`ai_spend_month` 한 줄(`prod-db-query.sh`로 읽기). **이 값은 SSM으로 못 바꾼다** — `render-env.sh`가 `SECRET_MAP`에
+있는 SSM 파라미터만 `.env`에 쓰고 배포마다 `.env`를 통째로 새로 쓰므로, SSM에 넣어도 무시되고 서버에서 `.env`를
+손으로 고쳐도 다음 배포가 덮어쓴다(전역 하루 상한 `BOOKTIMER_STUDY_AI_DAILY_CAP`도 같다). 사고 때 당장 멈추려면
+① Console → API Keys에서 이 키를 끈다(또는 지운다) — 즉시 · 배포 없음. 두 탭의 호출이 인증 실패로 503이 되고 키
+감시가 DOWN 메일을 낸다(이때는 정상 신호다) ② 길게 끌 거면 SSM `/booktimer/CLAUDE_API_KEY`를 `not-configured`로
+덮어쓰고(`--overwrite`) 재배포한다 — 아래 ②의 끝 인용대로 두 탭이 「꺼져 있어요」로 폴백한다.
+
 ### ① API 키 발급 (외부, 1회)
 <https://console.anthropic.com/> → **API Keys → Create Key**. 발급된 `sk-ant-api03-…`를 복사한다.
 결제 수단이 등록돼 있어야 호출이 된다(무료 티어 없음). 원가 가늠은 설계 §6 「비용·남용 가드」.

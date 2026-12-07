@@ -252,7 +252,9 @@ public class ClaudeWritingAssistant {
     }
 
     /**
-     * 실패의 갈래. 공부 쪽 {@code StudyAi.Failure}를 늘리지 않는다(그쪽 switch 식이 깨진다).
+     * 실패의 갈래 — 글쓰기 전용이다(REFUSED는 이쪽에만 있다). 공부 쪽 {@code StudyAi.Failure}와 합치지 않는다 — 합치면 그쪽
+     * switch 식 셋이 쓰지 않는 갈래를 받는다. NO_RESPONSE는 2026-12-07부터 양쪽에 같은 뜻으로 있다(하루 몫 판정 —
+     * {@code StudyAiUsageService.refundBothUnlessCharged}).
      * NO_RESPONSE = 응답 없이 끝남(시간 초과·IO). UNAVAILABLE = HTTP 오류·max_tokens 중단·파싱 실패.
      */
     public enum Failure { DISABLED, RATE_LIMITED, BAD_INPUT, REFUSED, UNAVAILABLE, NO_RESPONSE }
