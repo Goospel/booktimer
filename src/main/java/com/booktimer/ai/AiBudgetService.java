@@ -35,10 +35,22 @@ public class AiBudgetService {
         this.capMicroUsd = monthlyBudgetUsd.movePointRight(6).longValue();
     }
 
-    /** 이번 UTC 달 누적 &lt; 상한인가 — 상한 0이면 늘 {@code false}(전면 차단). */
+    /** 이번 UTC 달 누적(micro-USD). */
+    public long spent(Instant now) {
+        return repository.findBySpendMonth(month(now)).map(AiSpendMonth::getMicroUsd).orElse(0L);
+    }
+
+    /**
+     * 이번 UTC 달 누적 &lt; 상한인가 — 상한 0이면 늘 {@code false}(전면 차단). 막을 때 경고를 남긴다(전역 하루 상한
+     * StudyAiUsageService.tryConsumeBoth와 같은 자리).
+     */
     public boolean hasRoom(Instant now) {
-        long spent = repository.findBySpendMonth(month(now)).map(AiSpendMonth::getMicroUsd).orElse(0L);
-        return spent < capMicroUsd;
+        long spent = spent(now);
+        if (spent < capMicroUsd) {
+            return true;
+        }
+        log.warn("AI 월 원가 상한 소진 — month={} spent={} cap={} (micro-USD)", month(now), spent, capMicroUsd);
+        return false;
     }
 
     /** 이번 UTC 달 누적에 더한다 — 0 이하는 아무것도 하지 않는다. */

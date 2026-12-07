@@ -1,5 +1,6 @@
 package com.booktimer.study;
 
+import com.booktimer.ai.AiBudgetService;
 import com.booktimer.book.StudyBook;
 import com.booktimer.study.ClaudeStudyAssistant.ImagePart;
 import com.booktimer.study.ClaudeStudyAssistant.RecallAnalysis;
@@ -64,11 +65,16 @@ public class StudyRecallService {
      */
     static final long MAX_IMAGE_BYTES = 3L * 1024 * 1024;
 
+    /** 월 원가 상한(글쓰기와 공용)에 닿았을 때 — 503 본문이 웹 상태줄에 그대로 뜬다(pure.ts errorMessage). */
+    private static final String MONTHLY_BUDGET_EXHAUSTED =
+            "이번 달은 AI 요청이 많아 멈췄어요 — 다음 달 1일 오전 9시(한국 시간)에 다시 열려요";
+
     private final StudyRecallRepository recallRepository;
     private final StudyAiAccessService accessService;
     private final StudyAiUsageService usageService;
     private final ClaudeStudyAssistant assistant;
     private final StudyNoteService noteService;
+    private final AiBudgetService budget;
     private final Clock clock;
 
     public StudyRecallService(StudyRecallRepository recallRepository,
@@ -76,12 +82,14 @@ public class StudyRecallService {
                               StudyAiUsageService usageService,
                               ClaudeStudyAssistant assistant,
                               StudyNoteService noteService,
+                              AiBudgetService budget,
                               Clock clock) {
         this.recallRepository = recallRepository;
         this.accessService = accessService;
         this.usageService = usageService;
         this.assistant = assistant;
         this.noteService = noteService;
+        this.budget = budget;
         this.clock = clock;
     }
 
@@ -149,6 +157,9 @@ public class StudyRecallService {
         // 시각을 한 번만 읽는다 — 사용자 몫·전역 몫이 같은 UTC 날짜 키를 봐야 하고, 선점과 환불이
         // 같은 now로 짝을 이뤄야 한다(둘이 갈리면 환불이 없는 행을 깎아 조용히 아무 일도 안 한다).
         Instant now = clock.instant();
+        if (!budget.hasRoom(now)) { // 하루 몫 선점보다 앞 — 막힐 요청이 몫을 깎았다 되돌리는 일을 만들지 않는다(글쓰기 ⑥과 같은 자리)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, MONTHLY_BUDGET_EXHAUSTED);
+        }
         // switch **식**이라 컴파일러가 망라성을 강제한다 — switch 문으로 두면 Grant에 값이
         // 추가될 때 경고 없이 **그대로 유료 호출로 진행**한다(리뷰 실측: javac -Xlint:all 무경고).
         // 상한을 우회하는 문이 미래의 한 줄 추가로 조용히 열리는 자리다.
@@ -163,6 +174,9 @@ public class StudyRecallService {
 
         AiResult<RecallAnalysis> result = assistant.analyzeRecall(
                 new RecallInput(recall.getSubject(), recall.getScopeText(), recall.getBody(), notes));
+        // 분기 전에 한 번 — 성공 · 실패 모두 응답을 받았으면 돈이 나갔다(0이면 아무것도 안 한다).
+        // 환불보다 앞인 것은 의도다: 가산이 예외면 환불도 건너뛰어, 계량기가 고장 난 채 같은 호출이 되풀이되지 않는다(닫힌 쪽 실패).
+        budget.add(now, result.costMicroUsd());
         if (!result.ok()) {
             usageService.refundBoth(user, now, Kind.ANALYZE);
             throw failure(result.failure());
@@ -220,6 +234,9 @@ public class StudyRecallService {
         }
 
         Instant now = clock.instant();
+        if (!budget.hasRoom(now)) { // 하루 몫 선점보다 앞(analyze와 같은 자리)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, MONTHLY_BUDGET_EXHAUSTED);
+        }
         // switch **식**이라 컴파일러가 망라성을 강제한다 — switch 문으로 두면 Grant에 값이
         // 추가될 때 경고 없이 **그대로 유료 호출로 진행**한다(리뷰 실측: javac -Xlint:all 무경고).
         // 상한을 우회하는 문이 미래의 한 줄 추가로 조용히 열리는 자리다.
@@ -233,6 +250,7 @@ public class StudyRecallService {
         assert granted;
 
         AiResult<Transcript> result = assistant.transcribe(parts);
+        budget.add(now, result.costMicroUsd()); // 분기 전에 한 번 · 환불보다 앞(analyze와 같은 이유)
         if (!result.ok()) {
             usageService.refundBoth(user, now, Kind.TRANSCRIBE);
             throw photoFailure(result.failure());
