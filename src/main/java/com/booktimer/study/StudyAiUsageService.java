@@ -52,16 +52,17 @@ public class StudyAiUsageService {
      * env를 싣지 않아({@code render-env.sh}는 {@code SECRET_MAP}에 있는 SSM 파라미터만 쓴다) 운영 값을 바꾸려면
      * 배포가 필요하다. 당장 멈추는 길은 Console에서 키를 끄는 것이다(deploy-aws.md 12-4).
      *
-     * <p>기본값 50의 근거: 가장 비싼 호출(백지복습 분석, 출력 상한 8,192토큰)이 회당 최악 약 $0.16이라
-     * 최악이 하루 약 $8이다. 현재 실사용은 승인자 1명이라 하루 한 자릿수 — 정상 운영을 건드리지
-     * 않으면서 재앙을 묶는 값이다. 2026-12-07부터는 응답을 받아 돈이 나간 실패도 몫을 써서 이 천장이 실제
+     * <p>기본값 300의 근거(2026-12-07 50에서 올림 — 앱 출시 전, plan.md C14): 50이면 글쓰기 AI(사용자당 하루 20)를
+     * 많이 쓰는 세 명이 그날 모두의 AI를 멈춘다. 300을 다 써도 대부분은 글쓰기(회당 최악 약 $0.004)라 하루 약 $2.5다.
+     * 가장 비싼 공부 분석(회당 최악 약 $0.16)은 승인자만 하루 1회라 몇 건뿐이고, 그 이상은 월 원가 상한
+     * ({@code booktimer.ai.monthly-budget-usd})이 묶는다. 2026-12-07부터는 응답을 받아 돈이 나간 실패도 몫을 써서 이 천장이 실제
      * 지출을 묶는다(응답 없이 끝난 호출은 몫을 돌려받는다 — 그 추정치는 월 원가 상한이 묶는다).
      */
     private final int dailyCap;
 
     public StudyAiUsageService(StudyAiUsageRepository usageRepository,
                                StudyAiDailyTotalRepository dailyTotalRepository,
-                               @Value("${booktimer.study.ai.daily-cap:50}") int dailyCap) {
+                               @Value("${booktimer.study.ai.daily-cap:300}") int dailyCap) {
         this.usageRepository = usageRepository;
         this.dailyTotalRepository = dailyTotalRepository;
         this.dailyCap = dailyCap;
