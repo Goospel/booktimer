@@ -1,4 +1,4 @@
-package com.booktimer.writing;
+package com.booktimer.ai;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;

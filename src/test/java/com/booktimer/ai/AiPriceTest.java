@@ -1,6 +1,6 @@
-package com.booktimer.writing;
+package com.booktimer.ai;
 
-import com.booktimer.writing.ClaudeWritingAssistant.Usage;
+import com.booktimer.ai.AiPrice.Usage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +18,13 @@ class AiPriceTest {
     @DisplayName("REQ-23 · Sonnet 5.5 입력 1,000 · 출력 500 토큰은 7,000 micro-USD")
     void sonnetInputOutput() {
         assertThat(AiPrice.microUsd("claude-sonnet-5-5", new Usage(1_000, 0, 0, 500))).isEqualTo(7_000);
+    }
+
+    @Test
+    @DisplayName("REQ-04 · claude-sonnet-5 입력 1,000 · 출력 500 토큰은 7,000 micro-USD")
+    void sonnet5InputOutput() {
+        // 공부 어댑터 모델 — 표에서 빠지면 모르는 모델(Fable 단가)로 떨어져 빨갛다
+        assertThat(AiPrice.microUsd("claude-sonnet-5", new Usage(1_000, 0, 0, 500))).isEqualTo(7_000);
     }
 
     @Test

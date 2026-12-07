@@ -1,4 +1,4 @@
-package com.booktimer.writing;
+package com.booktimer.ai;
 
 import com.booktimer.common.BaseTimeEntity;
 import jakarta.persistence.Column;
@@ -12,7 +12,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * 글쓰기 AI 월 원가 한 줄 — 「이 UTC 달에 서비스 전체가 쓴 micro-USD」(V103).
+ * Claude AI 월 원가 한 줄 — 글쓰기 + 공부(2026-12-06부터) — 「이 UTC 달에 서비스 전체가 쓴 micro-USD」(V103).
  *
  * <p>{@code StudyAiDailyTotal}과 같은 규율이다: 가산은 조건부 UPDATE(원자적)가 맡고, UNIQUE를 <b>엔티티에도</b> 선언한다
  * (메인 테스트 스위트는 Hibernate가 H2 스키마를 만들어 마이그레이션의 제약을 모른다).

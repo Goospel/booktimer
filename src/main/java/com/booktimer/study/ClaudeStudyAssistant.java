@@ -2,6 +2,8 @@ package com.booktimer.study;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.anthropic.errors.AnthropicIoException;
+import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.errors.BadRequestException;
 import com.anthropic.errors.RateLimitException;
 import com.anthropic.models.messages.Base64ImageSource;
@@ -13,10 +15,13 @@ import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.StructuredMessage;
 import com.anthropic.models.messages.StructuredMessageCreateParams;
 import com.anthropic.models.messages.TextBlockParam;
+import com.booktimer.ai.AiPrice;
+import com.booktimer.ai.AiPrice.Usage;
 import com.booktimer.study.StudyAi.AiResult;
 import com.booktimer.study.StudyAi.Failure;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -51,8 +56,12 @@ public class ClaudeStudyAssistant {
     /** 구멍·복습문제의 최대 개수 — 스무 개짜리 배열이 화면을 덮지 않게 자른다. */
     static final int MAX_LIST_ITEMS = 10;
 
-    private static final long ANALYZE_MAX_TOKENS = 8192;
-    private static final long TRANSCRIBE_MAX_TOKENS = 4096;
+    static final long ANALYZE_MAX_TOKENS = 8192;
+    static final long TRANSCRIBE_MAX_TOKENS = 4096;
+
+    /** Sonnet 5 고해상도 상한(긴 변 2576px)에서 사진 한 장의 최대 토큰 — claude-api 스킬 model-migration.md
+     *  「4784 vs 1568 tokens per image at the limit」(2026-12-06 확인). 공부 모델을 바꾸면 다시 본다. */
+    static final long IMAGE_TOKENS_MAX = 4_784;
 
     /** 한 요청에 넘길 수 있는 사진 수 — 컨트롤러의 400 판정과 <b>같은 상수</b>를 본다. */
     public static final int MAX_IMAGES = 3;
@@ -131,14 +140,20 @@ public class ClaudeStudyAssistant {
      */
     private final AnthropicClient client;
 
+    @Autowired // 생성자가 둘이라 필수 — 빠지면 실제 빈을 만드는 컨텍스트(BooktimerApplicationTests 등)가 깨진다
     public ClaudeStudyAssistant(@Value("${booktimer.claude.api-key:not-configured}") String apiKey,
                                 @Value("${booktimer.claude.model:claude-sonnet-5}") String model) {
+        // 90초 — 분석 한 번이 수십 초 걸릴 수 있고, 요청 스레드가 그동안 기다린다.
+        this(apiKey, model, null, Duration.ofSeconds(90));
+    }
+
+    /** 스텁 HTTP 서버 실측용 — baseUrl · 시간 초과만 바꾼다. */
+    ClaudeStudyAssistant(String apiKey, String model, String baseUrl, Duration timeout) {
         this.model = model;
-        this.client = hasRealKey(apiKey)
-                ? AnthropicOkHttpClient.builder()
+        if (hasRealKey(apiKey)) {
+            AnthropicOkHttpClient.Builder builder = AnthropicOkHttpClient.builder()
                         .apiKey(apiKey)
-                        // 90초 — 분석 한 번이 수십 초 걸릴 수 있고, 요청 스레드가 그동안 기다린다.
-                        .timeout(Duration.ofSeconds(90))
+                        .timeout(timeout)
                         // 재시도 0회. SDK의 재시도는 <b>IO 타임아웃에도</b> 걸려(프로브 실측: 같은
                         // 요청이 서버에 2번 도달) 90초가 실제로는 181초가 되고, 같은 크기의 요청을
                         // 다시 보내는 것이라 성공 확률은 사실상 0인데 지연과 요금만 두 배가 된다.
@@ -149,9 +164,14 @@ public class ClaudeStudyAssistant {
                         // 띄우므로, 기계가 조용히 두 번 긁는 대신 사람이 한 번 더 누른다.
                         // 일정만 따로 떼려면 클라이언트를 하나 더 만들어야 하는데, 설정이 두 곳으로
                         // 갈라지는 값이 이 이득보다 크다(공급자·타임아웃이 늘 같이 움직인다).
-                        .maxRetries(0)
-                        .build()
-                : null;
+                        .maxRetries(0);
+            if (baseUrl != null) {
+                builder.baseUrl(baseUrl);
+            }
+            this.client = builder.build();
+        } else {
+            this.client = null;
+        }
     }
 
     public boolean isEnabled() {
@@ -176,6 +196,8 @@ public class ClaudeStudyAssistant {
         if (!isEnabled() || in == null) {
             return AiResult.fail(Failure.DISABLED);
         }
+        List<String> userBlocks = recallUserBlocks(in);
+        long inputTokens = ANALYZE_SYSTEM.length() + userBlocks.stream().mapToLong(String::length).sum();
         return call("analyze", MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(ANALYZE_MAX_TOKENS)
@@ -187,9 +209,8 @@ public class ClaudeStudyAssistant {
                         .build()))
                 .outputConfig(RecallAnalysis.class)
                 // 멀티블록으로 보내는 것은 인젝션 방어다(recallUserBlocks 주석) — transcribe가 이미 쓰는 길.
-                .addUserMessageOfBlockParams(
-                        recallUserBlocks(in).stream().map(ContentBlockParam::ofText).toList())
-                .build());
+                .addUserMessageOfBlockParams(userBlocks.stream().map(ContentBlockParam::ofText).toList())
+                .build(), inputTokens, ANALYZE_MAX_TOKENS);
     }
 
     /**
@@ -214,7 +235,9 @@ public class ClaudeStudyAssistant {
                     .build()));
         }
         // 지시 블록은 사진 <b>뒤</b>에 둔다 — 모델이 이미지를 먼저 본 뒤 지시를 읽는 순서가 된다.
-        blocks.add(ContentBlockParam.ofText("이 사진들에 적힌 글을 순서대로 옮겨 적어 주세요."));
+        String instruction = "이 사진들에 적힌 글을 순서대로 옮겨 적어 주세요.";
+        blocks.add(ContentBlockParam.ofText(instruction));
+        long inputTokens = TRANSCRIBE_SYSTEM.length() + instruction.length() + images.size() * IMAGE_TOKENS_MAX;
 
         return call("transcribe", MessageCreateParams.builder()
                 .model(model)
@@ -225,7 +248,7 @@ public class ClaudeStudyAssistant {
                         .build()))
                 .outputConfig(Transcript.class)
                 .addUserMessageOfBlockParams(blocks)
-                .build());
+                .build(), inputTokens, TRANSCRIBE_MAX_TOKENS);
     }
 
     /**
@@ -233,31 +256,53 @@ public class ClaudeStudyAssistant {
      *
      * <p>여기 모아 둔 것이 <b>실패의 갈래</b>다: 잘린 응답 · 레이트리밋 · 요청 거부 · 그 밖의 장애.
      * 능력마다 이 사다리를 따로 쓰면 한쪽에서만 429를 500으로 새게 하기 쉽다.
+     *
+     * <p>원가의 갈래: 응답 받음 = usage × 단가(stop_reason 무관) · 응답 없음 = 보수 추정(갈래 {@code NO_RESPONSE}) · HTTP 오류 = 0.
+     *
+     * @param inputTokens 무응답 추정용 입력 토큰 상한(시스템 + user 블록 글자, 사진은 장당 상한)
      */
-    private <T> AiResult<T> call(String kind, StructuredMessageCreateParams<T> params) {
+    private <T> AiResult<T> call(String kind, StructuredMessageCreateParams<T> params, long inputTokens, long maxTokens) {
         long started = System.currentTimeMillis();
         try {
             StructuredMessage<T> message = client.messages().create(params);
+            // 응답을 받았으면 stop_reason과 무관하게 과금된다 — 원가를 먼저 센다.
+            long cost = AiPrice.microUsd(model, new Usage(message.usage().inputTokens(),
+                    message.usage().cacheCreationInputTokens().orElse(0L),
+                    message.usage().cacheReadInputTokens().orElse(0L), message.usage().outputTokens()));
+            logCall(kind, started, message);   // 잘린 응답의 토큰도 로그에 남긴다
 
             // 끝까지 못 쓴 응답(MAX_TOKENS·REFUSAL)은 잘린 결과라 성공으로 치지 않는다.
             Optional<StopReason> stop = message.stopReason();
             if (stop.isPresent() && !StopReason.END_TURN.equals(stop.get())) {
                 log.warn("Claude {} 중단 — stopReason={}", kind, stop.get());
-                return AiResult.fail(Failure.UNAVAILABLE);
+                return AiResult.fail(Failure.UNAVAILABLE, cost);
             }
-            T parsed = message.content().stream()
-                    .flatMap(block -> block.text().stream())
-                    .map(text -> text.text())
-                    .findFirst()
-                    .orElse(null);
-            logCall(kind, started, message);
-            return parsed == null ? AiResult.fail(Failure.UNAVAILABLE) : AiResult.ok(parsed);
-        } catch (RateLimitException e) {
+            try {
+                T parsed = message.content().stream()
+                        .flatMap(block -> block.text().stream())
+                        .map(text -> text.text())
+                        .findFirst()
+                        .orElse(null);
+                return parsed == null ? AiResult.fail(Failure.UNAVAILABLE, cost) : AiResult.ok(parsed, cost);
+            } catch (RuntimeException e) {
+                // 클래스 이름만 — SDK 파싱 예외 메시지는 모델 응답 원문(사용자 글)을 싣는다.
+                log.warn("Claude {} 파싱 실패: {}", kind, e.getClass().getSimpleName());
+                return AiResult.fail(Failure.UNAVAILABLE, cost);
+            }
+        } catch (RateLimitException e) {          // 처리 전 거절 — 원가 0
             log.warn("Claude {} 레이트리밋: {}", kind, e.toString());
             return AiResult.fail(Failure.RATE_LIMITED);
-        } catch (BadRequestException e) {
+        } catch (BadRequestException e) {         // 원가 0
             log.warn("Claude {} 요청 거부: {}", kind, e.toString());
             return AiResult.fail(Failure.BAD_INPUT);
+        } catch (AnthropicServiceException e) {   // 그 밖 HTTP 오류(5xx · 529) — 원가 0
+            log.warn("Claude {} HTTP 오류 {}", kind, e.statusCode());
+            return AiResult.fail(Failure.UNAVAILABLE);
+        } catch (AnthropicIoException e) {
+            // 응답 없이 끝났다(시간 초과 · 연결 끊김) — 서버는 처리했을 수 있어 보수 추정치를 센다(월 누적용 — 하루 몫은 돌려준다).
+            // shortcut: 1자 = 1토큰 가정(글쓰기와 같은 규칙) — 한국어가 더 잘게 쪼개지면 낮게 센다. 무응답이 잦아지면 UTF-8 바이트 수로 올린다.
+            log.warn("Claude {} 응답 없음: {}", kind, e.getClass().getSimpleName());
+            return AiResult.fail(Failure.NO_RESPONSE, AiPrice.estimateMicroUsd(model, inputTokens, maxTokens));
         } catch (Exception e) {
             // 키·본문·사진은 로그에 남기지 않는다 — 클래스 이름만(OkHttp 헤더 예외 메시지는 키 값을 그대로 싣는다).
             log.warn("Claude {} 실패: {}", kind, e.getClass().getSimpleName());
@@ -267,9 +312,10 @@ public class ClaudeStudyAssistant {
 
     /** 지연·캐시 실측(U-6·U-7)의 유일한 계측 지점. 본문·사진은 찍지 않는다. */
     private void logCall(String kind, long startedMillis, StructuredMessage<?> message) {
-        log.info("claude {} {}ms cacheRead={} in={} out={}", kind,
+        log.info("claude {} {}ms cacheRead={} cacheWrite={} in={} out={}", kind,
                 System.currentTimeMillis() - startedMillis,
                 message.usage().cacheReadInputTokens().orElse(0L),
+                message.usage().cacheCreationInputTokens().orElse(0L),
                 message.usage().inputTokens(),
                 message.usage().outputTokens());
     }

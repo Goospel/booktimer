@@ -1,5 +1,6 @@
 package com.booktimer.study;
 
+import com.booktimer.ai.AiBudgetService;
 import com.booktimer.book.StudyBook;
 import com.booktimer.study.ClaudeStudyAssistant.ImagePart;
 import com.booktimer.study.ClaudeStudyAssistant.RecallAnalysis;
@@ -34,7 +35,8 @@ import java.util.Set;
  * 백지복습 유스케이스 — 저장(하루 한 장 upsert)과 분석(승인 · 상한 · 외부 호출 · 환불).
  *
  * <p>{@link #analyze}의 <b>순서가 이 클래스의 설계</b>다:
- * ① 승인 게이트 → ② 대상 확인 → ③ 재분석 차단 → ④ 키 확인 → ⑤ 상한 선점 → ⑥ 외부 호출 → ⑦ 실패면 환불.
+ * ① 승인 게이트 → ② 대상 확인 → ③ 재분석 차단 → ④ 키 확인 → ⑤ 월 원가 상한 → ⑥ 하루 몫 선점 → ⑦ 외부 호출 →
+ * ⑧ 원가 가산 · 확정 원가가 0인 실패만 환불(무응답 · HTTP 오류).
  * 게이트가 맨 앞인 것은 두 가지를 위해서다 — 미승인 사용자에게 「AI가 꺼졌다」가 아니라 「승인이 필요하다」를
  * 말해야 하고, 승인되지 않은 요청이 상한 행을 만들거나 어댑터를 부르면 안 된다.
  *
@@ -64,11 +66,16 @@ public class StudyRecallService {
      */
     static final long MAX_IMAGE_BYTES = 3L * 1024 * 1024;
 
+    /** 월 원가 상한(글쓰기와 공용)에 닿았을 때 — 503 본문이 웹 상태줄에 그대로 뜬다(pure.ts errorMessage). */
+    private static final String MONTHLY_BUDGET_EXHAUSTED =
+            "이번 달은 AI 요청이 많아 멈췄어요 — 다음 달 1일 오전 9시(한국 시간)에 다시 열려요";
+
     private final StudyRecallRepository recallRepository;
     private final StudyAiAccessService accessService;
     private final StudyAiUsageService usageService;
     private final ClaudeStudyAssistant assistant;
     private final StudyNoteService noteService;
+    private final AiBudgetService budget;
     private final Clock clock;
 
     public StudyRecallService(StudyRecallRepository recallRepository,
@@ -76,12 +83,14 @@ public class StudyRecallService {
                               StudyAiUsageService usageService,
                               ClaudeStudyAssistant assistant,
                               StudyNoteService noteService,
+                              AiBudgetService budget,
                               Clock clock) {
         this.recallRepository = recallRepository;
         this.accessService = accessService;
         this.usageService = usageService;
         this.assistant = assistant;
         this.noteService = noteService;
+        this.budget = budget;
         this.clock = clock;
     }
 
@@ -127,7 +136,7 @@ public class StudyRecallService {
      * 그날의 글을 분석한다 — 정리 · 구멍 · 다음날 복습문제.
      *
      * @throws ResponseStatusException 403 미승인 · 404 없음 · 409 이미 분석됨 · 429 오늘 몫 소진 ·
-     *                                 503 AI 꺼짐·응답 없음
+     *                                 503 AI 꺼짐·응답 없음 · 이번 달 원가 상한
      */
     public StudyRecall analyze(User user, LocalDate date) {
         accessService.requireApproved(user); // ① 게이트가 가장 앞 — 키 검사·상한 선점보다 먼저다
@@ -141,7 +150,7 @@ public class StudyRecallService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있어요");
         }
 
-        // ⑤보다 **앞**: 정답지(그 책의 필기)를 먼저 모은다. 상한 선점 뒤로 옮기면, 필기 조회가 실패한
+        // 하루 몫 선점보다 **앞**: 정답지(그 책의 필기)를 먼저 모은다. 상한 선점 뒤로 옮기면, 필기 조회가 실패한
         // 사용자는 분석을 못 받은 채 오늘 몫을 잃는다 — 환불 경로는 어댑터 실패에만 붙어 있어 여기까지
         // 닿지 않는다. 「사용자 몫을 깎기 전에 깎을 값어치가 있는지 확정한다」는 순서 규율이다.
         String notes = notesFor(user, recall);
@@ -149,6 +158,9 @@ public class StudyRecallService {
         // 시각을 한 번만 읽는다 — 사용자 몫·전역 몫이 같은 UTC 날짜 키를 봐야 하고, 선점과 환불이
         // 같은 now로 짝을 이뤄야 한다(둘이 갈리면 환불이 없는 행을 깎아 조용히 아무 일도 안 한다).
         Instant now = clock.instant();
+        if (!budget.hasRoom(now)) { // 하루 몫 선점보다 앞 — 막힐 요청이 몫을 깎았다 되돌리는 일을 만들지 않는다(글쓰기 ⑥과 같은 자리)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, MONTHLY_BUDGET_EXHAUSTED);
+        }
         // switch **식**이라 컴파일러가 망라성을 강제한다 — switch 문으로 두면 Grant에 값이
         // 추가될 때 경고 없이 **그대로 유료 호출로 진행**한다(리뷰 실측: javac -Xlint:all 무경고).
         // 상한을 우회하는 문이 미래의 한 줄 추가로 조용히 열리는 자리다.
@@ -163,15 +175,18 @@ public class StudyRecallService {
 
         AiResult<RecallAnalysis> result = assistant.analyzeRecall(
                 new RecallInput(recall.getSubject(), recall.getScopeText(), recall.getBody(), notes));
+        // 분기 전에 한 번 — 성공 · 실패 모두 응답을 받았으면 돈이 나갔다(0이면 아무것도 안 한다).
+        // 환불보다 앞인 것은 의도다: 가산이 예외면 환불도 건너뛰어, 계량기가 고장 난 채 같은 호출이 되풀이되지 않는다(닫힌 쪽 실패).
+        budget.add(now, result.costMicroUsd());
         if (!result.ok()) {
-            usageService.refundBoth(user, now, Kind.ANALYZE);
+            usageService.refundBothUnlessCharged(user, now, Kind.ANALYZE, result.chargedMicroUsd());
             throw failure(result.failure());
         }
         Optional<RecallAnalysis> analysis = ClaudeStudyAssistant.normalize(result.value());
         if (analysis.isEmpty()) {
-            // 형식은 맞는데 담을 값이 없다 — 저장하면 화면이 빈 칸으로 채워진다. 실패로 취급하고 환불한다.
+            // 형식은 맞는데 담을 값이 없다 — 저장하면 화면이 빈 칸으로 채워진다. 실패로 취급한다 — 몫은 확정 원가가 0일 때만 돌려준다(refundBothUnlessCharged).
             log.warn("Claude 분석 결과가 비어 저장하지 않는다 — user={}", user.getId());
-            usageService.refundBoth(user, now, Kind.ANALYZE);
+            usageService.refundBothUnlessCharged(user, now, Kind.ANALYZE, result.chargedMicroUsd());
             throw failure(Failure.UNAVAILABLE);
         }
         recall.applyAnalysis(analysis.get().summary(), encode(analysis.get().holes()),
@@ -201,15 +216,15 @@ public class StudyRecallService {
     /**
      * 사진에 손으로 쓴 메모를 읽어 <b>텍스트만</b> 돌려준다 — 서버는 사진을 저장하지 않는다.
      *
-     * <p>순서는 {@link #analyze}와 같다: ① 승인 → ② 요청 검증 → ③ 키 → ④ 상한 선점 → ⑤ 호출 →
-     * ⑥ 실패면 환불. 검증이 상한보다 앞인 것은 <b>잘못 만든 요청으로 오늘 몫을 잃지 않게</b> 하기 위해서다.
+     * <p>순서는 {@link #analyze}와 같다: ① 승인 → ② 요청 검증 → ③ 키 → ④ 월 원가 상한 → ⑤ 하루 몫 선점 → ⑥ 호출 →
+     * ⑦ 원가 가산 · 확정 원가가 0인 실패만 환불. 검증이 상한보다 앞인 것은 <b>잘못 만든 요청으로 오늘 몫을 잃지 않게</b> 하기 위해서다.
      *
      * <p><b>여기가 사진의 수명 전부다.</b> 바이트를 메모리로 읽어 {@link ClaudeStudyAssistant.ImagePart}로
      * 옮기고, 호출이 끝나면 참조를 놓는다 — 디스크·DB·객체 저장소 어디에도 쓰지 않고, 반환값에도 담기지
      * 않는다. 저장되는 것은 사용자가 화면에서 확인·수정한 뒤 {@link #save}로 다시 보내는 텍스트뿐이다.
      *
      * @return 읽어 낸 글(사용자 확인 전이라 아직 아무 데도 저장되지 않았다)
-     * @throws ResponseStatusException 403 미승인 · 400 장수·형식·읽기 실패 · 413 용량 · 429 · 503
+     * @throws ResponseStatusException 403 미승인 · 400 장수·형식·읽기 실패 · 413 용량 · 429 · 503(이번 달 원가 상한 포함)
      */
     public Transcript transcribe(User user, List<MultipartFile> images) {
         accessService.requireApproved(user); // ① 게이트가 가장 앞 — 검증·상한·호출보다 먼저다
@@ -220,6 +235,9 @@ public class StudyRecallService {
         }
 
         Instant now = clock.instant();
+        if (!budget.hasRoom(now)) { // 하루 몫 선점보다 앞(analyze와 같은 자리)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, MONTHLY_BUDGET_EXHAUSTED);
+        }
         // switch **식**이라 컴파일러가 망라성을 강제한다 — switch 문으로 두면 Grant에 값이
         // 추가될 때 경고 없이 **그대로 유료 호출로 진행**한다(리뷰 실측: javac -Xlint:all 무경고).
         // 상한을 우회하는 문이 미래의 한 줄 추가로 조용히 열리는 자리다.
@@ -233,15 +251,16 @@ public class StudyRecallService {
         assert granted;
 
         AiResult<Transcript> result = assistant.transcribe(parts);
+        budget.add(now, result.costMicroUsd()); // 분기 전에 한 번 · 환불보다 앞(analyze와 같은 이유)
         if (!result.ok()) {
-            usageService.refundBoth(user, now, Kind.TRANSCRIBE);
+            usageService.refundBothUnlessCharged(user, now, Kind.TRANSCRIBE, result.chargedMicroUsd());
             throw photoFailure(result.failure());
         }
         Optional<Transcript> transcript = ClaudeStudyAssistant.normalize(result.value());
         if (transcript.isEmpty()) {
             // 읽은 글도 없고 「못 읽었다」는 답도 아니다 — 빈 textarea를 「다 읽었다」고 말할 수 없다.
             log.warn("Claude 전사 결과가 비어 돌려주지 않는다 — user={}", user.getId());
-            usageService.refundBoth(user, now, Kind.TRANSCRIBE);
+            usageService.refundBothUnlessCharged(user, now, Kind.TRANSCRIBE, result.chargedMicroUsd());
             throw photoFailure(Failure.UNAVAILABLE);
         }
         return transcript.get();
@@ -292,7 +311,7 @@ public class StudyRecallService {
             case DISABLED -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있어요");
             case RATE_LIMITED -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요");
             case BAD_INPUT -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진을 읽을 수 없어요");
-            case UNAVAILABLE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+            case UNAVAILABLE, NO_RESPONSE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "사진을 읽지 못했어요 — 잠시 후 다시 시도해 주세요");
         };
     }
@@ -318,7 +337,7 @@ public class StudyRecallService {
             case DISABLED -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있어요");
             case RATE_LIMITED -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요");
             case BAD_INPUT -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "이 글은 분석할 수 없어요");
-            case UNAVAILABLE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+            case UNAVAILABLE, NO_RESPONSE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "AI 응답을 받지 못했어요 — 글은 저장돼 있어요");
         };
     }

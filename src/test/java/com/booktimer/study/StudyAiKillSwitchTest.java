@@ -30,7 +30,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
  * <p>재는 것은 둘이고 <b>둘째가 본질</b>이다: ① 503으로 끝나는가 ② <b>어댑터를 안 부르는가(=돈이
  * 안 나가는가)</b>. ①만 재면 「503을 돌려주면서 호출은 했다」가 초록이 된다 — 그건 상한이 아니다.
  *
- * <p>{@code daily-cap=0}은 운영에서 <b>사고 중 전면 차단</b>에 쓰는 값 그대로다(배포 없이 SSM으로 내린다).
+ * <p>{@code daily-cap=0}은 운영에서 <b>사고 중 전면 차단</b>에 쓰는 값 그대로다(운영 .env가 이 env를 싣지 않아 바꾸려면 배포가 필요하다 — deploy-aws.md 12-4).
  */
 @SpringBootTest(properties = "booktimer.study.ai.daily-cap=0")
 @Transactional
