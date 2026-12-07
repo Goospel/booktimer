@@ -1,49 +1,53 @@
-// 공부 탭(앱 UI 개편 U4 — 언어 3.6 iPhone · 3.10 iPad · REQ-457 · 463 · 464). 홈의 계기를 크게 키운 판: 하우징 하나 =
+// 공부 화면(앱 UI 개편 U4 — 언어 3.6 iPhone · 3.10 iPad · REQ-457 · 463 · 464). 탭이 아니라 홈 왼쪽의 층이다 — StudySwitch가 그린다(공부 전환 설계 2026-12-04 · REQ-560).
+// 홈의 계기를 크게 키운 판: 하우징 하나 =
 // 1행(표지 M · 제목 · 저자 ↔ 측정 키 — 측정 전 · 측정 중 같은 자리 · 같은 크기, 라벨 · 램프만 바뀐다) / 그 아래만 교대 —
 // 측정 전 「오늘 공부 …」 + 멈춘 테이프(오늘 누적) · 측정 중 하우징이 아래 시스템 층 위 16까지 차고 시계 묶음(「공부 중」 · 큰 시계 · 오늘 공부)이 가운데 · 테이프 바닥.
 // 측정 중엔 공부 서재가 빠진다. iPad 1144 이상이면 측정 전 두 칸 [하우징 640 | 공부 서재] · 측정 중 하우징이 가운데로 옮겨 간다(판 스프링).
 // 하루 목표 · 연속 · 회당 시간 · 회독은 없다(사용자 결정 — 다이얼 · 목표 눈금 0). 공부 책에는 글쓰기 · 여백 진입을 두지 않는다(v1 §4.1). 진입 직후 덮는 것 0.
 // 한 return — 측정 중 이른 return은 키를 다른 틀에서 다시 만든다(T-256 · REQ-463 가드).
 import { router } from 'expo-router';
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
-import { study } from '../../api/client';
-import type { StudyBook } from '../../api/types';
-import { Cover } from '../../components/Cover';
-import { Appear, useDrawn } from '../../components/gauge/Appear';
-import { Housing } from '../../components/gauge/Housing';
-import { MeasureKey } from '../../components/gauge/MeasureKey';
-import { Readout } from '../../components/gauge/Readout';
-import { Tape } from '../../components/gauge/Tape';
-import { TabScreen } from '../../components/TabScreen';
-import { Badge, Button, Notice, SectionLabel, Txt, useStacked } from '../../components/ui';
-import { animateTo, useReduced } from '../../lib/animate';
-import { durationLabel, objectParticle } from '../../lib/format';
-import { nextMidnightOf, SESSION_CAP_MS } from '../../lib/goalProgress';
-import { haptic } from '../../lib/haptics';
-import { ALREADY_STOPPED, startMeasure, stopMeasure } from '../../lib/measureStart';
-import { measureStore } from '../../lib/measureSync';
-import { transitionFor } from '../../lib/motion';
-import { studyLayout } from '../../lib/studyLayout';
-import { defaultStudyBook, removeStudyBook, studyMeta } from '../../lib/studyShelf';
-import { studyToday } from '../../lib/studyTimer';
-import { useMeasureDashboard } from '../../lib/useMeasureDashboard';
-import { useMeasureShortcut } from '../../lib/useMeasureShortcut';
-import { useWidgetIntent } from '../../lib/useWidgetIntent';
-import { color, cover, layout, space } from '../../theme/tokens';
+import { study } from '../api/client';
+import type { StudyBook } from '../api/types';
+import { animateTo, useReduced } from '../lib/animate';
+import { durationLabel, objectParticle } from '../lib/format';
+import { nextMidnightOf, SESSION_CAP_MS } from '../lib/goalProgress';
+import { haptic } from '../lib/haptics';
+import { ALREADY_STOPPED, BUSY_ELSEWHERE, READING_NOW, startMeasure, stopMeasure } from '../lib/measureStart';
+import { measureStore } from '../lib/measureSync';
+import { transitionFor } from '../lib/motion';
+import { studyLayout } from '../lib/studyLayout';
+import { defaultStudyBook, removeStudyBook, studyMeta } from '../lib/studyShelf';
+import { studyToday } from '../lib/studyTimer';
+import { useMeasureDashboard } from '../lib/useMeasureDashboard';
+import { useMeasureShortcut } from '../lib/useMeasureShortcut';
+import { useWidgetIntent } from '../lib/useWidgetIntent';
+import { color, cover, layout, space } from '../theme/tokens';
+import { Cover } from './Cover';
+import { Appear, useDrawn } from './gauge/Appear';
+import { Housing } from './gauge/Housing';
+import { MeasureKey } from './gauge/MeasureKey';
+import { Readout } from './gauge/Readout';
+import { Tape } from './gauge/Tape';
+import { useStudyOpen } from './StudySwitch';
+import { TabScreen } from './TabScreen';
+import { Badge, Button, Notice, SectionLabel, Txt, useStacked } from './ui';
 
 const HAIR = 0.5;
 
 /** 알림 자리는 둘이고 상태는 하나다 — 시작 · 정지 실패는 하우징 아래, 빼기 실패는 공부 서재 단 맨 위(사양 §8-20). */
 type NoticeState = { message: string; tone?: 'info' | 'error'; at: 'bar' | 'shelf' } | null;
 
-export default function Study() {
+export function Study() {
   // 대시보드 한 번으로 그린다(study 필드). 읽기 · 앞으로 올 때 · 포커스 · 1초 틱 · 자정 · 보내기 알림은 홈과 같은 훅(타이머 오프라인 — 캐시 + 기기 원장),
   // 위젯 · LA는 루트가 같은 값으로 맞춘다(사양 §8-12). 큰 시계도 이 훅의 1초 틱(now)으로 굴린다 — 따로 틱을 돌리지 않는다(U3b 한 틱)
+  // 닫혀 있으면(홈이 보이면) 세 훅이 쉰다 — 다시 읽기 · 위젯 · ⌥P · 알림은 보이는 쪽만(REQ-565)
+  const studyOpen = useStudyOpen();
   const [notice, setNotice] = useState<NoticeState>(null);
-  const { dash, now, loadError, load, gate } = useMeasureDashboard({ mode: 'study', onNotice: (message) => setNotice({ message, at: 'bar' }) });
+  const { dash, now, loadError, load, gate } = useMeasureDashboard({ mode: 'study', onNotice: (message) => setNotice({ message, at: 'bar' }), covered: !studyOpen });
   const [busy, setBusy] = useState(false);
   const [pickedId, setPickedId] = useState<number | null>(null);
   const stacked = useStacked();
@@ -51,6 +55,10 @@ export default function Study() {
 
   const s = dash?.study;
   const measuring = !!s?.hasActiveSession && !!s.activeStartedAt;
+  // 막힘 띠(독서 측정 중 [공부 시작]에서만 나는 글)는 독서 측정이 끝나면 걷는다 — 거르기만 하면 다시 독서를 켰을 때 낡은 막힘 띠가 되살아난다(설계 10절)
+  useEffect(() => {
+    if (!dash?.hasActiveSession) setNotice((n) => (n?.message === BUSY_ELSEWHERE ? null : n));
+  }, [dash?.hasActiveSession]);
 
   // Option+P가 그대로 부르는 처리기 둘(사양 §5.1 — 아래 useMeasureShortcut). 기기 원장에 먼저 적는다(REQ-357) · 700ms 안의 두 번째 누름은 버린다(REQ-372)
   const deps = { store: measureStore, load };
@@ -96,9 +104,9 @@ export default function Study() {
   // 지금 책 — 이른 반환보다 위(아래 단축키 훅이 쓴다)
   const book = s ? defaultStudyBook(s.books, s.recentBookId, pickedId) : null;
   // Option+P = 지금 보이는 측정 버튼(REQ-105): 측정 중 「측정 종료」 · 측정 전 「공부 시작」 · 빈 서재 「책 없이 시간만 재기」
-  useMeasureShortcut({ button: !dash || !s ? null : measuring ? stop : book ? () => start(book.id, book.title) : () => start(null, null), busy, covered: false });
+  useMeasureShortcut({ button: !dash || !s ? null : measuring ? stop : book ? () => start(book.id, book.title) : () => start(null, null), busy, covered: !studyOpen });
   // 위젯 「공부 중」 [측정 종료](위젯 확장 REQ-183 · 타이머 오프라인 REQ-370 — 보이는 대시보드로 판정) — 시작 처리기는 넘기지 않는다(위젯엔 공부 시작 주소가 없다)
-  useWidgetIntent({ mode: 'study', ready: dash !== null, measuring, button: measuring ? stop : null, onAlreadyStopped: () => setNotice({ message: ALREADY_STOPPED, at: 'bar' }) });
+  useWidgetIntent({ mode: 'study', ready: dash !== null, measuring, button: measuring ? stop : null, onAlreadyStopped: () => setNotice({ message: ALREADY_STOPPED, at: 'bar' }), covered: !studyOpen });
 
   // iPad 두 칸(REQ-457) — 서재에 책이 있을 때만(빈 서재는 한 단 안내). 측정이 켜지고 꺼질 때만 하우징이 왼쪽 칸 ↔ 가운데를 옮겨 간다 —
   // 회전 · 분할로 갈래가 바뀌는 순간은 움직이지 않는다. 줄이기면 옮겨 가지 않는다(교대는 opacity만 — 언어 1.8)
@@ -119,7 +127,7 @@ export default function Study() {
 
   if (!dash || !s) {
     return (
-      <TabScreen title="공부" fill={false}>
+      <TabScreen title="공부" fill={false} switchTo="reading">
         <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6] }}>
           {loadError ? (
             <Notice tone="error" message={loadError} action={{ label: '다시 불러오기', onPress: () => void load() }} />
@@ -148,10 +156,13 @@ export default function Study() {
   // 1행의 책 — 측정 중이면 재는 책(책 없이 재면 키만), 측정 전이면 지금 책
   const rowBook = measuring ? s.activeBook : book;
   const gutter = wide ? wide.outer : layout.gutter;
-  const bar = band(measuring ? 'any' : 'bar');
+  // 독서를 재는 중이면 미리 알림(정보 띠 — REQ-576). 그리기는 열림과 무관하다(끄는 동안 층과 함께 들어온다) · 소리 내 읽기만 공부가 열렸을 때.
+  // [공부 시작]을 누르면 같은 자리가 막힘 띠가 된다(띠 하나 — 시안 G-switch 331-341)
+  const pre = !measuring && dash.hasActiveSession ? <Appear late><Notice message={READING_NOW} announce={studyOpen} /></Appear> : null;
+  const bar = band(measuring ? 'any' : 'bar') ?? pre;
 
   return (
-    <TabScreen title="공부" fill={measuring} width={wide?.width} gutter={gutter}>
+    <TabScreen title="공부" fill={measuring} width={wide?.width} gutter={gutter} switchTo="reading">
       <View
         style={{
           flexGrow: measuring ? 1 : 0,
@@ -239,7 +250,7 @@ export default function Study() {
                 </View>
               </View>
             ) : (
-              <Empty today={today > 0 ? todayText : null} notice={band('any')} busy={busy} onAdd={toAdd} onScan={toScan} onBookless={() => void start(null, null)} />
+              <Empty today={today > 0 ? todayText : null} notice={band('any') ?? pre} busy={busy} onAdd={toAdd} onScan={toScan} onBookless={() => void start(null, null)} />
             )}
           </Appear>
         )}

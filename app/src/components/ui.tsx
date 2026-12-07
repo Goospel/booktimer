@@ -2,7 +2,7 @@
 // 다리 파일(계획 D17) — 안 옮긴 화면이 옛 단계 키(D2 · B2 …)를 넘기는 동안 legacy의 type · stageStyle · Stage로 그린다(BRIDGE_NAMES가 잠근다 · U9에서 Stage만).
 // 누름 크기는 레이아웃으로 확보한다 — hitSlop으로 채우지 않는다(REQ-56). 움직이는 값은 transform · opacity뿐(REQ-434).
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { Children, Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Children, Fragment, type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -14,6 +14,7 @@ import {
   Text,
   TextInput,
   type TextInputProps,
+  type TextInstance,
   type TextProps,
   type TextStyle,
   useColorScheme,
@@ -121,7 +122,7 @@ const isLegacy = (v: Stage | LegacyStage): v is LegacyStage => v in type;
 export const fontScales = (v: Stage | LegacyStage) => isLegacy(v) || plexType[v].maxScale > 1;
 
 /** w = 단계 안 굵기 갈래(보조 500 · 600 · 각주 500 …) — 굵기 키 없이 face를 고른다(REQ-470) */
-export function Txt({ v, w, style, ...rest }: TextProps & { v: Stage | LegacyStage; w?: Weight }) {
+export function Txt({ v, w, style, ...rest }: TextProps & { v: Stage | LegacyStage; w?: Weight; ref?: Ref<TextInstance> }) {
   const bold = useBold();
   const old = isLegacy(v);
   const header = v === 'D2' || v === 'M1' || v === 'H1' || v === 'display' || v === 'title';
@@ -502,10 +503,11 @@ export function SectionLabel(p: { label: string; count?: number | string; link?:
 }
 
 // ── 알림 띠(언어 1.7-13) — 흐름 안의 판(화면을 덮는 토스트 대신). 오류면 판 안쪽 왼쪽 막대 2 danger + 경고 원 16 ──
-export function Notice(p: { message: string; tone?: 'info' | 'error'; action?: { label: string; onPress: () => void } }) {
+// announce = 소리 내 읽을까(기본 예) — 늘 그려지는 층의 띠는 그 층이 보일 때만 읽는다(공부 전환 REQ-576)
+export function Notice(p: { message: string; tone?: 'info' | 'error'; action?: { label: string; onPress: () => void }; announce?: boolean }) {
   useEffect(() => {
-    AccessibilityInfo.announceForAccessibility(p.message);
-  }, [p.message]);
+    if (p.announce !== false) AccessibilityInfo.announceForAccessibility(p.message);
+  }, [p.message, p.announce]);
   const error = p.tone === 'error';
   return (
     <View

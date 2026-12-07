@@ -81,6 +81,7 @@ export function GoalDial(p: {
             <ScrollView
               ref={scroll}
               horizontal
+              scrollsToTop={false}
               showsHorizontalScrollIndicator={false}
               snapToInterval={DIAL_CELL}
               decelerationRate="fast"

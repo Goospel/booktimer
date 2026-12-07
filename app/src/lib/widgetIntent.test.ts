@@ -5,11 +5,12 @@ import { parseWidgetUrl, WIDGET_INTENT_TTL_MS, WIDGET_URL, widgetDecision, widge
 
 // 위젯 측정 단추(위젯 확장 설계 REQ-180~183) — 위젯은 서버를 못 불러 앱을 열고, 앱이 그 화면의 측정 처리기를 누른다.
 
-test('REQ-181 · 위젯 주소 셋을 동작 · 모드 · 탭 경로로 읽는다(booktimer · booktimer-dev 스킴 · 끝 / · 쿼리 · 조각 모두)', () => {
+// REQ-567 — stop-study도 route '/'(공부는 길이 아니라 층이다 — 층은 +native-intent가 연다)
+test('REQ-181 · REQ-567 · 위젯 주소 셋을 동작 · 모드 · 경로로 읽는다 — 셋 다 홈 경로(booktimer · booktimer-dev 스킴 · 끝 / · 쿼리 · 조각 모두)', () => {
   expect(parseWidgetUrl('booktimer://widget/start')).toEqual({ action: 'start', mode: 'reading', route: '/' });
   expect(parseWidgetUrl('booktimer://widget/stop-reading')).toEqual({ action: 'stop', mode: 'reading', route: '/' });
-  expect(parseWidgetUrl('booktimer://widget/stop-study')).toEqual({ action: 'stop', mode: 'study', route: '/study' });
-  expect(parseWidgetUrl('booktimer-dev://widget/stop-study')).toEqual({ action: 'stop', mode: 'study', route: '/study' });
+  expect(parseWidgetUrl('booktimer://widget/stop-study')).toEqual({ action: 'stop', mode: 'study', route: '/' });
+  expect(parseWidgetUrl('booktimer-dev://widget/stop-study')).toEqual({ action: 'stop', mode: 'study', route: '/' });
   expect(parseWidgetUrl('booktimer://widget/start/')).toEqual({ action: 'start', mode: 'reading', route: '/' });
   expect(parseWidgetUrl('booktimer://widget/start?x=1')).toEqual({ action: 'start', mode: 'reading', route: '/' });
   expect(parseWidgetUrl('booktimer://widget/stop-reading#a')).toEqual({ action: 'stop', mode: 'reading', route: '/' });
@@ -82,7 +83,7 @@ test('REQ-183 · 판정 네 칸 — 시작+측정 중=none · 시작+측정 전=
 test('REQ-180 · 주소 상수 셋은 해석기와 왕복하고 __expo가 없다', () => {
   expect(parseWidgetUrl(WIDGET_URL.start)).toEqual({ action: 'start', mode: 'reading', route: '/' });
   expect(parseWidgetUrl(WIDGET_URL.stopReading)).toEqual({ action: 'stop', mode: 'reading', route: '/' });
-  expect(parseWidgetUrl(WIDGET_URL.stopStudy)).toEqual({ action: 'stop', mode: 'study', route: '/study' });
+  expect(parseWidgetUrl(WIDGET_URL.stopStudy)).toEqual({ action: 'stop', mode: 'study', route: '/' });
   expect(Object.values(WIDGET_URL)).toHaveLength(3);
   for (const url of Object.values(WIDGET_URL)) expect(url).not.toMatch(/__expo/);
 });

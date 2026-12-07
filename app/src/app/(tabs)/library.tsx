@@ -222,6 +222,7 @@ export default function Library() {
           ) : (
             <ScrollView
               horizontal
+              scrollsToTop={false}
               showsHorizontalScrollIndicator={false}
               style={{ marginTop: space[2] }}
               contentContainerStyle={[gutter, { gap: space[4], alignItems: 'flex-start' }]}
