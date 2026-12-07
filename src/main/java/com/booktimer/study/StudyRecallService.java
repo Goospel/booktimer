@@ -178,14 +178,14 @@ public class StudyRecallService {
         // 환불보다 앞인 것은 의도다: 가산이 예외면 환불도 건너뛰어, 계량기가 고장 난 채 같은 호출이 되풀이되지 않는다(닫힌 쪽 실패).
         budget.add(now, result.costMicroUsd());
         if (!result.ok()) {
-            usageService.refundBoth(user, now, Kind.ANALYZE);
+            usageService.refundBothUnlessCharged(user, now, Kind.ANALYZE, result.chargedMicroUsd());
             throw failure(result.failure());
         }
         Optional<RecallAnalysis> analysis = ClaudeStudyAssistant.normalize(result.value());
         if (analysis.isEmpty()) {
             // 형식은 맞는데 담을 값이 없다 — 저장하면 화면이 빈 칸으로 채워진다. 실패로 취급하고 환불한다.
             log.warn("Claude 분석 결과가 비어 저장하지 않는다 — user={}", user.getId());
-            usageService.refundBoth(user, now, Kind.ANALYZE);
+            usageService.refundBothUnlessCharged(user, now, Kind.ANALYZE, result.chargedMicroUsd());
             throw failure(Failure.UNAVAILABLE);
         }
         recall.applyAnalysis(analysis.get().summary(), encode(analysis.get().holes()),
@@ -252,14 +252,14 @@ public class StudyRecallService {
         AiResult<Transcript> result = assistant.transcribe(parts);
         budget.add(now, result.costMicroUsd()); // 분기 전에 한 번 · 환불보다 앞(analyze와 같은 이유)
         if (!result.ok()) {
-            usageService.refundBoth(user, now, Kind.TRANSCRIBE);
+            usageService.refundBothUnlessCharged(user, now, Kind.TRANSCRIBE, result.chargedMicroUsd());
             throw photoFailure(result.failure());
         }
         Optional<Transcript> transcript = ClaudeStudyAssistant.normalize(result.value());
         if (transcript.isEmpty()) {
             // 읽은 글도 없고 「못 읽었다」는 답도 아니다 — 빈 textarea를 「다 읽었다」고 말할 수 없다.
             log.warn("Claude 전사 결과가 비어 돌려주지 않는다 — user={}", user.getId());
-            usageService.refundBoth(user, now, Kind.TRANSCRIBE);
+            usageService.refundBothUnlessCharged(user, now, Kind.TRANSCRIBE, result.chargedMicroUsd());
             throw photoFailure(Failure.UNAVAILABLE);
         }
         return transcript.get();

@@ -138,9 +138,10 @@ public class WritingAiService {
                 ? assistant.ask(materialBlock)
                 : assistant.follow(materialBlock, prior, cleanFocus, body);
         long cost = cost(step, result, materialBlock, prior, cleanFocus, body);
+        long charged = result.failure() == Failure.NO_RESPONSE ? 0 : cost; // 하루 몫 판정은 응답으로 확정된 원가 — 무응답 추정치는 월 누적에만(Q1 (나))
 
         if (result.failure() != null || result.value() == null) {
-            usageService.refundBoth(user, now, Kind.WRITE);
+            usageService.refundBothUnlessCharged(user, now, Kind.WRITE, charged);
             recordCostOnly(user, storyId, now, cost);
             throw failure(result.failure() == null ? Failure.UNAVAILABLE : result.failure());
         }
@@ -150,7 +151,7 @@ public class WritingAiService {
                 : WritingGuards.follow(result.value(), materialText, body);
         if (guarded.isEmpty()) {
             log.warn("글쓰기 AI 결과가 가드 뒤 비었다 — user={} step={}", user.getId(), step);
-            usageService.refundBoth(user, now, Kind.WRITE);
+            usageService.refundBothUnlessCharged(user, now, Kind.WRITE, charged);
             recordCostOnly(user, storyId, now, cost);
             throw failure(Failure.UNAVAILABLE);
         }

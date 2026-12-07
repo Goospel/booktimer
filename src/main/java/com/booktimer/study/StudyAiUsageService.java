@@ -138,6 +138,17 @@ public class StudyAiUsageService {
     }
 
     /**
+     * 실패한 Claude 호출의 하루 몫 정산 — <b>확정 원가가 0인 실패만</b> 두 몫을 돌려준다(2026-12-07 Q1 (나)).
+     *
+     * @param chargedMicroUsd 응답으로 확정된 원가(usage × 단가) — 0보다 크면 돈이 나갔으니 그 몫은 쓴 것이다.
+     *                        응답 없이 끝난 호출의 추정치는 넣지 않는다(호출부가 0으로 접는다 — 공부 AiResult.chargedMicroUsd() ·
+     *                        글쓰기 charged). 일정(Gemini)은 원가를 세지 않아 {@link #refundBoth}를 그대로 쓴다.
+     */
+    public void refundBothUnlessCharged(User user, Instant now, Kind kind, long chargedMicroUsd) {
+        refundBoth(user, now, kind);
+    }
+
+    /**
      * 선점 결과 — {@code boolean}이 아닌 이유는 <b>거절의 두 갈래가 서로 다른 안내</b>이기 때문이다.
      * 내 몫 소진은 「내일 다시」(429)이고, 전역 소진은 서비스 사정이라 사용자가 고칠 것이 없다(503).
      */

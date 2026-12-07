@@ -62,5 +62,13 @@ public final class StudyAi {
         public boolean ok() {
             return failure == null && value != null;
         }
+
+        /**
+         * 하루 몫 판정에 쓰는 원가 — 응답으로 <b>확정된</b> 원가다. 응답 없이 끝난 호출(NO_RESPONSE)은 청구가 확정되지 않아 0이다
+         * — 그 추정치는 월 누적({@link #costMicroUsd})에만 든다(2026-12-07 Q1 (나) — 사용자가 고른 「응답을 받은 실패」).
+         */
+        public long chargedMicroUsd() {
+            return failure == Failure.NO_RESPONSE ? 0 : costMicroUsd;
+        }
     }
 }
