@@ -16,7 +16,7 @@ export function useMeasureShortcut(p: { button: (() => unknown) | null; busy: bo
     useCallback(() => {
       if (!s.on) return;
       const release = hold();
-      const fresh = repeatGate();
+      const fresh = repeatGate(); // 누르고 있는 반복만 거른다 — 시작 · 정지 뒤 0.7초 창은 처리기의 gate()가 맡는다(REQ-372)
       const off = onMeasureShortcut(() => {
         if (fresh(Date.now())) void target.current?.();
       });
