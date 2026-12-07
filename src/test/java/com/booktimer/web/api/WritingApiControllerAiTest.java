@@ -188,7 +188,7 @@ class WritingApiControllerAiTest {
     void status503() throws Exception {
         given(assistant.ask(anyString())).willReturn(new WritingAiResult<>(null, Failure.NO_RESPONSE, null));
         ask().andExpect(status().isServiceUnavailable())
-                .andExpect(content().string("이번엔 질문을 만들지 못했어요 — 잠시 뒤 다시 눌러 주세요(이번 몫은 돌려 드렸어요)"));
+                .andExpect(content().string("이번엔 질문을 만들지 못했어요 — 잠시 뒤 다시 눌러 주세요"));
 
         given(assistant.isEnabled()).willReturn(false);
         ask().andExpect(status().isServiceUnavailable())

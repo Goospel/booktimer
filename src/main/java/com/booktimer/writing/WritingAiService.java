@@ -54,7 +54,7 @@ public class WritingAiService {
     public static final int FOLLOW_MIN_BODY = 30;
     public static final int FOCUS_MAX = 200;
 
-    static final String FAILED = "이번엔 질문을 만들지 못했어요 — 잠시 뒤 다시 눌러 주세요(이번 몫은 돌려 드렸어요)";
+    static final String FAILED = "이번엔 질문을 만들지 못했어요 — 잠시 뒤 다시 눌러 주세요";
 
     private final StoryRepository storyRepository;
     private final WritingService writingService;

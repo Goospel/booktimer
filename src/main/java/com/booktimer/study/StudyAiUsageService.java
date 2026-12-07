@@ -145,7 +145,9 @@ public class StudyAiUsageService {
      *                        글쓰기 charged). 일정(Gemini)은 원가를 세지 않아 {@link #refundBoth}를 그대로 쓴다.
      */
     public void refundBothUnlessCharged(User user, Instant now, Kind kind, long chargedMicroUsd) {
-        refundBoth(user, now, kind);
+        if (chargedMicroUsd <= 0) {
+            refundBoth(user, now, kind);
+        }
     }
 
     /**

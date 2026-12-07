@@ -213,6 +213,7 @@ class ClaudeWritingAssistantTest {
                 .ask(MATERIAL);
 
         assertThat(r.failure()).isEqualTo(Failure.UNAVAILABLE);
+        assertThat(r.usage()).as("파싱 실패도 응답을 받았다 — 과금되고 하루 몫을 쓴다(REQ-08)").isNotNull();
         assertThat(output.getAll()).as("양성 대조 — 로그가 실제로 잡혔다").contains("파싱 실패");
         assertThat(output.getAll()).doesNotContain("BODYMARKER");
     }
