@@ -7,8 +7,10 @@ import { a11yFlag } from './a11yFlag';
 import type { Transition } from './motion';
 
 // 줄이기 규칙은 transitionFor가 이미 적용했다 — Reanimated 기본값(System)이 opacity 150ms까지 0ms로 끄지 않게 Never
-export function animateTo(sv: SharedValue<number>, to: number, t: Transition): void {
-  if (t.type === 'spring') sv.value = withSpring(to, { ...t.config, reduceMotion: ReduceMotion.Never });
+// 끌기가 UI 스레드에서도 부른다('worklet') · velocity = 놓은 순간 속도(값 단위/초 — 밀어 바꾸기 정착) — 스프링만 쓴다
+export function animateTo(sv: SharedValue<number>, to: number, t: Transition, velocity = 0): void {
+  'worklet';
+  if (t.type === 'spring') sv.value = withSpring(to, { ...t.config, velocity, reduceMotion: ReduceMotion.Never });
   else if (t.type === 'timing') sv.value = withTiming(to, { duration: t.duration, easing: Easing.linear, reduceMotion: ReduceMotion.Never });
   else sv.value = to;
 }

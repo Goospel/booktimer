@@ -281,7 +281,7 @@ export const account = {
   consent: () => request<ConsentView>('/api/app/ai-consent'),
 };
 
-// ── 공부 타이머 · 공부 서재(PR-S1) — 회당 시간 · 회독 문은 부르지 않는다(v1 REQ-98 — 금지 표). 공부 탭은 대시보드 study로 그린다 ──
+// ── 공부 타이머 · 공부 서재(PR-S1) — 회당 시간 · 회독 문은 부르지 않는다(v1 REQ-98 — 금지 표). 공부 화면은 대시보드 study로 그린다 ──
 export const study = {
   stop: () => request<unknown>('/api/study/stop', { body: {}, timeoutMs: MEASURE_TIMEOUT_MS }),
   finish: (b: FinishBody) => request<FinishResult>('/api/study/finish', { body: b, timeoutMs: MEASURE_TIMEOUT_MS }),

@@ -19,6 +19,7 @@ import { Readout } from '../../components/gauge/Readout';
 import { StreakBars } from '../../components/gauge/StreakBars';
 import { Tape } from '../../components/gauge/Tape';
 import { Icon } from '../../components/Icon';
+import { StudyHint, useStudyOpen } from '../../components/StudySwitch';
 import { TabScreen } from '../../components/TabScreen';
 import { Button, Notice, Row, RowGroup, SectionLabel, Swap, Txt, useStacked } from '../../components/ui';
 import { dialSegments, headerDateLabel, smallTextParts, streakBars, tickHaptic } from '../../lib/gauge';
@@ -40,9 +41,10 @@ type NoticeState = { message: string; tone?: 'info' | 'error' } | null;
 
 export default function Home() {
   // 읽기 · 앞으로 올 때 · 포커스 · 1초 틱 · 자정 · 보내기 알림은 훅이 한다(타이머 오프라인 — 캐시 + 기기 원장으로 오프라인에서도 그리고 잰다).
-  // 위젯 · LA · 알림은 루트가 맞춘다
+  // 위젯 · LA · 알림은 루트가 맞춘다. 공부 층이 덮고 있으면 세 훅이 쉰다(REQ-565)
+  const studyOpen = useStudyOpen();
   const [notice, setNotice] = useState<NoticeState>(null);
-  const { dash, now, rolled, cached, loadError, load, gate } = useMeasureDashboard({ mode: 'reading', onNotice: (message) => setNotice({ message }) });
+  const { dash, now, rolled, cached, loadError, load, gate } = useMeasureDashboard({ mode: 'reading', onNotice: (message) => setNotice({ message }), covered: studyOpen });
   const [busy, setBusy] = useState(false);
   const [posts, setPosts] = useState<BlogPostRow[] | null>(null); // null = 아직 못 읽음(줄 · 빈 문구 없음 — F1 §4.1-3)
   const stacked = useStacked();
@@ -76,7 +78,7 @@ export default function Home() {
   async function stop() {
     if (busy || !gate()) return;
     setBusy(true);
-    setNotice(null); // 앞 실패 띠(오프라인)가 이번 정지 성공 뒤에 남지 않게 — 공부 탭과 같다
+    setNotice(null); // 앞 실패 띠(오프라인)가 이번 정지 성공 뒤에 남지 않게 — 공부 화면과 같다
     const r = await stopMeasure({ ...deps, serverStop: reading.stop }, 'reading');
     if (!r.error) haptic('rigid');
     if (r.error) setNotice({ message: r.error, tone: 'error' });
@@ -89,9 +91,9 @@ export default function Home() {
   const box = dash && measuring ? homeBox(dash, true) : rest;
   // Option+P · 위젯 = 지금 보이는 측정 버튼(REQ-105 · REQ-274): 측정 중 박스 [측정 종료] · 빈 홈 「책 없이 시간만 재기」 · 측정 전 박스 [읽기 시작]
   const measureButton = !dash || !progress ? null : measuring ? stop : rest === null ? () => start(null, null) : () => start(rest.bookId, rest.title);
-  useMeasureShortcut({ button: measureButton, busy, covered: false }); // 홈엔 시트가 없다(목표 시트는 서재로 — J66)
+  useMeasureShortcut({ button: measureButton, busy, covered: studyOpen }); // 홈엔 시트가 없다(목표 시트는 서재로 — J66) · 덮는 것은 공부 층뿐
   // 위젯 [읽기 시작] · [측정 종료](위젯 확장 REQ-183 · 타이머 오프라인 REQ-370) — 보이는 대시보드로 판정해 같은 버튼을 누른다
-  useWidgetIntent({ mode: 'reading', ready: dash !== null, measuring, button: measureButton, onAlreadyStopped: () => setNotice({ message: ALREADY_STOPPED }) });
+  useWidgetIntent({ mode: 'reading', ready: dash !== null, measuring, button: measureButton, onAlreadyStopped: () => setNotice({ message: ALREADY_STOPPED }), covered: studyOpen });
 
   // 오늘 누적이 바뀐 관측마다 — 달성 글(goalNoticeStep — REQ-178 · 371) · 다이얼 새 칸 · 달성 햅틱(tickHaptic — 달성 success는 그 글이 났을 때만 · 한 순간 하나 pickOne).
   // 처음 읽은 값 · 굴린 값(지난날 기준) · 디스크 값으로는 판정하지 않는다 — 그다음 새 값이 다시 「처음 읽은 값」이다. 목표 0엔 달성이 없다.
@@ -109,8 +111,8 @@ export default function Home() {
     wasSeconds.current = rolled || cached ? null : progress.todaySeconds;
     if (moments.includes('dialSegment')) setKick((k) => k + 1);
     const m = pickOne(moments);
-    if (m && focused) haptic(kindOf(m));
-    if (step.message && box && focused) setGoalNote(step.message);
+    if (m && focused && !studyOpen) haptic(kindOf(m));
+    if (step.message && box && focused && !studyOpen) setGoalNote(step.message);
     else if (step.message) setNotice({ message: step.message });
   }, [progress?.todaySeconds, progress?.filled, progress?.streak, rolled, cached]);
   useEffect(() => {
@@ -121,7 +123,7 @@ export default function Home() {
 
   if (!dash || !progress) {
     return (
-      <TabScreen title="오늘" line={<DateLine now={now} streak={null} />}>
+      <TabScreen title="오늘" line={<DateLine now={now} streak={null} />} switchTo="study" aside={<StudyHint />}>
         <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6] }}>
           {loadError ? (
             <Notice tone="error" message={loadError} action={{ label: '다시 불러오기', onPress: () => void load() }} />
@@ -142,10 +144,10 @@ export default function Home() {
   const text = boxGoalText(goalArgs);
   const label = boxGoalLabel(goalArgs);
   const elapsed = startedAt === null ? null : Math.min(now - startedAt, SESSION_CAP_MS) / 1000;
-  const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} /> : null;
+  const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} announce={!studyOpen} /> : null; // 공부 층에 덮인 동안은 소리 내지 않는다(REQ-576)
   // 한 return — 갈래마다 다른 틀이면 fiber 재사용 함정(T-256). 알림 칸은 하나이고 자리만 둘이다(박스가 있으면 박스 바로 아래 — F1 §4.1-1)
   return (
-    <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs)} late={drawn} />}>
+    <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs)} late={drawn} />} switchTo="study" aside={<StudyHint />}>
       <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6], gap: space[4] }}>
         {box ? (
           <Box box={box} text={text} label={label} elapsed={elapsed} busy={busy} stacked={stacked} today={progress.todaySeconds} goal={dash.todayGoalSeconds} kick={kick} goalNote={goalNote} onMeasure={() => void measureButton?.()} />

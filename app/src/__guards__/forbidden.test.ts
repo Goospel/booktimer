@@ -501,7 +501,7 @@ test('REQ-364 · 로그아웃 · 탈퇴는 가게를 닫은 뒤 칸을 지우고
 // 타이머 오프라인 T2 — 첫 줄에 시간 문(gate — REQ-372)이 붙었다. 문은 아래 WIRES가 따로 잠그고, 여기는 「지운다」만 본다(정규식은 그 한 군데만 넓혔다).
 const STOP_CLEARS = /async function stop\(\) \{\s*if \(busy(?: \|\| !gate\(\))?\) return;\s*setBusy\(true\);\s*setNotice\(null\);\s*const r = await stopMeasure\(/;
 test('기기 확인 2026-11-03 · 홈 · 공부의 [측정 종료]는 이전 안내를 지우고 시작한다(옛 홈 꼴을 심으면 잡힌다)', () => {
-  for (const rel of [join('app', '(tabs)', 'index.tsx'), join('app', '(tabs)', 'study.tsx')]) {
+  for (const rel of [join('app', '(tabs)', 'index.tsx'), join('components', 'Study.tsx')]) {
     expect(STOP_CLEARS.test(srcOf(rel))).toBe(true);
   }
   const old = 'async function stop() {\n    if (busy) return;\n    setBusy(true);\n    const r = await stopMeasure({ stop: reading.stop, reload: load });';
@@ -614,11 +614,11 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: 'M10b 책 없는 여백 = bookless 결과', rel: LIBRARY, needle: '.then(setBookless', n: 1, mutant: '.then(() => setBookless([])' },
   // 타이머 오프라인 T2 — 시작 · 정지의 시간 문(REQ-372) · 다른 모드 재는 중 판정(REQ-357 — 보이는 대시보드) · 위젯 판정 계기(REQ-370)
   { id: 'REQ-372 홈 시작 · 정지 = gate()', rel: join('app', '(tabs)', 'index.tsx'), needle: 'if (busy || !gate()) return;', n: 2, mutant: 'if (busy) return;' },
-  { id: 'REQ-372 공부 시작 · 정지 = gate()', rel: join('app', '(tabs)', 'study.tsx'), needle: 'if (busy || !gate()) return;', n: 2, mutant: 'if (busy) return;' },
+  { id: 'REQ-372 공부 시작 · 정지 = gate()', rel: join('components', 'Study.tsx'), needle: 'if (busy || !gate()) return;', n: 2, mutant: 'if (busy) return;' },
   { id: 'REQ-357 홈 시작 막힘 = 보이는 공부 측정', rel: join('app', '(tabs)', 'index.tsx'), needle: 'blocked: !!dash?.study.hasActiveSession', n: 1, mutant: 'blocked: false' },
-  { id: 'REQ-357 공부 시작 막힘 = 보이는 독서 측정', rel: join('app', '(tabs)', 'study.tsx'), needle: 'blocked: !!dash?.hasActiveSession', n: 1, mutant: 'blocked: false' },
+  { id: 'REQ-357 공부 시작 막힘 = 보이는 독서 측정', rel: join('components', 'Study.tsx'), needle: 'blocked: !!dash?.hasActiveSession', n: 1, mutant: 'blocked: false' },
   { id: 'REQ-370 홈 위젯 판정 = 보이는 대시보드', rel: join('app', '(tabs)', 'index.tsx'), needle: 'ready: dash !== null', n: 1, mutant: 'ready: true' },
-  { id: 'REQ-370 공부 위젯 판정 = 보이는 대시보드', rel: join('app', '(tabs)', 'study.tsx'), needle: 'ready: dash !== null', n: 1, mutant: 'ready: true' },
+  { id: 'REQ-370 공부 위젯 판정 = 보이는 대시보드', rel: join('components', 'Study.tsx'), needle: 'ready: dash !== null', n: 1, mutant: 'ready: true' },
   // 로그아웃 확인은 기기 원장(진행 중 · 보낼 측정)도 센다 — 서버가 모르는 측정이 확인 없이 지워지지 않게(REQ-364 · D6 문구)
   { id: 'REQ-364 로그아웃 확인 = 원장 isDirty', rel: join('app', '(tabs)', 'settings.tsx'), needle: '(isDirty(measureStore.get()?.ledger) ? 1 : 0)', n: 1, mutant: '0' },
   { id: 'REQ-364 로그아웃 확인 문구(D6)', rel: join('app', '(tabs)', 'settings.tsx'), needle: "'이 기기에만 있는 저장 안 된 글이나 측정 기록이 있어요 — 로그아웃하면 지워져요'", n: 1, mutant: "'이 기기에만 있는 저장 안 된 글이 있어요 — 로그아웃하면 지워져요'" },
@@ -631,7 +631,7 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
     mutant: 'pending: async () => (await flushMeasures().catch(() => undefined), userId === null ? 0 : await pendingAll(AsyncStorage, userId)) + (isDirty(measureStore.get()?.ledger) ? 1 : 0),',
   },
   { id: 'REQ-370 위젯 요청이 걸리는 순간 판정 = version 구독', rel: join('lib', 'useWidgetIntent.ts'), needle: 'useSyncExternalStore(widgetIntent.subscribe, widgetIntent.version)', n: 1, mutant: '0' },
-  { id: 'REQ-370 위젯 판정 효과 계기에 version', rel: join('lib', 'useWidgetIntent.ts'), needle: '}, [version, p.ready, focused]);', n: 1, mutant: '}, [p.ready, focused]);' },
+  { id: 'REQ-370 위젯 판정 효과 계기에 version', rel: join('lib', 'useWidgetIntent.ts'), needle: '}, [version, p.ready, focused, p.covered]);', n: 1, mutant: '}, [p.ready, focused, p.covered]);' },
   { id: 'REQ-366 포커스된 측정 탭만 알림을 가져간다', rel: join('lib', 'useMeasureDashboard.ts'), needle: 'if (!focused) return;', n: 1, mutant: '' },
   { id: 'REQ-372 훅의 시간 문 = TOGGLE_GAP_MS', rel: join('lib', 'useMeasureDashboard.ts'), needle: 'repeatGate(TOGGLE_GAP_MS)', n: 1, mutant: 'repeatGate(0)' },
   { id: 'REQ-378 화면 보이는 값 = confirmedOf(가게)', rel: join('lib', 'useMeasureDashboard.ts'), needle: 'confirmedOf(snap)', n: 1, mutant: 'true' },
@@ -1002,8 +1002,8 @@ test('REQ-475 · 측정 Rigid는 성공한 뒤에만 — 홈 · 공부 start · 
   const sites: [string, string, string, string][] = [
     [join('app', '(tabs)', 'index.tsx'), 'async function start(', 'await startMeasure(', 'if (!r.error)'],
     [join('app', '(tabs)', 'index.tsx'), 'async function stop(', 'await stopMeasure(', 'if (!r.error)'],
-    [join('app', '(tabs)', 'study.tsx'), 'async function start(', 'await startMeasure(', 'if (!r.error)'],
-    [join('app', '(tabs)', 'study.tsx'), 'async function stop(', 'await stopMeasure(', 'if (!r.error)'],
+    [join('components', 'Study.tsx'), 'async function start(', 'await startMeasure(', 'if (!r.error)'],
+    [join('components', 'Study.tsx'), 'async function stop(', 'await stopMeasure(', 'if (!r.error)'],
     [BOOK, 'async function startReading(', 'await startFromBook(', 'if (r.started)'],
   ];
   for (const [rel, head, wait, cond] of sites) {
@@ -1115,9 +1115,11 @@ const accessoryOk = (layout: string, acc: string) =>
   /\{acc \? \(\s*<NativeTabs\.BottomAccessory>\s*<Accessory acc=\{acc\} \/>/.test(layout) &&
   layout.includes('minimizeBehavior="onScrollDown"') &&
   acc.includes('accessoryOf(effectiveDashboard(') &&
-  acc.includes('onPress={() => router.navigate(acc.href)}') && // 누르면 측정 중인 탭으로(REQ-477 — U3b 리뷰 2 Minor 2)
+  // 누르면 측정 중인 쪽으로(REQ-477 — U3b 리뷰 2 Minor 2 · REQ-566: 공부는 층을 연다 — 어느 탭에서든)
+  acc.includes("onPress={() => (acc.mode === 'study' ? studySwitch.set(true) : router.navigate('/'))}") &&
+  acc.includes("accessibilityHint={acc.mode === 'reading' ? '홈을 열어요' : '공부를 열어요'}") &&
   !/stopMeasure|측정 종료/.test(acc);
-test('REQ-477 · 액세서리는 측정 중일 때만 · 탭 최소화 onScrollDown · 액세서리에 측정 종료 0(늘 다는 견본 · 종료 단추 견본은 잡힌다)', () => {
+test('REQ-477 · REQ-566 · 액세서리는 측정 중일 때만 · 탭 최소화 onScrollDown · 누르면 독서 = 홈 · 공부 = 공부 층 · 측정 종료 0(늘 다는 견본 · 종료 단추 · 늘 홈 견본은 잡힌다)', () => {
   const layout = srcOf(join('app', '(tabs)', '_layout.tsx'));
   const acc = srcOf(join('components', 'Accessory.tsx'));
   expect(accessoryOk(layout, acc)).toBe(true);
@@ -1125,7 +1127,8 @@ test('REQ-477 · 액세서리는 측정 중일 때만 · 탭 최소화 onScrollD
   expect(accessoryOk(cut(layout, 'minimizeBehavior="onScrollDown"', ''), acc)).toBe(false);
   expect(accessoryOk(layout, `${acc}\n<Button kind="text" label="측정 종료" onPress={() => void stopMeasure(deps, 'reading')} />`)).toBe(false);
   expect(accessoryOk(layout, cut(acc, 'accessoryOf(effectiveDashboard(', 'accessoryOf(('))).toBe(false); // 보이는 대시보드를 건너뜀
-  expect(accessoryOk(layout, cut(acc, 'router.navigate(acc.href)', "router.navigate('/')"))).toBe(false); // 늘 홈으로
+  expect(accessoryOk(layout, cut(acc, "(acc.mode === 'study' ? studySwitch.set(true) : router.navigate('/'))", "router.navigate('/')"))).toBe(false); // 늘 홈으로
+  expect(accessoryOk(layout, cut(acc, "'공부를 열어요'", "'공부 탭을 열어요'"))).toBe(false); // 옛 힌트
 });
 
 // 하우징 안 달성 알림의 글은 lib 하나(REQ-178 — goalNoticeStep → goalBody) — 홈 · 테이프가 달성 글을 짓지 않는다
@@ -1264,7 +1267,7 @@ test('U3c · 측정 키 라벨 · 작은 글 · 판독값 교대는 Swap 하나 
 // 틀 return은 둘(불러오는 중 · 화면) — 측정 중 이른 return으로 다른 틀을 그리면 키가 다른 자리에서 다시 생긴다(T-256 · 엄지가 키를 다시 찾는다).
 // 키는 홈과 같은 MeasureKey(측정 전 라벨만 「공부 시작」) — 라벨 · 램프 두 겹 교대(언어 1.7-2 · U3c)가 그 한 파일에서 홈 · 공부에 함께 닿는다(Button을 직접 쓰면 공부만 빠진다 — U4 리뷰 I1).
 // 하우징 · 그것을 옮기는 판에 key가 붙으면 측정이 켜지고 꺼질 때 다시 생긴다(같은 fiber가 아니다 — T-256 · U4 리뷰 M2).
-const STUDY = join('app', '(tabs)', 'study.tsx');
+const STUDY = join('components', 'Study.tsx');
 const STUDY_KEY = '<MeasureKey measuring={measuring} busy={busy} label="공부 시작"';
 const studyOneRow = (s: string) =>
   count(s, '<Housing') === 1 &&
@@ -1486,6 +1489,159 @@ test('D1 · 앱 소스에 Linking.openURL( 직접 호출 0 — openUrl로만(심
   for (const rel of [join('app', '(tabs)', 'settings.tsx'), join('app', '(auth)', 'login.tsx'), join('app', 'account-delete.tsx'), NOTE]) {
     expect([rel, count(srcOf(rel), 'openUrl(') > 0]).toEqual([rel, true]); // 링크가 있던 화면이 실제로 openUrl을 쓴다 — 링크를 지워 초록이 되지 않게
   }
+});
+
+// ── 공부 전환 ──
+// 공부 탭을 없애고 홈에서 왼→오로 밀어 공부 층을 연다(설계 2026-12-04 study-swipe-switch 개정 3 · 9절 6). 끌기 · 층 · 훅 연결은 하니스가 돌리지 않으므로 글자로 잠근다
+const SWITCH = join('components', 'StudySwitch.tsx');
+const TAB_SCREEN = join('components', 'TabScreen.tsx');
+const TABS = join('app', '(tabs)', '_layout.tsx');
+const DASH_HOOK = join('lib', 'useMeasureDashboard.ts');
+const WIDGET_HOOK = join('lib', 'useWidgetIntent.ts');
+
+test('REQ-560 · 탭 트리거는 index · library · settings 셋 · 공부 탭 파일은 없다(study 트리거를 심으면 잡힌다)', () => {
+  const triggers = (s: string) => [...s.matchAll(/<NativeTabs\.Trigger name="([^"]+)"/g)].map((m) => m[1]);
+  const s = srcOf(TABS);
+  expect(triggers(s)).toEqual(['index', 'library', 'settings']);
+  expect(triggers(cut(s, '<NativeTabs.Trigger name="settings">', '<NativeTabs.Trigger name="study"></NativeTabs.Trigger><NativeTabs.Trigger name="settings">'))).toContain('study');
+  expect(ALL.some((f) => f.rel === join('app', '(tabs)', 'study.tsx'))).toBe(false);
+  expect(count(s, '<StudySwitch study={<Study />}>')).toBe(1); // 덮개가 NativeTabs를 감싼다(StudySwitch는 Study를 import하지 않는다 — 순환 0)
+});
+
+// 공부는 길이 아니라 층이다 — 앱 소스에 '/study' 경로 글자가 없다(위젯 stop-study · 서재 ?shelf=study · /api/study는 걸리지 않는다)
+const STUDY_ROUTE: Row = { id: 'REQ-573', pattern: /['"`]\/study\b/, skip: [], planted: "router.navigate('/study')", strip: true };
+test("REQ-573 · 앱 소스에 '/study' 경로 0 · 심은 router.navigate('/study')는 잡히고 stop-study · ?shelf=study · /api/study는 안 걸린다", () => {
+  expect(hits(STUDY_ROUTE)).toEqual([]);
+  expect(hits(STUDY_ROUTE, [{ rel: join('app', 'planted.tsx'), text: STUDY_ROUTE.planted }])).toHaveLength(1);
+  expect(hits(STUDY_ROUTE, [{ rel: join('app', 'planted.tsx'), text: "const STOP = 'booktimer://widget/stop-study'; router.push('/library?shelf=study'); request('/api/study/books');" }])).toEqual([]);
+});
+
+const GESTURE_ROOT = /<GestureHandlerRootView style=\{\{ flex: 1 \}\}>\s*<Stack /;
+test('REQ-572 · REQ-574 · 루트가 Stack을 GestureHandlerRootView로 감싸고 · 로그인 화면이 되면 공부를 닫는다(빼면 잡힌다)', () => {
+  const root = srcOf(join('app', '_layout.tsx'));
+  expect(GESTURE_ROOT.test(root)).toBe(true);
+  expect(GESTURE_ROOT.test(cut(root, '<GestureHandlerRootView style={{ flex: 1 }}>', '<View style={{ flex: 1 }}>'))).toBe(false);
+  const CLOSE = /void clearSurfaces\(\);\s*studySwitch\.set\(false\);/;
+  expect(CLOSE.test(root)).toBe(true);
+  expect(CLOSE.test(cut(root, 'studySwitch.set(false);', ''))).toBe(false);
+  expect(SIGNED_OUT.test(root)).toBe(true); // 옆 가드(REQ-364)의 꼴이 그대로다
+});
+
+const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant: string }[] = [
+  // 덮인 쪽은 쉰다 — 다시 읽기 · 위젯 · 알림을 보이는 쪽만(REQ-565). Study.tsx는 covered 변수를 두지 않는다(줄임 꼴이면 needle이 0)
+  { id: 'REQ-565 홈은 덮이면 쉰다', rel: HOME, needle: 'covered: studyOpen', n: 3, mutant: 'covered: false' },
+  { id: 'REQ-565 공부는 닫히면 쉰다', rel: STUDY, needle: 'covered: !studyOpen', n: 3, mutant: 'covered: false' },
+  { id: 'REQ-565 읽기는 덮이지 않았을 때만', rel: DASH_HOOK, needle: 'if (!covered.current) void load();', n: 1, mutant: 'void load();' },
+  { id: 'REQ-565 덮임 ref = p.covered', rel: DASH_HOOK, needle: 'covered.current = !!p.covered;', n: 1, mutant: 'covered.current = false;' },
+  { id: 'REQ-565 자정 다시 읽기도 덮이지 않았을 때만', rel: DASH_HOOK, needle: 'if (rolled && inflight.current === 0 && !covered.current) void load();', n: 1, mutant: 'if (rolled && inflight.current === 0) void load();' },
+  { id: 'REQ-565 덮인 홈은 햅틱을 내지 않는다', rel: HOME, needle: 'if (m && focused && !studyOpen) haptic(kindOf(m));', n: 1, mutant: 'if (m && focused) haptic(kindOf(m));' },
+  { id: 'REQ-565 앞으로 올 때 읽기', rel: DASH_HOOK, needle: "s === 'active' && read()", n: 1, mutant: "s === 'active' && void load()" },
+  { id: 'REQ-565 포커스 읽기', rel: DASH_HOOK, needle: 'useFocusEffect(useCallback(() => read(), [read]));', n: 1, mutant: 'useFocusEffect(useCallback(() => void load(), [load]));' },
+  { id: 'REQ-565 걷힐 때 한 번 읽기', rel: DASH_HOOK, needle: 'if (wasCovered.current && !p.covered) void load();', n: 1, mutant: '' },
+  { id: 'REQ-565 알림은 덮이지 않은 쪽만', rel: DASH_HOOK, needle: 'if (p.covered) return;', n: 1, mutant: '' },
+  { id: 'REQ-565 알림 계기에 covered', rel: DASH_HOOK, needle: '}, [noticeVersion, focused, p.covered]);', n: 1, mutant: '}, [noticeVersion, focused]);' },
+  { id: 'REQ-565 위젯은 덮이지 않은 쪽만', rel: WIDGET_HOOK, needle: 'if (!p.ready || !focused || p.covered) return;', n: 1, mutant: 'if (!p.ready || !focused) return;' },
+  // 끌기(REQ-562 · 563) — 단위 테스트는 함수만 본다 · 부르는 자리를 이것이 잠근다
+  { id: 'REQ-562 활성 때 이동을 뺀다', rel: SWITCH, needle: 'progressOf(start.value, e.translationX, tx0.value, w.value)', n: 1, mutant: 'progressOf(start.value, e.translationX, 0, w.value)' },
+  { id: 'REQ-562 닿는 순간 · 활성 순간 정착을 멈춘다', rel: SWITCH, needle: 'cancelAnimation(p);', n: 2, mutant: '' },
+  { id: 'REQ-562 활성 없이 끝난 손만 되돌린다', rel: SWITCH, needle: 'if (!active.value && p.value !== target.value)', n: 1, mutant: 'if (p.value !== target.value)' },
+  { id: 'REQ-562 층은 왼쪽 밖에서 닫힌다', rel: SWITCH, needle: '(p.value - 1) * w.value', n: 1, mutant: '(1 - p.value) * w.value' },
+  { id: 'REQ-562 표본 속도는 오른쪽이 공부 쪽', rel: SWITCH, needle: '(x - px.value)', n: 1, mutant: '(px.value - x)' },
+  { id: 'REQ-562 정착은 목표를 넘지 않는다', rel: SWITCH, needle: 'overshootClamping: true', n: 1, mutant: 'overshootClamping: false' },
+  { id: 'REQ-562 정착 덮개는 움직이는 동안만 받는다', rel: SWITCH, needle: "pointerEvents={moving ? 'auto' : 'none'}", n: 1, mutant: 'pointerEvents="none"' },
+  { id: 'REQ-562 정착 덮개를 단다', rel: SWITCH, needle: '<SettleCatcher />', n: 1, mutant: '' },
+  { id: 'REQ-562 움직임 = 진행값이 목표와 다름', rel: SWITCH, needle: '() => p.value !== target.value,', n: 1, mutant: '() => false,' },
+  { id: 'REQ-561 놓은 속도를 정착에 잇는다', rel: SWITCH, needle: 'animateTo(p, to, t, w.value > 0 ? toward / w.value : 0)', n: 1, mutant: 'animateTo(p, to, t)' },
+  { id: 'REQ-563 두 방향을 받는다', rel: SWITCH, needle: 'activeOffsetX: [-SWITCH_SLOP, SWITCH_SLOP]', n: 1, mutant: 'activeOffsetX: -SWITCH_SLOP' },
+  { id: 'REQ-561 끊긴 손은 속도 0', rel: SWITCH, needle: 'releaseVelocity(!e.canceled, now - pt.value, now - d0.value,', n: 1, mutant: 'releaseVelocity(true, now - d0.value, now - pt.value,' },
+  { id: 'REQ-561 표본 창', rel: SWITCH, needle: 'if (now - pt.value >= SAMPLE_MS)', n: 1, mutant: 'if (true)' },
+  // 첫 사용 안내(REQ-569)
+  { id: 'REQ-569 배움은 손으로 밀어 연 순간만', rel: SWITCH, needle: 'scheduleOnRN(commit, to, learnedBy(start.value, to))', n: 1, mutant: 'scheduleOnRN(commit, to, learnedBy(p.value, to))' },
+  { id: 'REQ-569 홈이 보인 날만 센다', rel: SWITCH, needle: 'if (visible && focused && !open) seen(day)', n: 1, mutant: 'if (visible) seen(day)' },
+  { id: 'REQ-569 같은 날은 같은 객체', rel: SWITCH, needle: 'hintSeen(s, day)', n: 1, mutant: 's' },
+  { id: 'REQ-569 저장한다', rel: SWITCH, needle: 'AsyncStorage.setItem(HINT_KEY', n: 1, mutant: 'AsyncStorage.removeItem(HINT_KEY' },
+  { id: 'REQ-569 다 빠진 뒤 줄째 걷는다', rel: SWITCH, needle: 'scheduleOnRN(setKept, false)', n: 1, mutant: '' },
+  // 열림 · 층 접근성(REQ-564 · 568)
+  { id: 'REQ-564 열림 효과는 settleFor 하나로', rel: SWITCH, needle: 'settleFor(target.value, open)', n: 1, mutant: '(open ? 1 : 0)' },
+  { id: 'REQ-564 열린 층은 모달', rel: SWITCH, needle: 'accessibilityViewIsModal={open}', n: 1, mutant: '' },
+  { id: 'REQ-564 닫힌 층은 숨김', rel: SWITCH, needle: 'accessibilityElementsHidden={!open}', n: 1, mutant: '' },
+  { id: 'REQ-564 닫힌 층은 누름 0', rel: SWITCH, needle: "pointerEvents={open ? 'auto' : 'none'}", n: 1, mutant: 'pointerEvents="auto"' },
+  { id: 'REQ-564 문지르기 = 닫기', rel: SWITCH, needle: 'onAccessibilityEscape={() => studySwitch.set(false)}', n: 1, mutant: '' },
+  { id: 'REQ-568 큰 제목 동작 이름', rel: TAB_SCREEN, needle: "label: p.switchTo === 'study' ? '공부로 전환' : '독서로 전환'", n: 1, mutant: "label: '공부로 전환'" },
+  { id: 'REQ-568 큰 제목 동작 = 열림 바꾸기', rel: TAB_SCREEN, needle: "e.nativeEvent.actionName === 'switch' && studySwitch.set(p.switchTo === 'study')", n: 1, mutant: "e.nativeEvent.actionName === 'switch'" },
+  { id: 'REQ-575 보이는 쪽만 맨 위로', rel: TAB_SCREEN, needle: 'scrollsToTop={shown}', n: 1, mutant: '' },
+  { id: 'REQ-575 보이는 쪽 = 열림과 화면 방향', rel: TAB_SCREEN, needle: "const shown = p.switchTo === 'reading' ? open : !open;", n: 1, mutant: 'const shown = true;' },
+  // 가로 스크롤 뷰는 맨 위로가 쓸모없다 — 끄면 상태 바 누름이 세로 스크롤 뷰 하나로만 간다
+  { id: 'REQ-575 서재 가로 선반은 맨 위로 끔', rel: LIBRARY, needle: 'scrollsToTop={false}', n: 1, mutant: '' },
+  { id: 'REQ-575 목표 다이얼은 맨 위로 끔', rel: join('components', 'GoalDial.tsx'), needle: 'scrollsToTop={false}', n: 1, mutant: '' },
+  { id: 'REQ-575 보이는 쪽이 되면 큰 제목 초점', rel: TAB_SCREEN, needle: "sendAccessibilityEvent(title.current, 'focus')", n: 1, mutant: '' },
+  { id: 'REQ-560 홈이 끌기를 단다', rel: HOME, needle: 'switchTo="study" aside={<StudyHint />}', n: 2, mutant: '' },
+  { id: 'REQ-560 공부 층이 끌기를 단다', rel: STUDY, needle: 'switchTo="reading"', n: 2, mutant: '' },
+  // 독서 측정 중 띠(REQ-576) — 늘 그리고 · 소리 내 읽기만 공부가 열렸을 때 · 독서가 끝나면 막힘 띠를 걷는다
+  { id: 'REQ-576 띠는 열림과 무관하게 그린다', rel: STUDY, needle: '!measuring && dash.hasActiveSession ?', n: 1, mutant: '!measuring && dash.hasActiveSession && studyOpen ?' },
+  { id: 'REQ-576 소리는 열렸을 때만', rel: STUDY, needle: 'announce={studyOpen}', n: 1, mutant: '' },
+  { id: 'REQ-576 Notice가 announce를 따른다', rel: join('components', 'ui.tsx'), needle: 'if (p.announce !== false)', n: 1, mutant: 'if (true)' },
+  { id: 'REQ-576 독서가 끝나면 막힘 띠를 걷는다', rel: STUDY, needle: 'if (!dash?.hasActiveSession) setNotice((n) => (n?.message === BUSY_ELSEWHERE ? null : n));', n: 1, mutant: 'setNotice((n) => (n?.message === BUSY_ELSEWHERE ? null : n));' },
+  { id: 'REQ-576 덮인 홈의 띠는 소리 내지 않는다', rel: HOME, needle: 'announce={!studyOpen}', n: 1, mutant: '' },
+  { id: 'REQ-576 정보 띠를 하우징 아래 자리에 꽂는다', rel: STUDY, needle: "band(measuring ? 'any' : 'bar') ?? pre", n: 1, mutant: "band(measuring ? 'any' : 'bar')" },
+  { id: 'REQ-576 빈 서재에도 꽂는다', rel: STUDY, needle: "notice={band('any') ?? pre}", n: 1, mutant: "notice={band('any')}" },
+  { id: 'REQ-565 덮인 홈의 달성 글은 띠로', rel: HOME, needle: 'if (step.message && box && focused && !studyOpen) setGoalNote(step.message);', n: 1, mutant: 'if (step.message && box && focused) setGoalNote(step.message);' },
+  // 리뷰 2회차 — 화면에 바로 닿는 연결(돌연변이가 초록이던 자리)
+  { id: 'REQ-561 switchTo면 끌기로 감싼다', rel: TAB_SCREEN, needle: 'return p.switchTo ? (', n: 1, mutant: 'return false ? (' },
+  { id: 'REQ-561 감싸는 것은 SwitchPan', rel: TAB_SCREEN, needle: '<SwitchPan>', n: 1, mutant: '<>' },
+  { id: 'REQ-569 큰 제목 줄이 aside를 그린다', rel: TAB_SCREEN, needle: '{p.aside}', n: 1, mutant: '' },
+  { id: 'REQ-568 선택된 탭 제목에만 초점(I4)', rel: TAB_SCREEN, needle: 'if (shown && !was.current && focused && title.current)', n: 1, mutant: 'if (shown && !was.current && title.current)' },
+  { id: 'REQ-563 세로가 먼저면 스크롤 몫', rel: SWITCH, needle: 'failOffsetY: [-SWITCH_SLOP, SWITCH_SLOP]', n: 1, mutant: '' },
+  { id: 'REQ-562 덮개 켜짐을 움직임에 맞춘다', rel: SWITCH, needle: 'scheduleOnRN(setMoving, now)', n: 1, mutant: 'scheduleOnRN(setMoving, false)' },
+  { id: 'REQ-578 폭이 바뀌면 끌기 폭도', rel: SWITCH, needle: 'w.value = width;', n: 1, mutant: '' },
+  { id: 'REQ-569 늦은 읽기는 배움을 덮지 않는다', rel: SWITCH, needle: 'setHint((s) => s ?? parseHint(raw))', n: 1, mutant: 'setHint(parseHint(raw))' },
+  { id: 'REQ-564 어둡게 세기 = 진행', rel: SWITCH, needle: 'const dim = useAnimatedStyle(() => ({ opacity: p.value }));', n: 1, mutant: 'const dim = useAnimatedStyle(() => ({ opacity: 1 }));' },
+  { id: 'REQ-564 닫힌 층은 보이지 않는다', rel: SWITCH, needle: 'p.value > 0 ? 1 : 0', n: 1, mutant: '1' },
+  // 어둡게 층 · 앞 가장자리 둘 — 누름 0(REQ-580)
+  { id: 'REQ-580 어둡게 층 · 가장자리는 누름 0', rel: SWITCH, needle: 'pointerEvents="none"', n: 2, mutant: '' },
+  // 메모하지 않으면 측정 중 1초마다 끌기 처리기를 풀었다 다시 건다 — 그 틈의 END가 버려질 수 있다
+  { id: 'REQ-562 commit은 렌더 사이에 같은 함수', rel: SWITCH, needle: 'const commit = useCallback((to: 0 | 1, learned: boolean)', n: 1, mutant: 'const commit = ((to: 0 | 1, learned: boolean)' },
+];
+test.each(SWITCH_WIRES)('공부 전환 · $id(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
+  const s = srcOf(rel);
+  expect(count(s, needle)).toBe(n);
+  const mutated = s.replace(needle, mutant);
+  expect(mutated).not.toBe(s);
+  expect(count(mutated, needle)).not.toBe(n);
+});
+
+/** usePanGesture({ 의 객체 글(여는 { 부터 짝 맞는 }까지) — 없으면 '' */
+const panObject = (s: string) => {
+  const at = s.indexOf('usePanGesture({');
+  if (at < 0) return '';
+  const open = at + 'usePanGesture('.length;
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === '{') depth++;
+    else if (s[i] === '}' && --depth === 0) return s.slice(open, i + 1);
+  }
+  return '';
+};
+// worklet이 props를 잡으면 children(FiberNode)까지 복사하려다 「Cannot copy value of type FiberNode」가 쏟아진다(S0 실측 · 3.11) — 낱말이 아니라 필드 읽기를 잠근다
+const READS_PROPS = /\.\s*(?:side|children)\b|\bprops\b/;
+test('REQ-562 · 끌기 콜백은 props 필드를 읽지 않고 · UIKit 속도(velocityX)를 쓰지 않는다(심은 견본은 잡힌다)', () => {
+  const s = srcOf(SWITCH);
+  const obj = panObject(s);
+  expect(obj).toContain('onDeactivate'); // 빈 조각이면 늘 초록
+  expect(READS_PROPS.test(obj)).toBe(false);
+  for (const planted of ['props.side', 'p.side', 'p.children']) expect(READS_PROPS.test(panObject(cut(s, 'onFinalize: () => {', `onFinalize: () => { const k = ${planted};`)))).toBe(true);
+  expect(count(s, 'velocityX')).toBe(0);
+  expect(/\bvelocityX\b/.test(cut(s, 'const now = performance.now();', 'const toward = e.velocityX; const now = performance.now();'))).toBe(true);
+});
+
+test('REQ-569 · 안내 글은 VoiceOver에서 숨기고 · 큰 제목 동작은 배움이 아니다(심은 견본은 잡힌다)', () => {
+  const hint = bodyOf(srcOf(SWITCH), 'export function StudyHint(');
+  expect(hint).toContain('밀어서 공부'); // 빈 조각이면 늘 초록
+  expect(count(hint, 'accessibilityElementsHidden importantForAccessibility="no-hide-descendants"')).toBe(1);
+  expect(count(cut(hint, 'accessibilityElementsHidden importantForAccessibility="no-hide-descendants"', ''), 'accessibilityElementsHidden')).toBe(0);
+  const screen = srcOf(TAB_SCREEN);
+  expect(/\blearn/.test(screen)).toBe(false);
+  expect(/\blearn/.test(cut(screen, "e.nativeEvent.actionName === 'switch' && ", "e.nativeEvent.actionName === 'switch' && learn() && "))).toBe(true);
 });
 
 // ── UI 개편 U8 ──

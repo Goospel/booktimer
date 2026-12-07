@@ -10,14 +10,15 @@ export function accessoryRecheckDelay(startedAt: number, now: number): number | 
   return at === undefined ? null : at - now;
 }
 
-export type AccessoryState = { mode: 'reading' | 'study'; label: '읽는 중' | '공부 중'; title: string | null; startedAt: number; href: '/' | '/study' };
+/** 누르면 가는 곳은 mode가 가른다 — 독서 = 홈 탭 · 공부 = 공부 층(REQ-566 — 공부는 길이 아니다) */
+export type AccessoryState = { mode: 'reading' | 'study'; label: '읽는 중' | '공부 중'; title: string | null; startedAt: number };
 
 export function accessoryOf(d: Dashboard | null): AccessoryState | null {
   if (d?.hasActiveSession && d.activeStartedAt) {
-    return { mode: 'reading', label: '읽는 중', title: d.activeBook?.title ?? d.activeBookTitle ?? null, startedAt: Date.parse(d.activeStartedAt), href: '/' };
+    return { mode: 'reading', label: '읽는 중', title: d.activeBook?.title ?? d.activeBookTitle ?? null, startedAt: Date.parse(d.activeStartedAt) };
   }
   if (d?.study.hasActiveSession && d.study.activeStartedAt) {
-    return { mode: 'study', label: '공부 중', title: d.study.activeBook?.title ?? null, startedAt: Date.parse(d.study.activeStartedAt), href: '/study' };
+    return { mode: 'study', label: '공부 중', title: d.study.activeBook?.title ?? null, startedAt: Date.parse(d.study.activeStartedAt) };
   }
   return null;
 }
