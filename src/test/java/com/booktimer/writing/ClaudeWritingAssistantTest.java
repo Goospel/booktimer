@@ -1,5 +1,6 @@
 package com.booktimer.writing;
 
+import com.booktimer.ai.AiPrice.Usage;
 import com.booktimer.study.ClaudeStudyAssistant;
 import com.booktimer.writing.ClaudeWritingAssistant.Failure;
 import com.booktimer.writing.ClaudeWritingAssistant.Questions;
@@ -169,7 +170,7 @@ class ClaudeWritingAssistantTest {
         assertThat(r.failure()).isNull();
         assertThat(r.value().questions()).extracting(Question::text).containsExactly("어떤 투쟁이었나요?");
         assertThat(r.value().questions().get(0).anchor()).isEqualTo("알에서 나오려고");
-        assertThat(r.usage()).isEqualTo(new ClaudeWritingAssistant.Usage(1200, 7, 11, 300));
+        assertThat(r.usage()).isEqualTo(new Usage(1200, 7, 11, 300));
     }
 
     @Test
@@ -212,6 +213,7 @@ class ClaudeWritingAssistantTest {
                 .ask(MATERIAL);
 
         assertThat(r.failure()).isEqualTo(Failure.UNAVAILABLE);
+        assertThat(r.usage()).as("파싱 실패도 응답을 받았다 — 과금되고 하루 몫을 쓴다(REQ-08)").isNotNull();
         assertThat(output.getAll()).as("양성 대조 — 로그가 실제로 잡혔다").contains("파싱 실패");
         assertThat(output.getAll()).doesNotContain("BODYMARKER");
     }

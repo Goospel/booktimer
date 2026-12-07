@@ -1,17 +1,19 @@
-package com.booktimer.writing;
-
-import com.booktimer.writing.ClaudeWritingAssistant.Usage;
+package com.booktimer.ai;
 
 import java.util.Map;
 
 /**
- * 글쓰기 AI 단가(v1 REQ-23 · §4.5) — 순수. 정수 연산은 nano-USD/토큰으로 하고 합계를 micro-USD로 올림한다.
+ * Claude 단가(글쓰기 · 공부 공용 — v1 REQ-23 · §4.5) — 순수. 정수 연산은 nano-USD/토큰으로 하고 합계를 micro-USD로 올림한다.
  *
  * <p>단가 출처: claude-api 스킬 가격표(2026-10-06 캐시 — 설계의 2026-10-17 표와 Sonnet 5.5 캐시 읽기만 다르다: $0.20).
  * 캐시 쓰기는 1시간 TTL 단가(입력 2×)로 센다 — {@link Usage}가 TTL을 나누지 않고, v1은 캐시 표시가 없어 이 열은 0이어야 한다
  * (0이 아니면 보수적으로 센다).
  */
-final class AiPrice {
+public final class AiPrice {
+
+    /** 응답 한 건의 토큰 — 입력 · 캐시 쓰기 · 캐시 읽기 · 출력(옛 ClaudeWritingAssistant.Usage). */
+    public record Usage(long input, long cacheWrite, long cacheRead, long output) {
+    }
 
     /** nano-USD/토큰: 입력 · 캐시 쓰기(1시간) · 캐시 읽기 · 출력. */
     private record Rate(long input, long cacheWrite, long cacheRead, long output) {
@@ -32,20 +34,20 @@ final class AiPrice {
     }
 
     /** 응답을 받은 호출의 실제 원가. */
-    static long microUsd(String model, Usage u) {
+    public static long microUsd(String model, Usage u) {
         Rate r = rate(model);
         return toMicro(u.input() * r.input() + u.cacheWrite() * r.cacheWrite()
                 + u.cacheRead() * r.cacheRead() + u.output() * r.output());
     }
 
     /**
-     * 응답을 못 받은 호출(NO_RESPONSE)의 보수 추정치 — 입력 1자 = 1토큰 + 출력 {@code maxTokens} 전부.
+     * 응답을 못 받은 호출(NO_RESPONSE)의 보수 추정치 — 입력 토큰 상한 + 출력 {@code maxTokens} 전부.
      *
-     * @param inputChars 시스템 + user 블록 글자 수 합(보낸 그대로)
+     * @param inputTokens 보낸 입력의 토큰 상한 — 글자는 1자 = 1토큰으로 세고(글쓰기 · 공부 같은 규칙), 사진은 호출부가 장당 상한을 더한다
      */
-    static long estimateMicroUsd(String model, int inputChars, int maxTokens) {
+    public static long estimateMicroUsd(String model, long inputTokens, long maxTokens) {
         Rate r = rate(model);
-        return toMicro((long) inputChars * r.input() + (long) maxTokens * r.output());
+        return toMicro(inputTokens * r.input() + maxTokens * r.output());
     }
 
     private static Rate rate(String model) {

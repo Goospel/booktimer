@@ -1,5 +1,10 @@
 package com.booktimer.writing;
 
+import com.booktimer.ai.AiBudgetService;
+import com.booktimer.ai.AiPrice;
+import com.booktimer.ai.AiPrice.Usage;
+import com.booktimer.ai.AiSpendMonth;
+import com.booktimer.ai.AiSpendMonthRepository;
 import com.booktimer.blog.BlogPost;
 import com.booktimer.blog.BlogPostRepository;
 import com.booktimer.blog.BlogSentence;
@@ -25,7 +30,6 @@ import com.booktimer.user.User;
 import com.booktimer.user.UserRepository;
 import com.booktimer.writing.ClaudeWritingAssistant.Failure;
 import com.booktimer.writing.ClaudeWritingAssistant.Questions;
-import com.booktimer.writing.ClaudeWritingAssistant.Usage;
 import com.booktimer.writing.ClaudeWritingAssistant.WritingAiResult;
 import com.booktimer.writing.WritingAiService.AiView;
 import org.junit.jupiter.api.BeforeEach;
@@ -238,7 +242,7 @@ class WritingAiServiceTest {
     }
 
     @Test
-    @DisplayName("REQ-19 · 어댑터 실패는 두 몫을 환불한다")
+    @DisplayName("REQ-19 · 원가 0인 어댑터 실패(HTTP 오류)는 두 몫을 환불한다")
     void failureRefundsBoth() {
         User u = user(true);
         Story d = note(u, true, null);
@@ -252,6 +256,27 @@ class WritingAiServiceTest {
         // 양성 대조 — 성공은 두 몫을 쓴다(위 단언이 「선점이 아예 없는」 구현으로 통과하지 않게)
         given(assistant.ask(anyString())).willReturn(answer("왜 그랬나요?"));
         aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null);
+        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
+        assertThat(globalUsed()).isEqualTo(globalBefore + 1);
+    }
+
+    @Test
+    @DisplayName("REQ-08 · 응답을 받아 원가가 있는 어댑터 실패는 두 몫을 돌려주지 않는다 — 같은 UNAVAILABLE도 원가가 0이면 돌려준다")
+    void chargedFailureKeepsBoth() {
+        User u = user(true);
+        Story d = note(u, true, null);
+        int globalBefore = globalUsed();
+        given(assistant.ask(anyString())).willReturn(
+                fail(Failure.UNAVAILABLE, new Usage(1_000, 0, 0, 500)), // 잘림 · 파싱 실패처럼 응답이 있는 실패
+                fail(Failure.UNAVAILABLE, null));                        // HTTP 오류 — 원가 0
+
+        assertThat(statusOf(() -> aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null)))
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
+        assertThat(globalUsed()).isEqualTo(globalBefore + 1);
+        // 양성 대조 — 원가 0 실패는 깎았다 돌려준다(실패는 revision을 올리지 않는다)
+        assertThat(statusOf(() -> aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null)))
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
         assertThat(globalUsed()).isEqualTo(globalBefore + 1);
     }
@@ -417,7 +442,7 @@ class WritingAiServiceTest {
     }
 
     @Test
-    @DisplayName("REQ-22 · 가드가 결과를 비워도 비용은 월 누적과 글에 더해진다")
+    @DisplayName("REQ-22 · 가드가 결과를 비워도 비용은 월 누적과 글에 더해지고 두 몫은 돌려주지 않는다")
     void guardEmptiedStillCosts() {
         User u = user(true);
         Story d = note(u, true, null);
@@ -433,8 +458,8 @@ class WritingAiServiceTest {
         Story after = storyRepository.findById(d.getId()).orElseThrow();
         assertThat(after.getAiCostMicroUsd()).isEqualTo(cost);
         assertThat(QuestionLog.parse(after.getAiLog()).rounds()).isEmpty();
-        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max());
-        assertThat(globalUsed()).as("전역 하루 몫도 돌려준다").isEqualTo(globalBefore);
+        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
+        assertThat(globalUsed()).as("원가가 있어 전역 몫도 돌려주지 않는다").isEqualTo(globalBefore + 1);
     }
 
     @Test
@@ -454,7 +479,7 @@ class WritingAiServiceTest {
     }
 
     @Test
-    @DisplayName("REQ-22 · 응답 없이 시간 초과된 호출은 보수 추정치를 월 누적과 글에 더한다")
+    @DisplayName("REQ-22 · 응답 없이 시간 초과된 호출은 보수 추정치를 월 누적과 글에 더하고, 청구가 확정되지 않아 하루 몫은 돌려준다")
     void noResponseAddsEstimate() {
         User u = user(true);
         Story d = note(u, true, "가".repeat(40));
@@ -490,7 +515,7 @@ class WritingAiServiceTest {
     // ── REQ-27 거절 ───────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("REQ-27 · refusal은 REFUSED로 422 안내이고 몫을 환불한다")
+    @DisplayName("REQ-27 · refusal은 REFUSED로 422 안내이고 원가가 있어 몫을 돌려주지 않는다")
     void refusalIs422() {
         User u = user(true);
         Story d = note(u, true, null);
@@ -499,7 +524,7 @@ class WritingAiServiceTest {
 
         assertThat(statusOf(() -> aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null)))
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max());
+        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
         assertThat(monthSpend() - before).as("거절도 과금된다 — 비용은 기록").isEqualTo(AiPrice.microUsd(MODEL, new Usage(1_000, 0, 0, 20)));
     }
 

@@ -1,5 +1,6 @@
 package com.booktimer.web.api;
 
+import com.booktimer.ai.AiBudgetService;
 import com.booktimer.book.StudyBook;
 import com.booktimer.book.StudyBookRepository;
 import com.booktimer.study.GeminiStudyPlanner;
@@ -22,10 +23,12 @@ import com.booktimer.testsupport.MockedBoundaryTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -875,5 +878,34 @@ class StudyPlanApiControllerTest {
 
         mockMvc.perform(get("/api/study/agenda").param("month", thisMonth()).with(user("planremaining")))
                 .andExpect(jsonPath("$.remaining.plan").value(2));
+    }
+
+    // ── 월 원가 상한 밖(2026-12-06 계획 REQ-06) — 일정은 Gemini 선불 크레딧이라 세지도 막지도 않는다 ──
+
+    @Autowired AiBudgetService budgetService;
+    @Value("${booktimer.ai.monthly-budget-usd:100}") BigDecimal capUsd;   // 시험 설정엔 키가 없다 — 운영 기본값을 따로 적는다
+
+    private long cap() {
+        return capUsd.movePointRight(6).longValueExact();
+    }
+
+    @Test
+    @DisplayName("REQ-06 · 월 상한이 차도 일정 생성은 200이고 월 누적은 그대로다")
+    void monthlyCap_doesNotTouchPlan() throws Exception {
+        Instant now = clock.instant();
+        registerWith("planmonthcap", StudyAiAccess.APPROVED);
+        given(planner.isEnabled()).willReturn(true);
+        // 원가 0이 아닌 스텁 — 0이면 「일정 원가를 더하는」 구현도 누적이 안 바뀌어 「안 센다」 절반이 늘 초록이다
+        given(planner.generatePlan(any())).willReturn(AiResult.ok(new PlanDraft(
+                List.of(new PlanDay(iso(today().plusDays(1)), "1장 접근통제"))), 4_321));
+        budgetService.add(now, cap());
+        long before = budgetService.spent(now);
+
+        mockMvc.perform(post("/api/study/plan/generate").with(user("planmonthcap")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(generateBody("과목", "1장", today().plusDays(90), 120, 7)))
+                .andExpect(status().isOk());
+
+        assertThat(budgetService.spent(now)).isEqualTo(before);
     }
 }

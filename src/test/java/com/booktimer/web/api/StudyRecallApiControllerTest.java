@@ -1,5 +1,6 @@
 package com.booktimer.web.api;
 
+import com.booktimer.ai.AiBudgetService;
 import com.booktimer.book.StudyBook;
 import com.booktimer.book.StudyBookRepository;
 import com.booktimer.study.ClaudeStudyAssistant;
@@ -19,11 +20,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,8 +35,13 @@ import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -432,11 +440,13 @@ class StudyRecallApiControllerTest {
     }
 
     @Test
-    @DisplayName("분석: 결과가 쓸 만하지 않으면(정리 빈값) 503 + 환불 — 빈 분석을 저장하지 않는다")
+    @DisplayName("REQ-08 · 분석 결과가 비면(정리 빈값) 503이고 저장하지 않으며, 원가가 있어 하루 몫을 돌려주지 않는다")
     void analyze_whenResultIsEmptyAfterNormalize_is503() throws Exception {
-        givenAnalysis(new ClaudeStudyAssistant.RecallAnalysis("   ", List.of("구멍"), List.of("문제")));
+        // 운영에서 성공 응답은 늘 원가가 있다 — 원가 0 성공은 나올 수 없는 조합이다
+        givenAnalysis(new ClaudeStudyAssistant.RecallAnalysis("   ", List.of("구멍"), List.of("문제")), 5_500);
         registerWith("anempty", StudyAiAccess.APPROVED);
         saveRecall("anempty", "오늘 배운 것");
+        int g = globalUsed();
 
         mockMvc.perform(post(analyzeUrl()).with(user("anempty")).with(csrf()))
                 .andExpect(status().isServiceUnavailable());
@@ -444,7 +454,8 @@ class StudyRecallApiControllerTest {
         mockMvc.perform(get("/api/study/recall/" + today()).with(user("anempty")))
                 .andExpect(jsonPath("$.analyzedAt").doesNotExist())
                 .andExpect(jsonPath("$.body").value("오늘 배운 것"));
-        assertThat(usageOf("anempty")).allSatisfy(row -> assertThat(row.getUsed()).isZero());
+        assertThat(usageOf("anempty")).singleElement().satisfies(row -> assertThat(row.getUsed()).isEqualTo(1));
+        assertThat(globalUsed()).isEqualTo(g + 1);
     }
 
     @Test
@@ -855,6 +866,269 @@ class StudyRecallApiControllerTest {
                         .content("""
                                 {"date":"%s","bookId":%d,"subject":"정보처리기사","scope":"3장 함수","body":"%s","source":"TEXT"}
                                 """.formatted(today(), book.getId(), body)))
+                .andExpect(status().isOk());
+    }
+
+    // ── 월 원가 상한(글쓰기와 공용 — 2026-12-06 계획 REQ-01 ~ 03) ─────────────────
+    //
+    // 누적이 0에서 출발한다고 가정하지 않는다 — H2 메모리 DB를 같은 JVM의 컨텍스트들이 나눠 쓰고, 커밋하는 시험이 남긴
+    // 누적이 있을 수 있다. 그래서 경계는 spent(now)를 빼서 맞추고, 가산은 차이로 단언한다.
+
+    @Autowired AiBudgetService budgetService;
+    // 시험 설정(src/test/resources)엔 이 키가 없어 운영 기본값 100을 시험 쪽에 따로 적는다 — 코드의 @Value 기본값을
+    // 따라 읽으면 코드가 틀려도 시험이 같이 틀린다. 시험 설정에 키를 넣으면 그 값을 읽는다.
+    @Value("${booktimer.ai.monthly-budget-usd:100}") BigDecimal capUsd;
+
+    private long cap() {
+        return capUsd.movePointRight(6).longValueExact();
+    }
+
+    private void givenAnalysis(ClaudeStudyAssistant.RecallAnalysis analysis, long cost) {
+        givenAnalysis(analysis);
+        given(assistant.analyzeRecall(any())).willReturn(StudyAi.AiResult.ok(analysis, cost));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions transcribeOne(String loginId) throws Exception {
+        return mockMvc.perform(multipart("/api/study/recall/transcribe")
+                .file(jpeg("images", 1024)).with(user(loginId)).with(csrf()));
+    }
+
+    @Test
+    @DisplayName("REQ-01 · 월 누적이 상한 − 1 micro-USD면 분석은 그대로 진행한다")
+    void monthlyCap_oneBelow_analyzes() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mcbelow", StudyAiAccess.APPROVED);
+        saveRecall("mcbelow", "오늘 배운 것");
+        givenAnalysis(new ClaudeStudyAssistant.RecallAnalysis("정리", List.of(), List.of("문제")));
+        assertThat(budgetService.spent(now)).as("다른 시험이 커밋한 누적이 상한 근처까지 남았다").isLessThan(cap() - 1);
+        budgetService.add(now, cap() - 1 - budgetService.spent(now));
+
+        mockMvc.perform(post(analyzeUrl()).with(user("mcbelow")).with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(assistant, times(1)).analyzeRecall(any());
+    }
+
+    @Test
+    @DisplayName("REQ-01 · 월 누적이 상한이면 분석은 호출 전에 503 — 어댑터 0 · 하루 몫 그대로")
+    void monthlyCap_reached_analyzeIs503BeforeAdapter() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mcfull", StudyAiAccess.APPROVED);
+        saveRecall("mcfull", "오늘 배운 것");
+        budgetService.add(now, cap());
+        givenAnalysis(new ClaudeStudyAssistant.RecallAnalysis("정리", List.of(), List.of("문제")));
+
+        mockMvc.perform(post(analyzeUrl()).with(user("mcfull")).with(csrf()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().string(containsString("이번 달")));
+
+        verify(assistant, never()).analyzeRecall(any());
+        assertThat(usageOf("mcfull")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("REQ-01 · 월 상한이 차도 키가 없으면 분석은 「꺼져 있어요」 503이다 — 키 확인이 상한보다 앞")
+    void monthlyCap_reached_noKeyFirst_analyze() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mcnokey", StudyAiAccess.APPROVED);
+        saveRecall("mcnokey", "오늘 배운 것");
+        budgetService.add(now, cap());
+        given(assistant.isEnabled()).willReturn(false);
+
+        mockMvc.perform(post(analyzeUrl()).with(user("mcnokey")).with(csrf()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().string(containsString("꺼져 있어요")))
+                .andExpect(content().string(not(containsString("이번 달"))));
+
+        assertThat(usageOf("mcnokey")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("REQ-02 · 월 누적이 상한이면 사진 읽기도 호출 전에 503 — 어댑터 0 · 하루 몫 그대로")
+    void monthlyCap_reached_transcribeIs503BeforeAdapter() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mctrfull", StudyAiAccess.APPROVED);
+        budgetService.add(now, cap());
+        givenTranscript(new ClaudeStudyAssistant.Transcript("읽은 글", false));
+
+        transcribeOne("mctrfull")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().string(containsString("이번 달")));
+
+        verify(assistant, never()).transcribe(any());
+        assertThat(usageOf("mctrfull")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("REQ-02 · 월 상한이 차도 사진 4장은 400이다 — 요청 검증이 상한보다 앞")
+    void monthlyCap_reached_fourImagesIs400First() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mctrfour", StudyAiAccess.APPROVED);
+        budgetService.add(now, cap());
+        given(assistant.isEnabled()).willReturn(true);
+
+        mockMvc.perform(multipart("/api/study/recall/transcribe")
+                        .file(jpeg("images", 10)).file(jpeg("images", 10))
+                        .file(jpeg("images", 10)).file(jpeg("images", 10))
+                        .with(user("mctrfour")).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("사진은 3장까지 올릴 수 있어요"));
+
+        verify(assistant, never()).transcribe(any());
+    }
+
+    @Test
+    @DisplayName("REQ-02 · 월 상한이 차도 키가 없으면 사진 읽기는 「꺼져 있어요」 503이다 — 키 확인이 상한보다 앞")
+    void monthlyCap_reached_noKeyFirst_transcribe() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mctrnokey", StudyAiAccess.APPROVED);
+        budgetService.add(now, cap());
+        given(assistant.isEnabled()).willReturn(false);
+
+        transcribeOne("mctrnokey")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().string(containsString("꺼져 있어요")))
+                .andExpect(content().string(not(containsString("이번 달"))));
+    }
+
+    @Test
+    @DisplayName("REQ-03 · 분석 성공 원가가 월 누적에 더해진다")
+    void monthlyCost_analyzeSuccessAdds() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mcaddok", StudyAiAccess.APPROVED);
+        saveRecall("mcaddok", "오늘 배운 것");
+        givenAnalysis(new ClaudeStudyAssistant.RecallAnalysis("정리", List.of(), List.of("문제")), 12_345);
+        long before = budgetService.spent(now);
+
+        mockMvc.perform(post(analyzeUrl()).with(user("mcaddok")).with(csrf()))
+                .andExpect(status().isOk());
+
+        assertThat(budgetService.spent(now) - before).isEqualTo(12_345);
+    }
+
+    @Test
+    @DisplayName("REQ-03 · 응답을 받고 실패한 분석도 원가를 더한다")
+    void monthlyCost_analyzeFailureAdds() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mcaddfail", StudyAiAccess.APPROVED);
+        saveRecall("mcaddfail", "오늘 배운 것");
+        given(assistant.isEnabled()).willReturn(true);
+        given(assistant.analyzeRecall(any())).willReturn(StudyAi.AiResult.fail(StudyAi.Failure.UNAVAILABLE, 7_000));
+        long before = budgetService.spent(now);
+
+        mockMvc.perform(post(analyzeUrl()).with(user("mcaddfail")).with(csrf()))
+                .andExpect(status().isServiceUnavailable());
+
+        // 하루 몫은 단언하지 않는다 — Q1 (나)가 바꾸는 값이라 REQ-08 시험이 잰다.
+        assertThat(budgetService.spent(now) - before).isEqualTo(7_000);
+    }
+
+    @Test
+    @DisplayName("REQ-03 · 결과가 비어 저장하지 않은 분석도 원가를 더한다")
+    void monthlyCost_analyzeEmptyAdds() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mcaddempty", StudyAiAccess.APPROVED);
+        saveRecall("mcaddempty", "오늘 배운 것");
+        givenAnalysis(new ClaudeStudyAssistant.RecallAnalysis("   ", List.of("구멍"), List.of("문제")), 5_000);
+        long before = budgetService.spent(now);
+
+        mockMvc.perform(post(analyzeUrl()).with(user("mcaddempty")).with(csrf()))
+                .andExpect(status().isServiceUnavailable());
+
+        assertThat(budgetService.spent(now) - before).isEqualTo(5_000);
+    }
+
+    @Test
+    @DisplayName("REQ-03 · 사진 읽기 원가는 성공과 실패 모두 월 누적에 더해진다")
+    void monthlyCost_transcribeAddsBoth() throws Exception {
+        Instant now = clock.instant();
+        registerWith("mctradd", StudyAiAccess.APPROVED);
+        given(assistant.isEnabled()).willReturn(true);
+        given(assistant.transcribe(any())).willReturn(
+                StudyAi.AiResult.ok(new ClaudeStudyAssistant.Transcript("읽은 글", false), 3_000),
+                StudyAi.AiResult.fail(StudyAi.Failure.UNAVAILABLE, 2_000));
+        long before = budgetService.spent(now);
+
+        transcribeOne("mctradd").andExpect(status().isOk());
+        assertThat(budgetService.spent(now) - before).isEqualTo(3_000);
+
+        transcribeOne("mctradd").andExpect(status().isServiceUnavailable());
+        assertThat(budgetService.spent(now) - before).isEqualTo(5_000);
+    }
+
+    // ── 돈이 나간 실패는 하루 몫을 돌려주지 않는다(2026-12-06 계획 REQ-08 · 09 — Q1 (나)) ──────────
+
+    /** 전역 하루 카운터 — 서비스와 같은 {@code Clock} 빈으로 날짜를 만든다. 출발값이 0이 아닐 수 있어 차이로만 쓴다. */
+    private int globalUsed() {
+        return dailyTotalRepository.findByUsageDate(LocalDate.ofInstant(clock.instant(), java.time.ZoneOffset.UTC))
+                .map(com.booktimer.study.StudyAiDailyTotal::getUsed).orElse(0);
+    }
+
+    @Test
+    @DisplayName("REQ-08 · 응답을 받고 실패한 분석은 하루 몫을 돌려주지 않는다 — 그날 다시 누르면 429이고 어댑터를 안 부른다")
+    void analyze_chargedFailure_keepsShare() throws Exception {
+        given(assistant.isEnabled()).willReturn(true);
+        given(assistant.analyzeRecall(any()))
+                .willReturn(StudyAi.AiResult.fail(StudyAi.Failure.UNAVAILABLE, 6_500));
+        registerWith("anchg", StudyAiAccess.APPROVED);
+        saveRecall("anchg", "오늘 배운 것");
+        int g = globalUsed();
+
+        mockMvc.perform(post(analyzeUrl()).with(user("anchg")).with(csrf()))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(usageOf("anchg")).singleElement().satisfies(row -> assertThat(row.getUsed()).isEqualTo(1));
+        assertThat(globalUsed()).isEqualTo(g + 1);
+
+        mockMvc.perform(post(analyzeUrl()).with(user("anchg")).with(csrf()))
+                .andExpect(status().isTooManyRequests());
+        verify(assistant, times(1)).analyzeRecall(any());
+    }
+
+    @Test
+    @DisplayName("REQ-08 · 사진 읽기는 응답을 받아 원가가 있는 실패면 몫을 돌려주지 않고, 원가가 0이거나 응답이 없으면 돌려준다")
+    void transcribe_chargedFailure_keepsShare() throws Exception {
+        Instant now = clock.instant();
+        registerWith("trchg", StudyAiAccess.APPROVED);
+        given(assistant.isEnabled()).willReturn(true);
+        given(assistant.transcribe(any())).willReturn(
+                StudyAi.AiResult.fail(StudyAi.Failure.UNAVAILABLE, 2_500),
+                StudyAi.AiResult.fail(StudyAi.Failure.UNAVAILABLE),
+                StudyAi.AiResult.ok(new ClaudeStudyAssistant.Transcript("   ", false), 1_500), // 정리가 비운다
+                StudyAi.AiResult.fail(StudyAi.Failure.NO_RESPONSE, 3_500));
+        long before = budgetService.spent(now);
+        int g = globalUsed();
+
+        int[] used = {1, 1, 2, 2};
+        for (int i = 0; i < used.length; i++) {
+            int expected = used[i];
+            transcribeOne("trchg").andExpect(status().isServiceUnavailable());
+            assertThat(usageOf("trchg")).as("%d번째 부름 뒤 TRANSCRIBE used", i + 1)
+                    .singleElement().satisfies(row -> assertThat(row.getUsed()).isEqualTo(expected));
+            assertThat(globalUsed()).as("%d번째 부름 뒤 전역", i + 1).isEqualTo(g + expected);
+        }
+        assertThat(budgetService.spent(now) - before).as("넷 모두 월 누적에 든다 — 무응답 추정치 포함").isEqualTo(7_500);
+    }
+
+    @Test
+    @DisplayName("REQ-09 · 응답 없이 끝난 분석(NO_RESPONSE)은 추정 원가를 월 누적에 더하고 하루 몫은 돌려준다 — 같은 날 다시 할 수 있다")
+    void analyze_noResponse_refundsShareButAddsEstimate() throws Exception {
+        Instant now = clock.instant();
+        given(assistant.isEnabled()).willReturn(true);
+        given(assistant.analyzeRecall(any()))
+                .willReturn(StudyAi.AiResult.fail(StudyAi.Failure.NO_RESPONSE, 4_500));
+        registerWith("antimeout", StudyAiAccess.APPROVED);
+        saveRecall("antimeout", "오늘 배운 것");
+        long before = budgetService.spent(now);
+        int g = globalUsed();
+
+        mockMvc.perform(post(analyzeUrl()).with(user("antimeout")).with(csrf()))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(budgetService.spent(now) - before).isEqualTo(4_500);
+        assertThat(usageOf("antimeout")).singleElement().satisfies(row -> assertThat(row.getUsed()).isZero());
+        assertThat(globalUsed()).isEqualTo(g);
+
+        givenAnalysis(new ClaudeStudyAssistant.RecallAnalysis("정리", List.of(), List.of("문제")));
+        mockMvc.perform(post(analyzeUrl()).with(user("antimeout")).with(csrf()))
                 .andExpect(status().isOk());
     }
 }

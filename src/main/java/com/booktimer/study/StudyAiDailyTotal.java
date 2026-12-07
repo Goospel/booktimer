@@ -15,7 +15,7 @@ import java.time.LocalDate;
  * AI 호출의 <b>전역</b> 하루 상한 카운터 한 줄 — 「이 날 서비스 전체가 몇 번 불렀나」.
  *
  * <p>{@link StudyAiUsage}에서 {@code user}만 뺀 모양이고, 규율도 같다: 로그가 아니라 <b>가감 가능한
- * 카운터</b>이고(외부 호출 실패 시 되돌려야 한다), UNIQUE를 <b>엔티티에도</b> 선언한다(메인 테스트는
+ * 카운터</b>이고(외부 호출이 청구 없이 실패하면 되돌린다 — {@code StudyAiUsageService.refundBothUnlessCharged}), UNIQUE를 <b>엔티티에도</b> 선언한다(메인 테스트는
  * Hibernate가 H2 스키마를 만들어 마이그레이션의 제약을 모른다 — 여기 없으면 경합 테스트가 「INSERT
  * 두 개가 다 성공하는」 세계에서 돌아 실제 배치를 재지 못한다).
  *

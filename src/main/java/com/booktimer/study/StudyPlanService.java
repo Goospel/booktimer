@@ -302,7 +302,8 @@ public class StudyPlanService {
             case RATE_LIMITED -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "AI 이용량이 한도에 닿았어요 — 조금 뒤 다시 시도해 보세요");
             case BAD_INPUT -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "이 범위로는 일정을 만들 수 없어요");
-            case UNAVAILABLE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+            // NO_RESPONSE는 Claude 어댑터만 낸다(Gemini는 내지 않는다) — 망라성 때문에 같은 줄에 둔다.
+            case UNAVAILABLE, NO_RESPONSE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "일정을 만들지 못했어요 — 잠시 후 다시 시도해 주세요");
         };
     }

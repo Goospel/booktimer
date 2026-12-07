@@ -1,5 +1,6 @@
 package com.booktimer.web.api;
 
+import com.booktimer.ai.AiPrice.Usage;
 import com.booktimer.auth.ApiTokenService;
 import com.booktimer.book.Book;
 import com.booktimer.book.BookRepository;
@@ -15,7 +16,6 @@ import com.booktimer.user.UserRepository;
 import com.booktimer.writing.ClaudeWritingAssistant;
 import com.booktimer.writing.ClaudeWritingAssistant.Failure;
 import com.booktimer.writing.ClaudeWritingAssistant.Questions;
-import com.booktimer.writing.ClaudeWritingAssistant.Usage;
 import com.booktimer.writing.ClaudeWritingAssistant.WritingAiResult;
 import com.booktimer.writing.Question;
 import org.junit.jupiter.api.BeforeEach;
@@ -188,7 +188,7 @@ class WritingApiControllerAiTest {
     void status503() throws Exception {
         given(assistant.ask(anyString())).willReturn(new WritingAiResult<>(null, Failure.NO_RESPONSE, null));
         ask().andExpect(status().isServiceUnavailable())
-                .andExpect(content().string("이번엔 질문을 만들지 못했어요 — 잠시 뒤 다시 눌러 주세요(이번 몫은 돌려 드렸어요)"));
+                .andExpect(content().string("이번엔 질문을 만들지 못했어요 — 잠시 뒤 다시 눌러 주세요"));
 
         given(assistant.isEnabled()).willReturn(false);
         ask().andExpect(status().isServiceUnavailable())

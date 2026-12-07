@@ -165,6 +165,46 @@ class StudyAiUsageServiceTest {
         assertThat(usageService.tryConsumeBoth(user, now, Kind.ANALYZE)).isEqualTo(Grant.OK);
     }
 
+    // ── 돈이 나간 실패의 하루 몫(2026-12-07 Q1 (나)) — 경계는 확정 원가 1 대 0 ──
+    // 메서드마다 @Transactional — 클래스는 비트랜잭션이라 커밋하면 남의 전역 집계에 샌다. 전역은 차이로만 잰다.
+
+    private static final Instant CHARGE_DAY = Instant.parse("2026-09-15T03:00:00Z");
+
+    @Autowired StudyAiDailyTotalRepository dailyTotalRepository;
+
+    private int globalUsed(Instant now) {
+        return dailyTotalRepository.findByUsageDate(LocalDate.ofInstant(now, java.time.ZoneOffset.UTC))
+                .map(StudyAiDailyTotal::getUsed).orElse(0);
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("REQ-08 · 확정 원가가 1 micro-USD면 실패한 호출의 두 몫을 돌려주지 않는다")
+    void chargedOneMicro_keepsBothShares() {
+        User user = register("usagechg1");
+        assertThat(usageService.tryConsumeBoth(user, CHARGE_DAY, Kind.TRANSCRIBE)).isEqualTo(Grant.OK);
+        int g = globalUsed(CHARGE_DAY);
+
+        usageService.refundBothUnlessCharged(user, CHARGE_DAY, Kind.TRANSCRIBE, 1);
+
+        assertThat(usageService.remaining(user, CHARGE_DAY, Kind.TRANSCRIBE)).isEqualTo(Kind.TRANSCRIBE.max() - 1);
+        assertThat(globalUsed(CHARGE_DAY)).isEqualTo(g);
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("REQ-09 · 확정 원가가 0이면 실패한 호출의 두 몫을 돌려준다")
+    void chargedZero_refundsBothShares() {
+        User user = register("usagechg0");
+        assertThat(usageService.tryConsumeBoth(user, CHARGE_DAY, Kind.TRANSCRIBE)).isEqualTo(Grant.OK);
+        int g = globalUsed(CHARGE_DAY);
+
+        usageService.refundBothUnlessCharged(user, CHARGE_DAY, Kind.TRANSCRIBE, 0);
+
+        assertThat(usageService.remaining(user, CHARGE_DAY, Kind.TRANSCRIBE)).isEqualTo(Kind.TRANSCRIBE.max());
+        assertThat(globalUsed(CHARGE_DAY)).isEqualTo(g - 1);
+    }
+
     @Test
     @DisplayName("경합: 10스레드가 동시에 PLAN(max 3)을 집어도 정확히 3번만 통과한다")
     void concurrentConsume_lettsExactlyMaxThrough() throws Exception {

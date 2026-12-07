@@ -1,5 +1,7 @@
 package com.booktimer.writing;
 
+import com.booktimer.ai.AiBudgetService;
+import com.booktimer.ai.AiPrice;
 import com.booktimer.blog.QuoteBox;
 import com.booktimer.blog.QuoteBoxRepository;
 import com.booktimer.book.Book;
@@ -32,8 +34,9 @@ import java.util.Optional;
  * 재료는 지금 쪽지 먼저, 같은 책 다른 쪽지는 배경(J34) · 책 없는 쪽지는 그 쪽지만(J76). 프롬프트 글자는 그대로다(C1 줄은 B3 — J79).
  *
  * <p>{@link #run}의 <b>순서가 이 클래스의 설계</b>다(REQ-19, {@code StudyRecallService.analyze} 선례): ① 동의 → ② 글 → ③ revision
- * → ④ 전제조건(라운드 상한 포함) → ⑤ 키 → ⑥ 월 예산 → ⑦ 하루 몫 → ⑧ 호출 → (실패 환불) → ⑨ 가드 → (빈 결과 환불) → ⑩ AI 열만
- * 저장. 깎을 값어치를 먼저 확정하고(④까지는 몫을 건드리지 않는다), 외부 장애로 사용자가 몫을 잃지 않게 한다.
+ * → ④ 전제조건(라운드 상한 포함) → ⑤ 키 → ⑥ 월 예산 → ⑦ 하루 몫 → ⑧ 호출 → (실패 — 확정 원가가 0이면 환불) → ⑨ 가드 →
+ * (빈 결과 — 확정 원가가 0이면 환불) → ⑩ AI 열만 저장. 깎을 값어치를 먼저 확정하고(④까지는 몫을 건드리지 않는다), 청구가 확정되지
+ * 않은 외부 장애(무응답 · HTTP 오류)로는 몫을 잃지 않게 한다(응답을 받은 실패는 몫을 쓴 것이다 — 2026-12-07 Q1 (나)).
  *
  * <p>{@code SUPPORTS} — 외부 호출(최대 90초)을 트랜잭션 밖에 둔다. 결과 저장은 호출 뒤 글을 <b>다시 읽어</b> AI 열만 바꾼다
  * ({@code @DynamicUpdate}) — 그사이 사용자가 저장한 본문을 보존한다. 본문·제목·revision은 읽기만 한다(REQ-47).
@@ -52,7 +55,7 @@ public class WritingAiService {
     public static final int FOLLOW_MIN_BODY = 30;
     public static final int FOCUS_MAX = 200;
 
-    static final String FAILED = "이번엔 질문을 만들지 못했어요 — 잠시 뒤 다시 눌러 주세요(이번 몫은 돌려 드렸어요)";
+    static final String FAILED = "이번엔 질문을 만들지 못했어요 — 잠시 뒤 다시 눌러 주세요";
 
     private final StoryRepository storyRepository;
     private final WritingService writingService;
@@ -136,9 +139,10 @@ public class WritingAiService {
                 ? assistant.ask(materialBlock)
                 : assistant.follow(materialBlock, prior, cleanFocus, body);
         long cost = cost(step, result, materialBlock, prior, cleanFocus, body);
+        long charged = result.failure() == Failure.NO_RESPONSE ? 0 : cost; // 하루 몫 판정은 응답으로 확정된 원가 — 무응답 추정치는 월 누적에만(Q1 (나))
 
         if (result.failure() != null || result.value() == null) {
-            usageService.refundBoth(user, now, Kind.WRITE);
+            usageService.refundBothUnlessCharged(user, now, Kind.WRITE, charged);
             recordCostOnly(user, storyId, now, cost);
             throw failure(result.failure() == null ? Failure.UNAVAILABLE : result.failure());
         }
@@ -148,7 +152,7 @@ public class WritingAiService {
                 : WritingGuards.follow(result.value(), materialText, body);
         if (guarded.isEmpty()) {
             log.warn("글쓰기 AI 결과가 가드 뒤 비었다 — user={} step={}", user.getId(), step);
-            usageService.refundBoth(user, now, Kind.WRITE);
+            usageService.refundBothUnlessCharged(user, now, Kind.WRITE, charged);
             recordCostOnly(user, storyId, now, cost);
             throw failure(Failure.UNAVAILABLE);
         }
@@ -208,7 +212,7 @@ public class WritingAiService {
                     "이 내용으로는 AI가 질문을 만들기 어려워요 — 글은 그대로 저장돼 있어요");
             case DISABLED -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "지금은 AI 질문이 꺼져 있어요 — 글은 그대로 쓸 수 있어요");
-            // 429(API 레이트리밋)·400(요청 거부)도 사용자가 고칠 것이 없는 HTTP 오류라 같은 안내 — 몫은 돌려 드렸다.
+            // 429(API 레이트리밋)·400(요청 거부)도 사용자가 고칠 것이 없는 HTTP 오류라 같은 안내 — 몫은 응답이 없었거나(NO_RESPONSE) 원가가 0일 때만 돌려준다(refundBothUnlessCharged).
             case RATE_LIMITED, BAD_INPUT, UNAVAILABLE, NO_RESPONSE ->
                     new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, FAILED);
         };
