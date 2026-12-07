@@ -1,19 +1,32 @@
 package com.booktimer.study;
 
+import com.booktimer.ai.AiPrice;
+import com.booktimer.study.ClaudeStudyAssistant.ImagePart;
 import com.booktimer.study.ClaudeStudyAssistant.RecallAnalysis;
 import com.booktimer.study.ClaudeStudyAssistant.RecallInput;
 import com.booktimer.study.ClaudeStudyAssistant.Transcript;
+import com.booktimer.study.StudyAi.AiResult;
+import com.booktimer.study.StudyAi.Failure;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -240,5 +253,132 @@ class ClaudeStudyAssistantTest {
         assertThat(result.failure()).isEqualTo(StudyAi.Failure.UNAVAILABLE);
         assertThat(output.getOut()).contains("IllegalArgumentException");   // 양성 대조 — 그 실패 갈래가 실제로 로그를 남겼다
         assertThat(output.getAll()).doesNotContain("SECRETX");
+    }
+
+    // ── REQ-04 원가(스텁 HTTP 서버 — 실제 API를 부르지 않는다) ──
+
+    private static final String ANALYSIS_JSON = "{\\\"summary\\\":\\\"정리\\\",\\\"holes\\\":[\\\"구멍\\\"],\\\"questions\\\":[\\\"문제\\\"]}";
+    /** 1200×2,000 + 7×4,000 + 11×200 + 300×10,000 = 5,430,200 nano → 올림 5,431 micro-USD(claude-sonnet-5). */
+    private static final long STUB_COST = 5_431;
+
+    private HttpServer server;
+
+    @AfterEach
+    void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("REQ-04 · 정상 응답의 원가는 usage × claude-sonnet-5 단가다")
+    void cost_ok() throws Exception {
+        AiResult<RecallAnalysis> r = stub(ex -> json(ex, 200, message("end_turn", ANALYSIS_JSON)), Duration.ofSeconds(10))
+                .analyzeRecall(new RecallInput("과목", "범위", "본문"));
+
+        assertThat(r.ok()).isTrue();
+        assertThat(r.costMicroUsd()).isEqualTo(STUB_COST);
+    }
+
+    @Test
+    @DisplayName("REQ-04 · max_tokens로 잘린 응답도 원가를 센다")
+    void cost_maxTokens() throws Exception {
+        AiResult<RecallAnalysis> r = stub(ex -> json(ex, 200, message("max_tokens", ANALYSIS_JSON)), Duration.ofSeconds(10))
+                .analyzeRecall(new RecallInput("과목", "범위", "본문"));
+
+        assertThat(r.failure()).isEqualTo(Failure.UNAVAILABLE);
+        assertThat(r.costMicroUsd()).isEqualTo(STUB_COST);
+    }
+
+    @Test
+    @DisplayName("REQ-04 · 스키마와 어긋난 응답(파싱 실패)도 원가를 센다")
+    void cost_parseFailure() throws Exception {
+        String bad = "{\\\"summary\\\":\\\"정리\\\",\\\"holes\\\":\\\"구멍\\\",\\\"questions\\\":[]}";
+        AiResult<RecallAnalysis> r = stub(ex -> json(ex, 200, message("end_turn", bad)), Duration.ofSeconds(10))
+                .analyzeRecall(new RecallInput("과목", "범위", "본문"));
+
+        assertThat(r.failure()).isEqualTo(Failure.UNAVAILABLE);
+        assertThat(r.costMicroUsd()).isEqualTo(STUB_COST);
+    }
+
+    @Test
+    @DisplayName("REQ-04 · 분석이 응답 없이 끝나면 NO_RESPONSE이고 보낸 글자와 출력 상한 전부로 추정한다")
+    void cost_analyzeNoResponse() throws Exception {
+        AiResult<RecallAnalysis> r = stub(ClaudeStudyAssistantTest::sleep5s, Duration.ofMillis(800))
+                .analyzeRecall(new RecallInput("과목", "범위", "가".repeat(1_000), null));
+
+        assertThat(r.failure()).isEqualTo(Failure.NO_RESPONSE);
+        // 하한에 시스템 프롬프트를 넣어야 「시스템까지 셌다」를 가른다 — user 블록만으로 본문 1,000 + 라벨이다.
+        assertThat(r.costMicroUsd()).isGreaterThan(AiPrice.estimateMicroUsd("claude-sonnet-5",
+                ClaudeStudyAssistant.ANALYZE_SYSTEM.length() + 1_000, ClaudeStudyAssistant.ANALYZE_MAX_TOKENS));
+    }
+
+    @Test
+    @DisplayName("REQ-04 · 사진 읽기가 응답 없이 끝나면 NO_RESPONSE이고 사진마다 토큰 상한을 더해 추정한다")
+    void cost_transcribeNoResponse() throws Exception {
+        AiResult<Transcript> r = stub(ClaudeStudyAssistantTest::sleep5s, Duration.ofMillis(800))
+                .transcribe(List.of(new ImagePart("image/jpeg", new byte[]{1, 2, 3}),
+                        new ImagePart("image/jpeg", new byte[]{4, 5, 6})));
+
+        assertThat(r.failure()).isEqualTo(Failure.NO_RESPONSE);
+        assertThat(r.costMicroUsd()).isGreaterThan(AiPrice.estimateMicroUsd("claude-sonnet-5",
+                2 * ClaudeStudyAssistant.IMAGE_TOKENS_MAX, ClaudeStudyAssistant.TRANSCRIBE_MAX_TOKENS));
+    }
+
+    @Test
+    @DisplayName("REQ-04 · HTTP 5xx는 원가 0이고 한 번만 도달한다")
+    void cost_http5xx() throws Exception {
+        int[] hits = {0};
+        AiResult<RecallAnalysis> r = stub(ex -> {
+            hits[0]++;
+            json(ex, 500, "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"boom\"}}");
+        }, Duration.ofSeconds(10)).analyzeRecall(new RecallInput("과목", "범위", "본문"));
+
+        assertThat(r.failure()).as("응답 없음(NO_RESPONSE)과 가른다").isEqualTo(Failure.UNAVAILABLE);
+        assertThat(r.costMicroUsd()).isZero();
+        assertThat(hits[0]).isEqualTo(1);
+    }
+
+    private interface Handler {
+        void handle(HttpExchange ex) throws IOException;
+    }
+
+    private ClaudeStudyAssistant stub(Handler handler, Duration timeout) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(Executors.newCachedThreadPool());
+        server.createContext("/", ex -> {
+            try (InputStream in = ex.getRequestBody()) {
+                in.readAllBytes();
+            }
+            handler.handle(ex);
+        });
+        server.start();
+        return new ClaudeStudyAssistant("sk-test-stub", "claude-sonnet-5",
+                "http://127.0.0.1:" + server.getAddress().getPort(), timeout);
+    }
+
+    private static void sleep5s(HttpExchange ex) {
+        try {
+            Thread.sleep(5_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void json(HttpExchange ex, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "application/json");
+        ex.sendResponseHeaders(status, bytes.length);
+        ex.getResponseBody().write(bytes);
+        ex.close();
+    }
+
+    /** usage 네 칸이 서로 달라 어느 칸을 읽었는지 묻는다(입력 1200 · 출력 300 · 캐시 쓰기 7 · 캐시 읽기 11). */
+    private static String message(String stop, String textJson) {
+        return "{\"id\":\"msg_stub\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-5\","
+                + "\"content\":[{\"type\":\"text\",\"text\":\"" + textJson + "\"}],\"stop_reason\":\"" + stop
+                + "\",\"stop_sequence\":null,"
+                + "\"usage\":{\"input_tokens\":1200,\"output_tokens\":300,\"cache_creation_input_tokens\":7,"
+                + "\"cache_read_input_tokens\":11}}";
     }
 }

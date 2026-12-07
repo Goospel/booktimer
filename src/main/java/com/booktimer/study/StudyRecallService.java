@@ -292,7 +292,7 @@ public class StudyRecallService {
             case DISABLED -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있어요");
             case RATE_LIMITED -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요");
             case BAD_INPUT -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진을 읽을 수 없어요");
-            case UNAVAILABLE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+            case UNAVAILABLE, NO_RESPONSE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "사진을 읽지 못했어요 — 잠시 후 다시 시도해 주세요");
         };
     }
@@ -318,7 +318,7 @@ public class StudyRecallService {
             case DISABLED -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있어요");
             case RATE_LIMITED -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요");
             case BAD_INPUT -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "이 글은 분석할 수 없어요");
-            case UNAVAILABLE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+            case UNAVAILABLE, NO_RESPONSE -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "AI 응답을 받지 못했어요 — 글은 저장돼 있어요");
         };
     }
