@@ -1,6 +1,6 @@
-package com.booktimer.writing;
+package com.booktimer.ai;
 
-import com.booktimer.writing.ClaudeWritingAssistant.Usage;
+import com.booktimer.ai.AiPrice.Usage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

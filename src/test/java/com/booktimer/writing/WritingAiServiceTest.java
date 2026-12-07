@@ -1,5 +1,10 @@
 package com.booktimer.writing;
 
+import com.booktimer.ai.AiBudgetService;
+import com.booktimer.ai.AiPrice;
+import com.booktimer.ai.AiPrice.Usage;
+import com.booktimer.ai.AiSpendMonth;
+import com.booktimer.ai.AiSpendMonthRepository;
 import com.booktimer.blog.BlogPost;
 import com.booktimer.blog.BlogPostRepository;
 import com.booktimer.blog.BlogSentence;
@@ -25,7 +30,6 @@ import com.booktimer.user.User;
 import com.booktimer.user.UserRepository;
 import com.booktimer.writing.ClaudeWritingAssistant.Failure;
 import com.booktimer.writing.ClaudeWritingAssistant.Questions;
-import com.booktimer.writing.ClaudeWritingAssistant.Usage;
 import com.booktimer.writing.ClaudeWritingAssistant.WritingAiResult;
 import com.booktimer.writing.WritingAiService.AiView;
 import org.junit.jupiter.api.BeforeEach;

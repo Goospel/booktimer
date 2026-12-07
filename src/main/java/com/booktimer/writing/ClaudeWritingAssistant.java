@@ -13,6 +13,7 @@ import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.StructuredMessage;
 import com.anthropic.models.messages.StructuredMessageCreateParams;
 import com.anthropic.models.messages.StructuredOutputConfig;
+import com.booktimer.ai.AiPrice.Usage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -258,9 +259,6 @@ public class ClaudeWritingAssistant {
 
     /** @param usage 응답을 받았을 때만 non-null(거절·잘린 응답 포함 — 그것도 과금된다) */
     public record WritingAiResult<T>(T value, Failure failure, Usage usage) {
-    }
-
-    public record Usage(long input, long cacheWrite, long cacheRead, long output) {
     }
 
     /** ASK·FOLLOW 같은 구조화 출력 스키마 — 필드 이름이 곧 스키마 키다. */

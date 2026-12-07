@@ -1,4 +1,4 @@
-package com.booktimer.writing;
+package com.booktimer.ai;
 
 import com.booktimer.common.BaseTimeEntity;
 import jakarta.persistence.Column;

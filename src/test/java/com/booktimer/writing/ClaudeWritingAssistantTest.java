@@ -1,5 +1,6 @@
 package com.booktimer.writing;
 
+import com.booktimer.ai.AiPrice.Usage;
 import com.booktimer.study.ClaudeStudyAssistant;
 import com.booktimer.writing.ClaudeWritingAssistant.Failure;
 import com.booktimer.writing.ClaudeWritingAssistant.Questions;
@@ -169,7 +170,7 @@ class ClaudeWritingAssistantTest {
         assertThat(r.failure()).isNull();
         assertThat(r.value().questions()).extracting(Question::text).containsExactly("어떤 투쟁이었나요?");
         assertThat(r.value().questions().get(0).anchor()).isEqualTo("알에서 나오려고");
-        assertThat(r.usage()).isEqualTo(new ClaudeWritingAssistant.Usage(1200, 7, 11, 300));
+        assertThat(r.usage()).isEqualTo(new Usage(1200, 7, 11, 300));
     }
 
     @Test
