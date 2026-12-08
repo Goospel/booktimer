@@ -174,7 +174,7 @@ export function failText(e: unknown, fallback: string): string {
 
 // ── Apple 로그인(v1 §4.3) — LOGIN 먼저, 없으면 같은 토큰으로 REGISTER(시작) · LINK(웹 계정) ──
 const ALREADY_APP_ACCOUNT =
-  '이 Apple ID로 만든 책생글 계정이 있어서 그 계정으로 들어왔어요 — 웹 계정과 이으려면 설정에서 이 계정을 지운 뒤 다시 연결해 주세요';
+  '이 Apple ID로 만든 Hootnote 계정이 있어서 그 계정으로 들어왔어요 — 웹 계정과 이으려면 설정에서 이 계정을 지운 뒤 다시 연결해 주세요';
 
 type AuthBody = { identityToken: string; intent: AppleIntent; ageConfirmed?: boolean; linkCode?: string };
 const auth = (provider: 'apple' | 'google' | 'kakao', body: AuthBody) =>

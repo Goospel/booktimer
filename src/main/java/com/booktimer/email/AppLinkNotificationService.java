@@ -18,7 +18,7 @@ import java.time.format.DateTimeFormatter;
 @Service
 public class AppLinkNotificationService {
 
-    static final String SUBJECT = "북타이머 — 아이폰 앱 「책생글」이 이 계정에 연결됐어요";
+    static final String SUBJECT = "북타이머 — 아이폰 앱 「Hootnote」가 이 계정에 연결됐어요";
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
@@ -41,7 +41,7 @@ public class AppLinkNotificationService {
         String when = WHEN.format(clock.instant().atZone(SEOUL));
         String body = """
                 <p>%s님, 안녕하세요.</p>
-                <p>%s(한국 시간)에 아이폰 앱 「책생글」이 이 북타이머 계정에 연결됐어요. 이제 그 iPhone에서 이 계정의 책과 여백을 열 수 있어요.</p>
+                <p>%s(한국 시간)에 아이폰 앱 「Hootnote」가 이 북타이머 계정에 연결됐어요. 이제 그 iPhone에서 이 계정의 책과 여백을 열 수 있어요.</p>
                 <p><strong>본인이 아니면</strong> 지금 웹 설정 &gt; 아이폰 앱 연결에서 연결을 해제하세요. 해제하면 그 기기는 바로 로그아웃돼요.</p>
                 <p><a href="%s/settings#app-link">아이폰 앱 연결 설정 열기</a></p>
                 """.formatted(escape(owner.getNickname()), when, baseUrl);

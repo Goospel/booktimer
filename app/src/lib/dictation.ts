@@ -76,7 +76,7 @@ export function failureOf(code: ExpoSpeechRecognitionErrorCode, heard: boolean):
 }
 
 export const FAILURE_NOTICE: Record<Failure, { message: string; tone: 'info' | 'error'; settings?: true }> = {
-  permission: { message: '마이크를 쓸 수 없어요 — 설정에서 책생글의 마이크를 켜 주세요', tone: 'error', settings: true },
+  permission: { message: '마이크를 쓸 수 없어요 — 설정에서 Hootnote의 마이크를 켜 주세요', tone: 'error', settings: true },
   unsupported: { message: '이 기기에서는 말로 쓰기를 쓸 수 없어요 — 키보드의 받아쓰기를 써 주세요', tone: 'error' },
   silence: { message: '말소리를 듣지 못했어요', tone: 'info' },
   interrupted: { message: '다른 소리 때문에 듣기를 멈췄어요', tone: 'info' },

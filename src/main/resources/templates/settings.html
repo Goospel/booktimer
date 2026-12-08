@@ -221,7 +221,7 @@
          파서 주석(렌더에서 빠진다)인 이유: 카드 유무를 렌더 결과로 재는 테스트가 주석 글자에 속지 않게. */-->
     <section class="set-card" id="app-link" th:if="${appLinkCardVisible == true}">
         <h2 class="set-card-title">아이폰 앱 연결</h2>
-        <p class="set-card-desc">아이폰 앱 「책생글」에서 이 계정의 책과 여백을 이어서 쓸 수 있어요. 코드를 받아 앱 로그인 화면의 「웹에서 쓰던 계정이 있어요」에 넣으세요.</p>
+        <p class="set-card-desc">아이폰 앱 「Hootnote」에서 이 계정의 책과 여백을 이어서 쓸 수 있어요. 코드를 받아 앱 로그인 화면의 「웹에서 쓰던 계정이 있어요」에 넣으세요.</p>
 
         <div th:if="${appLinkCode}" class="set-alert set-alert-ok">
             <span>연결 코드 <strong th:text="${appLinkCode}">ABCD2345</strong> — 5분 안에 한 번만 쓸 수 있어요. 이 코드를 누구에게도 알려 주지 마세요 — 코드를 넣은 iPhone이 이 계정을 열 수 있어요</span>

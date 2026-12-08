@@ -81,7 +81,7 @@ class AppleUserProvisioningServiceTest {
         User web = webUser("victim@booktimer.com");
         assertThatThrownBy(() -> service.link(web, SUB))
                 .isInstanceOf(AppleLinkConflictException.class)
-                .hasMessage("이 Apple ID는 이미 다른 책생글 계정에 연결돼 있어요");
+                .hasMessage("이 Apple ID는 이미 다른 Hootnote 계정에 연결돼 있어요");
         assertThat(userRepository.findById(web.getId()).orElseThrow().getAppleSub()).isNull();
     }
 

@@ -86,7 +86,7 @@ export default function AddBook() {
     const perm = await Camera.requestCameraPermissionsAsync().catch(() => null);
     if (!perm?.granted) {
       setNotice({
-        message: '카메라를 쓸 수 없어요 — 설정에서 책생글의 카메라를 켜 주세요',
+        message: '카메라를 쓸 수 없어요 — 설정에서 Hootnote의 카메라를 켜 주세요',
         tone: 'error',
         action: { label: '설정 열기', onPress: () => void Linking.openSettings() },
       });
