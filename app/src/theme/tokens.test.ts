@@ -73,6 +73,12 @@ describe('대비(REQ-432)', () => {
     // 옛 라이트 mark(#8C9196)는 그래픽 3에 못 미친다 — 사용자 결정 질문 5 (가)가 #7A7F85인 이유
     expect(below({ ...palette.light, mark: '#8C9196' }, GRAPHIC_PAIRS, 3)).toEqual(['mark/bg', 'mark/bg2']);
   });
+
+  // 카드 바꾸기(카드 설계 6.1) — 끄는 동안 카드 가장자리가 뒤 바탕에서 보여야 한다
+  test('REQ-584 · 뒤 바탕은 두 모드 모두 카드 바탕(bg)과 대비 1.05 이상 — 다크에 시안 #0B0C0D를 쓰면 1.02라 잡힌다', () => {
+    for (const s of ['light', 'dark'] as const) expect([s, contrast(palette[s].bg, palette[s].backdrop) >= 1.05]).toEqual([s, true]);
+    expect(contrast(palette.dark.bg, '#0B0C0D')).toBeLessThan(1.05); // 음성 대조
+  });
 });
 
 // ── 글자 단계(REQ-433) ───────────────────────────────────────────────────

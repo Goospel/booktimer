@@ -12,15 +12,16 @@ export const palette = {
     // 1.2.2 파생 — 채움 키 글자 · 램프 꺼짐 · 출처 통과 · 주의 · 문장 강조 · 유리(시스템 층 근사 — 앱 콘텐츠는 그리지 않는다, REQ-476) · 눌림 덮개
     onFill: '#F4F5F6', lampOff: '#8C9196', pass: '#2A7449', warn: '#8A6E08', highlight: '#E1D1C5',
     glass: 'rgba(231,233,235,.55)', glassLine: 'rgba(255,255,255,.5)', pressFill: 'rgba(0,0,0,.14)', pressInk: 'rgba(17,19,21,.06)',
-    // 공부 층 전환(시안 G-switch 22 · 30) — 끄는 만큼 독서 쪽을 어둡게(세기 = 진행 × 이 값) · 공부 층 앞 가장자리 끝선. 다크는 잠정(U-380)
-    dim: 'rgba(17,19,21,.08)', edgeLine: 'rgba(17,19,21,.06)',
+    // 공부 전환 카드 바꾸기(카드 설계 6.1 · 시안 가) — 홈 카드 그늘(세기 = 가라앉음 k × 이 값) · 공부 카드 그늘((1 − ez) × 이 값) · 카드 뒤 바탕 · 공부 카드 앞 가장자리 끝선
+    dim: 'rgba(0,0,0,.28)', rise: 'rgba(0,0,0,.18)', backdrop: '#0B0C0D', edgeLine: 'rgba(17,19,21,.06)',
   },
   dark: {
     bg: '#0E0F10', bg2: '#18191B', ink: '#ECEBE6', text2: '#A3A099', mark: '#6F6C66',
     line: '#2A2C2F', tick1: '#4A4844', signal: '#F18336', danger: '#FF6B7A',
     onFill: '#0F0F0E', lampOff: '#8A877F', pass: '#74C692', warn: '#D9BB66', highlight: '#402918',
     glass: 'rgba(14,15,16,.55)', glassLine: 'rgba(255,255,255,.12)', pressFill: 'rgba(0,0,0,.14)', pressInk: 'rgba(236,235,230,.06)',
-    dim: 'rgba(0,0,0,.36)', edgeLine: 'rgba(255,255,255,.14)',
+    // 뒤 바탕은 순검정 — 시안 #0B0C0D는 다크 bg와 대비 1.02라 가장자리가 사라진다(토큰 시험 REQ-584)
+    dim: 'rgba(0,0,0,.28)', rise: 'rgba(0,0,0,.18)', backdrop: '#000000', edgeLine: 'rgba(255,255,255,.14)', // dim · rise 잠정 — U-388 ④
   },
 } as const;
 
