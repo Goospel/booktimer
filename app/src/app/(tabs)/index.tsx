@@ -24,7 +24,7 @@ import { TabScreen } from '../../components/TabScreen';
 import { Button, Notice, Row, RowGroup, SectionLabel, Swap, Txt, useStacked } from '../../components/ui';
 import { dialSegments, headerDateLabel, smallTextParts, streakBars, tickHaptic } from '../../lib/gauge';
 import { boxGoalLabel, boxGoalText, progressOf, SESSION_CAP_MS, textChunks } from '../../lib/goalProgress';
-import { blogSection, type HomeBox, homeBox, writeKeyKind } from '../../lib/home';
+import { BLOG_ON, blogSection, type HomeBox, homeBox, writeKeyKind } from '../../lib/home';
 import { noteHref, savedNotice } from '../../lib/marginSave';
 import { ALREADY_STOPPED, startMeasure, stopMeasure } from '../../lib/measureStart';
 import { measureStore } from '../../lib/measureSync';
@@ -53,7 +53,7 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       if (savedNotice.take()) setNotice({ message: '여백을 남겼어요' });
-      void blog.posts(3).then((r) => setPosts(r.posts), () => setPosts(null)); // 못 읽으면 null = 머리 + 「더 보기」만(F1 §4.1-3 · D8) — 기다리지 않아 홈을 막지 않는다
+      if (BLOG_ON) void blog.posts(3).then((r) => setPosts(r.posts), () => setPosts(null)); // 못 읽으면 null = 머리 + 「더 보기」만(F1 §4.1-3 · D8) — 기다리지 않아 홈을 막지 않는다
     }, []),
   );
 
@@ -163,7 +163,7 @@ export default function Home() {
           </View>
         ) : null}
       </View>
-      <Blog posts={posts} />
+      {BLOG_ON ? <Blog posts={posts} /> : null}
     </TabScreen>
   );
 }
