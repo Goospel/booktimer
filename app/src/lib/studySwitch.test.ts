@@ -187,8 +187,12 @@ test('REQ-582 · ez — 0 → 0 · 0.25 → 0.125 · 0.5 → 0.5 · 1 → 1 · �
 test('REQ-582 · homeCard — 진행 0이면 제자리(x 0 · 크기 1 · 그늘 0) · 1이면 x = −폭 × 150/390 · 그늘 1 · 크기는 0.999에서 0.88', () => {
   near(homeCard(0, CW, false), 0, 1, 0);
   near(homeCard(1, CW, false), -150, 1, 1); // A1 — 숨은 카드는 크기 1
-  near(homeCard(0.999, CW, false), homeCard(0.999, CW, false).x, 0.88, 1);
-  expect(homeCard(0.999, CW, false).x).toBeCloseTo(-150, 0);
+  near(homeCard(0.999, CW, false), -150, 0.88, 1);
+});
+
+test('REQ-582 · 가라앉음 · 공부 그늘은 ez 곡선 — 홈 0.1: 크기 0.985 · 그늘 0.125 / 공부 0.25: x −292.5 · 크기 0.9475 · 그늘 0.875', () => {
+  near(homeCard(0.1, CW, false), 0, 0.985, 0.125); // k = ez(0.1 / SINK_END) — SINK_END · 직선 k를 가른다
+  near(studyCard(0.25, CW, false), -292.5, 0.9475, 0.875); // e = ez(0.25) = 0.125 — 직선 그늘 · 직선 크기를 가른다
 });
 
 test('REQ-582 · homeCard — 먼저 가라앉고 나중에 빠진다: 0 ~ 0.3에서 x 0 · 0.4에 크기 0.88 · 그늘 1 · 그때 |x| < 폭의 2%', () => {

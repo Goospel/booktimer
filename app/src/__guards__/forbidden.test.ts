@@ -1607,6 +1607,14 @@ const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant
   { id: 'REQ-584 · REQ-585 모서리는 움직이는 동안만 · 줄이기면 0', rel: SWITCH, needle: 'const round = moving && !reduced ? CARD_ROUND : null;', n: 1, mutant: 'const round = CARD_ROUND;' },
   { id: 'REQ-586 자르는 뷰는 납작해지지 않는다', rel: SWITCH, needle: 'collapsable={false}', n: 2, mutant: '' },
   { id: 'REQ-587 채움 높이 = 창 높이 − 위 − 아래', rel: TAB_SCREEN, needle: 'const visible = height - top - bottom;', n: 1, mutant: 'const visible = 0;' },
+  { id: 'REQ-585 줄이기면 공부는 교차 페이드', rel: SWITCH, needle: 'opacity: reduced ? p.value : p.value > 0 ? 1 : 0,', n: 1, mutant: 'opacity: p.value > 0 ? 1 : 0,' },
+  // 정의만 잠그면 뷰에서 빼도 초록이다 — 적용 자리(어느 뷰의 style에 들어가는가)도 잠근다
+  { id: 'REQ-584 뒤 바탕 뷰에 back', rel: SWITCH, needle: 'style={[StyleSheet.absoluteFill, { backgroundColor: color.backdrop }, back]}', n: 1, mutant: 'style={[StyleSheet.absoluteFill, { backgroundColor: color.backdrop }]}' },
+  { id: 'REQ-582 · REQ-586 홈 카드 뷰 = 납작 0 · 모서리 · home', rel: SWITCH, needle: '<Animated.View collapsable={false} style={[{ flex: 1 }, round, home]}>', n: 1, mutant: '<Animated.View collapsable={false} style={[{ flex: 1 }, round]}>' },
+  { id: 'REQ-582 홈 그늘 뷰에 dim · sink', rel: SWITCH, needle: 'style={[StyleSheet.absoluteFill, { backgroundColor: color.dim }, sink]}', n: 1, mutant: 'style={[StyleSheet.absoluteFill, { backgroundColor: color.dim }, rise]}' },
+  { id: 'REQ-582 공부 바깥 카드에 layer', rel: SWITCH, needle: 'style={[StyleSheet.absoluteFill, layer]}', n: 1, mutant: 'style={[StyleSheet.absoluteFill]}' },
+  { id: 'REQ-584 · REQ-586 공부 안쪽 자르는 뷰 = 납작 0 · 모서리', rel: SWITCH, needle: '<View collapsable={false} style={[StyleSheet.absoluteFill, { backgroundColor: color.bg }, round]}>', n: 1, mutant: '<View style={[StyleSheet.absoluteFill, { backgroundColor: color.bg }]}>' },
+  { id: 'REQ-582 공부 그늘 뷰에 rise', rel: SWITCH, needle: 'style={[StyleSheet.absoluteFill, { backgroundColor: color.rise }, rise]}', n: 1, mutant: 'style={[StyleSheet.absoluteFill, { backgroundColor: color.rise }, sink]}' },
   // 메모하지 않으면 측정 중 1초마다 끌기 처리기를 풀었다 다시 건다 — 그 틈의 END가 버려질 수 있다
   { id: 'REQ-562 commit은 렌더 사이에 같은 함수', rel: SWITCH, needle: 'const commit = useCallback((to: 0 | 1, learned: boolean)', n: 1, mutant: 'const commit = ((to: 0 | 1, learned: boolean)' },
 ];
@@ -1623,7 +1631,16 @@ const INK = /\bboxShadow\b|\boutline(?:Width|Color|Style|Offset)?\b|\bshadow(?:C
 test('REQ-586 · StudySwitch에 boxShadow · outline · 레이어 그림자 0 — 자르는 뷰의 자식 옮김 · 매 프레임 그림자(심은 시안 그림자는 잡힌다)', () => {
   const s = srcOf(SWITCH); // 주석은 이미 걷혀 있다
   expect(INK.test(s)).toBe(false);
-  expect(INK.test(`${s}\nconst x = { boxShadow: shadeOf(scheme) };`)).toBe(true); // 양성 대조 — 견본에 날 색 글자를 쓰면 REQ-54 가드가 이 파일을 잡는다
+  // 양성 대조 — 세 갈래 모두. 견본에 날 색 글자를 쓰면 REQ-54 가드가 이 파일을 잡는다
+  for (const planted of ['boxShadow: shadeOf(scheme)', 'outlineWidth: 1', 'shadowOpacity: 0.2']) expect(INK.test(`${s}\nconst x = { ${planted} };`)).toBe(true);
+});
+
+// 홈 · 공부 변환을 맞바꾸면 개수 가드는 그대로다 — 어느 스타일 안에 있는지 본다
+test('REQ-582 · home 스타일 안에 homeCard · layer 스타일 안에 studyCard 변환', () => {
+  const s = srcOf(SWITCH);
+  const between = (a: string, b: string) => s.slice(s.indexOf(a), s.indexOf(b));
+  expect(between('const home = useAnimatedStyle', 'const sink = useAnimatedStyle')).toContain('cardTransform(homeCard(');
+  expect(between('const layer = useAnimatedStyle', 'const rise = useAnimatedStyle')).toContain('cardTransform(studyCard(');
 });
 
 // 중첩 provider는 카드 바깥 VC까지 frame을 변환한다 — 크기가 걸린 동안 다시 재면 하우징이 줄어든 높이로 남는다(카드 설계 3.2 ②)

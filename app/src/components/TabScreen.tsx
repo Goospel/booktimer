@@ -35,7 +35,7 @@ type Props = {
   children: ReactNode;
 };
 
-/** line = 큰 제목 위 한 줄(홈의 날짜 · 연속) — 없으면 제목만. fill을 넘기는 화면(공부)만 보이는 높이를 잰다 · width = 내용 최대 폭(기본 readColumn 640) · gutter = 머리 좌우 */
+/** line = 큰 제목 위 한 줄(홈의 날짜 · 연속) — 없으면 제목만. fill이면 보이는 높이(창 높이 − 위 − 아래 · REQ-587)를 내용 최소 높이로 쓴다 · width = 내용 최대 폭(기본 readColumn 640) · gutter = 머리 좌우 */
 export function TabScreen(p: Props) {
   // 끌기 감지기는 밖에서 감싼다 — 감지기 아래 첫 뷰 = 틀의 루트 View → 첫 자식 스크롤 뷰 사슬 그대로(D2 1-6 · T-280)
   return p.switchTo ? (
