@@ -1,6 +1,6 @@
 // 홈 ↔ 공부 덮개 층(공부 전환 설계 2026-12-04 개정 3 · 4.1 · 8.3 · 시안 G-switch). 공부는 탭이 아니라 홈 왼쪽의 층이다 —
 // 홈에서 왼→오로 밀면 손가락을 1:1로 따라 왼쪽에서 들어와 탭 바까지 덮고, 공부에서 오→왼이면 돌아간다. 홈 오→왼은 받기만 한다(아무 일 없음).
-// 층 순서: children(NativeTabs) → 어둡게 → 공부 층 → 정착 덮개 — 형제 RN 뷰가 뒤에 오면 시스템 탭 바 위에 그려진다(3.1).
+// 층 순서: 뒤 바탕 → 홈 카드(NativeTabs + 그늘) → 공부 카드 → 정착 덮개(카드 설계 2026-12-07 · 시안 가) — 형제 RN 뷰가 뒤에 오면 시스템 탭 바 위에 그려진다(3.1).
 // 판단은 lib/studySwitch(순수 · 테스트)가 하고 여기는 연결만 한다. 부르는 자리는 가드(forbidden.test 「공부 전환」)가 잠근다.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useIsFocused } from 'expo-router';
@@ -14,17 +14,22 @@ import { animateTo, useReduced } from '../lib/animate';
 import { nextMidnightOf } from '../lib/goalProgress';
 import { type Transition, transitionFor } from '../lib/motion';
 import {
+  backdropOf,
+  CARD_RADIUS,
+  cardTransform,
   HINT_KEY,
   type HintState,
   hintLearned,
   hintSeen,
   hintVisible,
+  homeCard,
   learnedBy,
   parseHint,
   progressOf,
   releaseVelocity,
   SAMPLE_MS,
   settleFor,
+  studyCard,
   studySwitch,
   SWITCH_SLOP,
   switchTarget,
@@ -93,55 +98,23 @@ export function StudySwitch({ study, children }: { study: ReactNode; children: R
     animateTo(p, to, t);
   }, [open]);
 
-  const dim = useAnimatedStyle(() => ({ opacity: p.value })); // 세기 = p × 토큰(다 열면 토큰 값)
-  // 평소 1 · 닫히면 0 — 회전 · 분할로 폭이 커지는 프레임에 닫힌 층이 비치지 않게. 줄이기면 제자리에서 opacity만
-  const layer = useAnimatedStyle(() => ({
-    opacity: reduced ? p.value : p.value > 0 ? 1 : 0,
-    transform: [{ translateX: reduced ? 0 : (p.value - 1) * w.value }], // 닫힘 = 왼쪽 밖(−w) · 열림 = 0
-  }));
-  const edge = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 10) })); // 조금만 나와도 다 보인다
-
   return (
     <Ctx.Provider value={{ p, target, w, t, hint, seen, learn }}>
       <View style={{ flex: 1 }}>
-        {children}
-        {/* 어둡게 — NativeTabs 위 · 공부 층 아래(탭 바 · 액세서리까지 덮는다) · 누름 0 · VoiceOver 0 */}
-        <Animated.View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[StyleSheet.absoluteFill, { backgroundColor: color.dim }, dim]}
-        />
-        <Animated.View
-          style={[StyleSheet.absoluteFill, { backgroundColor: color.bg }, layer]}
-          pointerEvents={open ? 'auto' : 'none'}
-          accessibilityViewIsModal={open}
-          accessibilityElementsHidden={!open}
-          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
-          onAccessibilityEscape={() => studySwitch.set(false)}
-        >
-          {study}
-          {/* 앞 가장자리(층 오른쪽 끝 바깥) — 그림자 24 + 선 0.5. 층과 함께 움직이고 세기만 opacity로. iOS 뷰는 부모 밖을 자르지 않는다 */}
-          <Animated.View
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={[
-              { position: 'absolute', top: 0, bottom: 0, left: '100%', width: 24, backgroundImage: edgeShade(scheme), borderLeftWidth: 0.5, borderLeftColor: color.edgeLine },
-              edge,
-            ]}
-          />
-        </Animated.View>
+        <Cards study={study} open={open} reduced={reduced} scheme={scheme}>
+          {children}
+        </Cards>
         <SettleCatcher />
       </View>
     </Ctx.Provider>
   );
 }
 
-// 정착 덮개(개정 3 결정 6) — 층이 움직이는 동안(끄는 중 · 정착 약 0.5초)만 누름을 받는다 = 그동안의 누름은 먹는다(iOS 스크롤 감속 중 누름과 같은 규약).
-// 받은 손은 제 SwitchPan이 잡는다 — 닿는 순간 정착이 멈추고 끌면 이어 끌기 · 그냥 떼면 가던 쪽으로 마저.
-// 덮개가 없으면 닫히는 층 뒤의 홈 하우징(면 전체 = 서재)이 눌린다
-function SettleCatcher() {
+// 모서리는 움직이는 동안만(카드 설계 6.2) — 쉬는 화면은 자르지 않는다. 자르는 뷰엔 그림자 · 테두리 · outline을 두지 않는다(RN이 자식을 새 컨테이너로 옮긴다 — 3.1-6)
+const CARD_ROUND = { overflow: 'hidden', borderRadius: CARD_RADIUS, borderCurve: 'continuous' } as const;
+
+/** 층이 움직이는 중인가(끄는 중 · 정착 중) = 진행 ≠ 목표 — 정착 덮개 · 카드 모서리가 함께 쓴다 */
+function useMoving(): boolean {
   const { p, target } = useSwitch();
   const [moving, setMoving] = useState(false);
   useAnimatedReaction(
@@ -150,6 +123,83 @@ function SettleCatcher() {
       if (now !== before) scheduleOnRN(setMoving, now);
     },
   );
+  return moving;
+}
+
+// 카드 바꾸기(시안 가) — 모양은 lib(homeCard · studyCard · backdropOf)가 정하고 여기는 연결만 한다.
+// moving을 여기 둔다 — StudySwitch에 두면 Provider 값이 바뀌어 끄는 중에 모든 SwitchPan이 다시 그려진다(그 틈의 END가 버려질 수 있다)
+function Cards({ study, open, reduced, scheme, children }: { study: ReactNode; open: boolean; reduced: boolean; scheme: 'light' | 'dark'; children: ReactNode }) {
+  const { p, w } = useSwitch();
+  const moving = useMoving();
+  const round = moving && !reduced ? CARD_ROUND : null;
+  const back = useAnimatedStyle(() => ({ opacity: backdropOf(p.value) }));
+  const home = useAnimatedStyle(() => ({
+    opacity: p.value < 1 ? 1 : 0, // 열린 동안은 그리지 않는다(유리 표본도 멈춘다)
+    transform: cardTransform(homeCard(p.value, w.value, reduced)),
+  }));
+  const sink = useAnimatedStyle(() => ({ opacity: homeCard(p.value, w.value, reduced).shade }));
+  // 평소 1 · 닫히면 0 — 회전 · 분할로 폭이 커지는 프레임에 닫힌 층이 비치지 않게. 줄이기면 제자리에서 opacity만
+  const layer = useAnimatedStyle(() => ({
+    opacity: reduced ? p.value : p.value > 0 ? 1 : 0,
+    transform: cardTransform(studyCard(p.value, w.value, reduced)),
+  }));
+  const rise = useAnimatedStyle(() => ({ opacity: studyCard(p.value, w.value, reduced).shade }));
+  const edge = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 10) })); // 조금만 나와도 다 보인다
+  return (
+    <>
+      <Animated.View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[StyleSheet.absoluteFill, { backgroundColor: color.backdrop }, back]}
+      />
+      {/* 홈 카드 — NativeTabs(탭 바 · 액세서리째) + 그늘. 모서리를 켜고 꺼도 납작해지지 않게(자식 옮김 0) */}
+      <Animated.View collapsable={false} style={[{ flex: 1 }, round, home]}>
+        {children}
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[StyleSheet.absoluteFill, { backgroundColor: color.dim }, sink]}
+        />
+      </Animated.View>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, layer]}
+        pointerEvents={open ? 'auto' : 'none'}
+        accessibilityViewIsModal={open}
+        accessibilityElementsHidden={!open}
+        importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+        onAccessibilityEscape={() => studySwitch.set(false)}
+      >
+        <View collapsable={false} style={[StyleSheet.absoluteFill, { backgroundColor: color.bg }, round]}>
+          {study}
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[StyleSheet.absoluteFill, { backgroundColor: color.rise }, rise]}
+          />
+        </View>
+        {/* 앞 가장자리(카드 오른쪽 끝 바깥 · 자르는 안쪽 밖) — 그림자 24 + 선 0.5. 둥근 귀퉁이 밖으로 삐지지 않게 위아래를 모서리만큼 들인다 */}
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            { position: 'absolute', top: CARD_RADIUS, bottom: CARD_RADIUS, left: '100%', width: 24, backgroundImage: edgeShade(scheme), borderLeftWidth: 0.5, borderLeftColor: color.edgeLine },
+            edge,
+          ]}
+        />
+      </Animated.View>
+    </>
+  );
+}
+
+// 정착 덮개(개정 3 결정 6) — 층이 움직이는 동안(끄는 중 · 정착 약 0.5초)만 누름을 받는다 = 그동안의 누름은 먹는다(iOS 스크롤 감속 중 누름과 같은 규약).
+// 받은 손은 제 SwitchPan이 잡는다 — 닿는 순간 정착이 멈추고 끌면 이어 끌기 · 그냥 떼면 가던 쪽으로 마저.
+// 덮개가 없으면 닫히는 층 뒤의 홈 하우징(면 전체 = 서재)이 눌린다
+function SettleCatcher() {
+  const moving = useMoving();
   // 감지기 뷰는 box-none — 'none'이면 손이 아래(층 · NativeTabs)로 그대로 간다
   return (
     <SwitchPan>
