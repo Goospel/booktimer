@@ -30,6 +30,9 @@ export function homeBox(d: Dashboard, measuring: boolean): HomeBox | null {
 /** 홈 「여백에 글쓰기」 키(REQ-450 — 채움 키 화면당 하나) — 박스가 있으면 측정 키가 채움이라 보조, 빈 홈이면 채움 */
 export const writeKeyKind = (hasBox: boolean): 'ink' | 'outline' => (hasBox ? 'outline' : 'ink');
 
+/** 홈 블로그 칸 스위치 — 블로그 화면(A4 · A3, `app/blog`)이 생길 때 켠다. 그 전에 켜면 글 · 「더 보기」가 Unmatched Route다(2026-12-08 첫 제출 전 끔 — home.test가 라우트 유무와 맞물린다) */
+export const BLOG_ON = false;
+
 /** 홈 블로그 칸(D14 · REQ-273 · F1 §4.1-3) — 최신 3편(제목 · 「이름 · 날짜」). 0편이면 빈 문구 · 못 읽었으면(null) 줄도 문구도 없다 — 「더 보기」는 화면이 늘 단다 */
 export function blogSection(posts: BlogPostRow[] | null): { rows: { id: number; title: string; meta: string }[]; empty: string | null } {
   if (!posts) return { rows: [], empty: null };

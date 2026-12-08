@@ -1,6 +1,8 @@
 // 홈 판정(책생글 A2 — F1 §4.1 · §4.6 · REQ-226 · 270 · 273). 목록마다 다른 id · 제목을 둬 「어느 목록을 읽었나」를 가른다.
 import type { BlogPostRow, BookOption, Dashboard } from '../api/types';
-import { blogSection, homeBox, writeKeyKind } from './home';
+import { existsSync, readFileSync } from 'fs';
+import { resolve } from 'path';
+import { BLOG_ON, blogSection, homeBox, writeKeyKind } from './home';
 import { noteHref } from './marginSave';
 
 const book = (id: number, title: string, coverUrl: string | null = null): BookOption => ({ id, title, coverUrl, author: null });
@@ -90,4 +92,12 @@ test('REQ-273 · 3편만 — 넷이 와도 셋 · 줄 = 제목 + 「이름 · �
 test('REQ-273 · 0편이면 「아직 올라온 글이 없어요」 · 못 읽었으면(null) 줄도 빈 문구도 없음', () => {
   expect(blogSection([])).toEqual({ rows: [], empty: '아직 올라온 글이 없어요' });
   expect(blogSection(null)).toEqual({ rows: [], empty: null });
+});
+
+test('블로그 화면(app/blog)이 없으면 홈 블로그 칸은 꺼져 있다 — 켜 두면 글 · 「더 보기」가 Unmatched Route로 간다(2026-12-08 첫 제출 전)', () => {
+  const routeExists = existsSync(resolve(__dirname, '..', 'app', 'blog'));
+  expect(BLOG_ON).toBe(routeExists);
+  // 홈이 그 스위치로만 칸을 그린다(스위치를 꺼도 칸이 남는 회귀를 막는다)
+  const homeSrc = readFileSync(resolve(__dirname, '..', 'app', '(tabs)', 'index.tsx'), 'utf8');
+  expect(homeSrc).toContain('{BLOG_ON ? <Blog posts={posts} /> : null}');
 });
