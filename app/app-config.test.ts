@@ -97,9 +97,9 @@ test('REQ-103 · iPad를 지원하고 전체 화면을 강제하지 않으며 iP
   expect(c.orientation).toBe('portrait');
 });
 
-test('REQ-188 · REQ-192 · version은 1.3.2이고 지문 잠금 파일의 version과 같다', () => {
-  expect(configWith(undefined).version).toBe('1.3.2');
-  expect(require('./fingerprint.lock.json').version).toBe('1.3.2');
+test('REQ-188 · REQ-192 · version은 1.3.3이고 지문 잠금 파일의 version과 같다', () => {
+  expect(configWith(undefined).version).toBe('1.3.3');
+  expect(require('./fingerprint.lock.json').version).toBe('1.3.3');
 });
 
 // ── 여백 말로 쓰기 1단계 네이티브(U1b · 1.3.1) ──
@@ -232,6 +232,15 @@ test('REQ-192 · 두 변형 모두 ios.infoPlist.CFBundleName이 그 변형의 �
     const c = configWith(v);
     expect([v, c.name, c.ios?.infoPlist?.CFBundleName]).toEqual([v, name, name]);
     expect([...name].length).toBeLessThanOrEqual(15);
+  }
+});
+
+test('두 변형 모두 사진 보관함 목적 문구가 있다 — expo-image가 Photos를 참조해 없으면 ITMS-90683으로 업로드가 반려된다(1.3.2 (4))', () => {
+  // 양성 대조: 이유가 된 참조가 실제로 설치본에 있다 — 사라지면 이 문구를 뺄지 다시 본다
+  const loader = readFileSync(join(__dirname, 'node_modules/expo-image/ios/Loaders/PhotoLibraryAssetLoader.swift'), 'utf8');
+  expect(loader).toContain('PHPhotoLibrary');
+  for (const v of [undefined, 'development'] as const) {
+    expect([v, configWith(v).ios?.infoPlist?.NSPhotoLibraryUsageDescription]).toEqual([v, '사진 보관함에 있는 사진을 화면에 보여 줄 때만 사용해요']);
   }
 });
 
