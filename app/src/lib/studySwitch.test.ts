@@ -1,16 +1,22 @@
 // 홈 ↔ 공부 밀어 바꾸기(설계 2026-12-04 study-swipe-switch 9절 1 · 2 · 3) — 진행 · 정착 · 놓는 속도 · 열림 가게 · 첫 사용 안내.
 // 값은 시안 G-switch(417-420 · 445-463 · 550)가 정했다. 끌기 콜백 · 효과의 연결은 하니스가 돌리지 않는다 — 소스 가드(forbidden)가 잠근다.
 import {
+  backdropOf,
+  type Card,
+  cardTransform,
+  ez,
   HINT_DAYS,
   hintLearned,
   hintSeen,
   hintVisible,
+  homeCard,
   learnedBy,
   parseHint,
   progressOf,
   releaseVelocity,
   SAMPLE_MS,
   settleFor,
+  studyCard,
   studySwitch,
   SWITCH_SLOP,
   switchTarget,
@@ -156,4 +162,108 @@ test('REQ-569 · learnedBy — 닫힌 홈(0)에서 열림으로 놓으면 배웠
   expect(learnedBy(0.5, 1)).toBe(false);
   expect(learnedBy(1, 1)).toBe(false);
   expect(learnedBy(0, 0)).toBe(false);
+});
+
+// ── 카드 바꾸기(카드 설계 2026-12-07 · 시안 가 renderVals) ──
+// 수는 칸마다 toBeCloseTo — p ≤ 0.3의 홈 x는 −0(toBe · toEqual은 +0과 가른다) · 1 − 0.9 같은 부동소수
+const CW = 390; // 시안 폭
+const near = (c: Card, x: number, scale: number, shade: number) => {
+  expect(c.x).toBeCloseTo(x, 2);
+  expect(c.scale).toBeCloseTo(scale, 4);
+  expect(c.shade).toBeCloseTo(shade, 4);
+};
+const rightEdge = (c: Card, w: number) => c.x + w / 2 + (c.scale * w) / 2; // 기준점 가운데
+
+test('REQ-582 · ez — 0 → 0 · 0.25 → 0.125 · 0.5 → 0.5 · 1 → 1 · 범위 밖(−1 · 2)은 0 · 1로 자른다(시안 easeInOutQuad)', () => {
+  expect(ez(0)).toBeCloseTo(0, 6);
+  expect(ez(0.25)).toBeCloseTo(0.125, 6);
+  expect(ez(0.5)).toBeCloseTo(0.5, 6);
+  expect(ez(0.75)).toBeCloseTo(0.875, 6);
+  expect(ez(1)).toBeCloseTo(1, 6);
+  expect(ez(-1)).toBeCloseTo(0, 6);
+  expect(ez(2)).toBeCloseTo(1, 6);
+});
+
+test('REQ-582 · homeCard — 진행 0이면 제자리(x 0 · 크기 1 · 그늘 0) · 1이면 x = −폭 × 150/390 · 그늘 1 · 크기는 0.999에서 0.88', () => {
+  near(homeCard(0, CW, false), 0, 1, 0);
+  near(homeCard(1, CW, false), -150, 1, 1); // A1 — 숨은 카드는 크기 1
+  near(homeCard(0.999, CW, false), homeCard(0.999, CW, false).x, 0.88, 1);
+  expect(homeCard(0.999, CW, false).x).toBeCloseTo(-150, 0);
+});
+
+test('REQ-582 · homeCard — 먼저 가라앉고 나중에 빠진다: 0 ~ 0.3에서 x 0 · 0.4에 크기 0.88 · 그늘 1 · 그때 |x| < 폭의 2%', () => {
+  for (const p of [0, 0.1, 0.2, 0.3]) expect(homeCard(p, CW, false).x).toBeCloseTo(0, 6);
+  expect(homeCard(0.2, CW, false).scale).toBeLessThan(1); // 0.3 전에도 가라앉는 중
+  const at = homeCard(0.4, CW, false);
+  expect(at.scale).toBeCloseTo(0.88, 6);
+  expect(at.shade).toBeCloseTo(1, 6);
+  expect(Math.abs(at.x)).toBeLessThan(CW * 0.02);
+  expect(Math.abs(at.x)).toBeGreaterThan(0); // 0.3부터 이미 빠지는 중
+});
+
+test('REQ-582 · studyCard — 진행 0이면 x = −폭 · 크기 1(A1 숨음) · 그늘 1 · 0.001이면 크기 0.94이고 오른쪽 끝 ≤ 0(화면 밖) · 1이면 제자리', () => {
+  const closed = studyCard(0, CW, false);
+  near(closed, -CW, 1, 1);
+  expect(rightEdge(closed, CW)).toBeLessThanOrEqual(0);
+  const peek = studyCard(0.001, CW, false);
+  expect(peek.scale).toBeCloseTo(0.94, 4);
+  expect(rightEdge(peek, CW)).toBeLessThanOrEqual(0);
+  near(studyCard(1, CW, false), 0, 1, 0);
+});
+
+test('REQ-582 · A1 숨은 카드는 크기 1 — 공부 p ≤ 0 · 홈 p ≥ 1(줄인 채 마운트되면 UIKit 자동 안쪽 여백이 줄어든 기하로 잰다)', () => {
+  expect(studyCard(0, CW, false).scale).toBe(1);
+  expect(studyCard(-0.2, CW, false).scale).toBe(1);
+  expect(homeCard(1, CW, false).scale).toBe(1);
+  expect(homeCard(1.2, CW, false).scale).toBe(1);
+});
+
+test('REQ-582 · 시안 값 그대로 — 폭 390 · 진행 0.5: 홈 x −24.49 · 크기 0.88 · 그늘 1 / 공부 x −195 · 크기 0.97 · 그늘 0.5', () => {
+  near(homeCard(0.5, CW, false), -24.49, 0.88, 1);
+  near(studyCard(0.5, CW, false), -195, 0.97, 0.5);
+});
+
+test('REQ-582 · 열린 구간 (0, 1)을 100칸으로 훑으면 홈 크기 · x는 줄기만 · 공부 x · 크기는 늘기만 · 홈 그늘은 늘기만 · 공부 그늘은 줄기만(되돌아 흔들림 0)', () => {
+  const ps = Array.from({ length: 99 }, (_, i) => (i + 1) / 100);
+  for (let i = 1; i < ps.length; i++) {
+    const [h0, h1] = [homeCard(ps[i - 1], CW, false), homeCard(ps[i], CW, false)];
+    const [s0, s1] = [studyCard(ps[i - 1], CW, false), studyCard(ps[i], CW, false)];
+    expect(h1.scale).toBeLessThanOrEqual(h0.scale);
+    expect(h1.x).toBeLessThanOrEqual(h0.x);
+    expect(h1.shade).toBeGreaterThanOrEqual(h0.shade);
+    expect(s1.x).toBeGreaterThan(s0.x);
+    expect(s1.scale).toBeGreaterThanOrEqual(s0.scale);
+    expect(s1.shade).toBeLessThanOrEqual(s0.shade);
+  }
+});
+
+test('REQ-582 · 가로 거리는 폭에 비례하고 크기 · 그늘은 폭과 무관(390 → 1180에서 x만 1180/390배)', () => {
+  for (const p of [0.2, 0.5, 0.75, 0.9]) {
+    for (const f of [homeCard, studyCard]) {
+      const [a, b] = [f(p, CW, false), f(p, 1180, false)];
+      expect(b.x).toBeCloseTo((a.x * 1180) / CW, 6);
+      expect(b.scale).toBeCloseTo(a.scale, 10);
+      expect(b.shade).toBeCloseTo(a.shade, 10);
+    }
+  }
+});
+
+test('REQ-582 · cardTransform — [{ translateX }, { scale }] 순서(바뀌면 이동이 크기만큼 준다)', () => {
+  expect(cardTransform({ x: -24, scale: 0.88, shade: 1 })).toEqual([{ translateX: -24 }, { scale: 0.88 }]);
+});
+
+test('REQ-584 · backdropOf — 진행 0 · 1은 0 · 0.05 · 0.95는 0.5 · 0.1 ~ 0.9는 1 · backdropOf(p) = backdropOf(1 − p)', () => {
+  expect(backdropOf(0)).toBeCloseTo(0, 6);
+  expect(backdropOf(1)).toBeCloseTo(0, 6);
+  expect(backdropOf(0.05)).toBeCloseTo(0.5, 6);
+  expect(backdropOf(0.95)).toBeCloseTo(0.5, 6);
+  for (const p of [0.1, 0.3, 0.5, 0.7, 0.9]) expect(backdropOf(p)).toBeCloseTo(1, 6);
+  for (const p of [0, 0.03, 0.07, 0.2, 0.5]) expect(backdropOf(p)).toBeCloseTo(backdropOf(1 - p), 6);
+});
+
+test('REQ-585 · 동작 줄이기면 두 카드 모두 어느 진행에서나 x 0 · 크기 1 · 그늘 0', () => {
+  for (const p of [0, 0.001, 0.3, 0.5, 0.999, 1]) {
+    near(homeCard(p, CW, true), 0, 1, 0);
+    near(studyCard(p, CW, true), 0, 1, 0);
+  }
 });

@@ -91,3 +91,45 @@ export function hintSeen(s: HintState, day: number): HintState {
 export function hintLearned(s: HintState): HintState {
   return s.learned ? s : { ...s, learned: true };
 }
+
+// ── 카드 바꾸기(카드 설계 2026-12-07 · 시안 가 renderVals) — 진행 p(0 홈 · 1 공부) → 두 카드의 자리 · 크기 · 그늘 ──
+/** 시안 ez — easeInOutQuad · 0~1 밖은 자른다 */
+export function ez(t: number): number {
+  'worklet';
+  const x = Math.max(0, Math.min(1, t));
+  return x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
+}
+export const SINK_END = 0.4; // 홈이 다 가라앉는 진행(시안 k = ez(p / 0.4))
+export const SLIDE_FROM = 0.3; // 홈이 왼쪽으로 빠지기 시작하는 진행(시안 m = ez((p - 0.3) / 0.7))
+export const SINK = 0.12; // 홈이 줄어드는 몫(1 → 0.88)
+export const SLIDE = 150 / 390; // 홈이 빠지는 거리 ÷ 폭(시안 150pt @ 390 — iPad도 같은 비율)
+export const RISE = 0.06; // 공부가 커지는 몫(0.94 → 1)
+export const BACKDROP_RAMP = 0.1; // 뒤 바탕이 짙어지고 걷히는 진행 구간(양 끝 — 쉬는 자리 귀퉁이를 감춘다 · 시안 밖 값)
+export const CARD_RADIUS = 44; // 움직이는 동안 카드 모서리(시안)
+/** shade 0~1 = 그늘 토큰(dim · rise) 세기의 몫 */
+export type Card = { x: number; scale: number; shade: number };
+
+// 숨은 카드는 크기 1(보정 A1 · S1 실측) — 줄인 채 마운트 · 배치되면 UIKit 자동 안쪽 여백이 줄어든 기하로 재서 큰 제목이 밀린다
+export function homeCard(p: number, w: number, reduced: boolean): Card {
+  'worklet';
+  if (reduced) return { x: 0, scale: 1, shade: 0 };
+  if (p >= 1) return { x: -SLIDE * w, scale: 1, shade: 1 }; // 열린 동안은 opacity 0이라 안 보인다
+  const k = ez(p / SINK_END);
+  return { x: -ez((p - SLIDE_FROM) / (1 - SLIDE_FROM)) * SLIDE * w, scale: 1 - SINK * k, shade: k };
+}
+export function studyCard(p: number, w: number, reduced: boolean): Card {
+  'worklet';
+  if (reduced) return { x: 0, scale: 1, shade: 0 };
+  if (p <= 0) return { x: -w, scale: 1, shade: 1 }; // 화면 밖이라 안 보인다
+  const e = ez(p);
+  return { x: (p - 1) * w, scale: 1 - RISE * (1 - e), shade: 1 - e };
+}
+/** 이동이 먼저 — 시안 'translateX() scale()'(순서가 바뀌면 이동이 크기만큼 준다) */
+export function cardTransform(c: Card) {
+  'worklet';
+  return [{ translateX: c.x }, { scale: c.scale }];
+}
+export function backdropOf(p: number): number {
+  'worklet';
+  return Math.max(0, Math.min(1, Math.min(p, 1 - p) / BACKDROP_RAMP));
+}
