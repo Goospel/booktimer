@@ -38,7 +38,7 @@ const BUILD_LINE = buildInfoLine({
 
 /** 처리방침 11절 문의처와 같은 값 — Apple 앱 계정은 웹 로그인이 없어 웹 문의함을 못 쓴다 */
 const CONTACT = 'kimsadol369785@gmail.com';
-const PERM_TEXT = '알림을 허용해야 독서 알림을 받을 수 있어요 — iPhone 설정에서 책생글 알림을 켜 주세요';
+const PERM_TEXT = '알림을 허용해야 독서 알림을 받을 수 있어요 — iPhone 설정에서 Hootnote 알림을 켜 주세요';
 
 type NoticeState = { at: 'ai' | 'info'; message: string; tone?: 'info' | 'error' } | null;
 
@@ -152,7 +152,7 @@ export default function Settings() {
 
   async function mail() {
     setNotice(null);
-    if (!(await openUrl(`mailto:${CONTACT}?subject=${encodeURIComponent('책생글 문의')}`))) {
+    if (!(await openUrl(`mailto:${CONTACT}?subject=${encodeURIComponent('Hootnote 문의')}`))) {
       setNotice({ at: 'info', message: `메일 앱을 열지 못했어요 — ${CONTACT}로 보내 주세요` });
     }
   }

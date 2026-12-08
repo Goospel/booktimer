@@ -227,7 +227,7 @@ class AppAuthApiControllerTest {
         String code = linkCodeService.issueAppLink(webUser("taken@booktimer.com", true));
 
         call(link(code)).andExpect(status().isConflict())
-                .andExpect(content().string("이 Apple ID는 이미 다른 책생글 계정에 연결돼 있어요"));
+                .andExpect(content().string("이 Apple ID는 이미 다른 Hootnote 계정에 연결돼 있어요"));
     }
 
     @Test

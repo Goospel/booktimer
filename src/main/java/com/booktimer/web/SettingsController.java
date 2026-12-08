@@ -145,7 +145,7 @@ public class SettingsController {
     public String unlinkApp(Principal principal, RedirectAttributes redirectAttributes) {
         boolean unlinked = accountService.unlinkApple(currentUser(principal));
         redirectAttributes.addFlashAttribute("message", unlinked
-                ? "아이폰 앱 「책생글」 연결을 끊었어요 — 그 기기는 다시 로그인해야 해요"
+                ? "아이폰 앱 「Hootnote」 연결을 끊었어요 — 그 기기는 다시 로그인해야 해요"
                 : "연결된 아이폰 앱이 없어요.");
         return "redirect:/settings";
     }

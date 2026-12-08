@@ -111,7 +111,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
         <Stack.Protected guard={signedIn}>
           {/* 제목은 화면에 안 보이고 뒤로 기록 메뉴 · VoiceOver에만 쓰인다 — 없으면 route 이름 「(tabs)」가 뜬다(U-60) */}
-          <Stack.Screen name="(tabs)" options={{ title: '책생글' }} />
+          <Stack.Screen name="(tabs)" options={{ title: 'Hootnote' }} />
           {/* 쌓는 화면(PR-G · PR-H) — 탭을 덮는다. 뒤로 단추는 갈매기만(「(tabs)」 글자 방지 — U-60) */}
           <Stack.Screen name="add" options={head} />
           <Stack.Screen name="book/[id]" options={head} />

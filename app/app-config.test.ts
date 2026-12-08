@@ -56,7 +56,7 @@ function configWith(variant: string | undefined): ExpoConfig {
 test('REQ-158 · 개발 변형은 이름 · 앱 스킴 · 번들 ID · 카카오 네이티브 앱 키만 바꾸고 나머지 설정은 production과 같다', () => {
   const prod = configWith(undefined);
   const dev = configWith('development');
-  expect(dev.name).toBe('책생글 개발');
+  expect(dev.name).toBe('Hootnote 개발');
   expect((dev.scheme as string[])[0]).toBe('booktimer-dev');
   expect(dev.ios?.bundleIdentifier).toBe('com.goospel.chaeksaenggeul.dev');
   expect(kakaoKey(dev)).toBe(KAKAO.dev);
@@ -79,8 +79,8 @@ test('REQ-159 · APP_VARIANT가 정확히 development가 아니면 production �
     const c = configWith(v);
     expect([v, c.name, c.ios?.infoPlist?.CFBundleName, (c.scheme as string[])[0], c.ios?.bundleIdentifier, kakaoKey(c)]).toEqual([
       v,
-      '책생글',
-      '책생글',
+      'Hootnote',
+      'Hootnote',
       'booktimer',
       'com.goospel.chaeksaenggeul',
       KAKAO.prod,
@@ -97,9 +97,9 @@ test('REQ-103 · iPad를 지원하고 전체 화면을 강제하지 않으며 iP
   expect(c.orientation).toBe('portrait');
 });
 
-test('REQ-188 · REQ-192 · version은 1.3.1이고 지문 잠금 파일의 version과 같다', () => {
-  expect(configWith(undefined).version).toBe('1.3.1');
-  expect(require('./fingerprint.lock.json').version).toBe('1.3.1');
+test('REQ-188 · REQ-192 · version은 1.3.2이고 지문 잠금 파일의 version과 같다', () => {
+  expect(configWith(undefined).version).toBe('1.3.2');
+  expect(require('./fingerprint.lock.json').version).toBe('1.3.2');
 });
 
 // ── 여백 말로 쓰기 1단계 네이티브(U1b · 1.3.1) ──
@@ -228,7 +228,7 @@ test('REQ-470 · expo-font 플러그인은 Plex OTF 넷만 싣고 파일과 IBM 
 
 test('REQ-192 · 두 변형 모두 ios.infoPlist.CFBundleName이 그 변형의 이름이고 Apple 한도 15자 이하다', () => {
   // 한글 name은 Expo sanitizedName에서 'app'이 되어 CFBundleName = $(PRODUCT_NAME) = app → 구글 로그인 시스템 창에 「app」(2026-10-29)
-  for (const [v, name] of [[undefined, '책생글'], ['development', '책생글 개발']] as const) {
+  for (const [v, name] of [[undefined, 'Hootnote'], ['development', 'Hootnote 개발']] as const) {
     const c = configWith(v);
     expect([v, c.name, c.ios?.infoPlist?.CFBundleName]).toEqual([v, name, name]);
     expect([...name].length).toBeLessThanOrEqual(15);
@@ -243,7 +243,7 @@ test('REQ-188 · 위젯은 ReadingWidget 하나 · 작은 · 큰 두 크기 · �
     widgets: [
       {
         name: 'ReadingWidget',
-        displayName: '책생글',
+        displayName: 'Hootnote',
         description: '오늘 읽은 시간과 읽은 날',
         ios: { supportedFamilies: ['systemSmall', 'systemLarge'] },
       },

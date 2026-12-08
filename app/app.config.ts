@@ -20,7 +20,7 @@ const KAKAO_NATIVE_APP_KEY = DEV ? 'bfbfa22db12bfb12770dbac22e8215b0' : '0fb7096
 const BG_LIGHT = '#E7E9EB';
 const BG_DARK = '#0E0F10';
 // 한글 name은 Expo sanitizedName에서 'app'이 되어 CFBundleName = $(PRODUCT_NAME) = app → 구글 로그인 시스템 창에 「app」(2026-10-29) — CFBundleName을 이 값으로 덮는다.
-const NAME = DEV ? '책생글 개발' : '책생글';
+const NAME = DEV ? 'Hootnote 개발' : 'Hootnote';
 // 마이크 문구는 두 플러그인이 같은 상수를 쓴다 — expo-camera의 false(지우기)가 배열 앞이면 설치본 withMod가 앞 플러그인 동작을 마지막에 돌려
 // 뒤 플러그인 문구까지 지운다(2026-11-23 스파이크). 문구는 목소리를 저장 · 전송하지 않는다는 사실만 적는다(기기 안 인식 — 여백 말로 쓰기 설계).
 const MIC_USAGE = '말로 쓰기를 누르면 목소리를 듣고 이 기기 안에서 글로 옮겨요. 목소리는 저장하거나 보내지 않아요.';
@@ -33,7 +33,7 @@ const config: ExpoConfig = {
   slug: 'chaeksaenggeul',
   // 앱 스킴이 맨 앞이어야 한다 — expo-linking이 첫 칸으로 앱 주소를 만든다(개발 변형 §4.7). 둘째 칸 = 구글 역순 클라이언트 ID.
   scheme: [DEV ? 'booktimer-dev' : 'booktimer', GOOGLE_IOS_URL_SCHEME],
-  version: '1.3.1', // 1.3.0(U1) + 음성 인식 모듈 — 지문이 바뀌어 CI가 version · 잠금을 함께 요구한다
+  version: '1.3.2', // 1.3.1 + 앱 이름 Hootnote(표시 이름 · 위젯 이름은 네이티브 문자열이라 새 빌드다)
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic', // 다크 스플래시가 Info.plist를 Automatic으로 바꾼다 — 둘을 같이(withIosSplashInfoPlist)
@@ -94,7 +94,7 @@ const config: ExpoConfig = {
         widgets: [
           {
             name: 'ReadingWidget',
-            displayName: '책생글',
+            displayName: 'Hootnote',
             description: '오늘 읽은 시간과 읽은 날',
             ios: { supportedFamilies: ['systemSmall', 'systemLarge'] }, // 큰 크기 = 이번 달 달력(위젯 확장 설계 2026-10-28)
           },
