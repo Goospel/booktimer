@@ -1623,7 +1623,7 @@ const INK = /\bboxShadow\b|\boutline(?:Width|Color|Style|Offset)?\b|\bshadow(?:C
 test('REQ-586 · StudySwitch에 boxShadow · outline · 레이어 그림자 0 — 자르는 뷰의 자식 옮김 · 매 프레임 그림자(심은 시안 그림자는 잡힌다)', () => {
   const s = srcOf(SWITCH); // 주석은 이미 걷혀 있다
   expect(INK.test(s)).toBe(false);
-  expect(INK.test(`${s}\nconst x = { boxShadow: '10px 0 30px rgba(0,0,0,.28)' };`)).toBe(true); // 양성 대조
+  expect(INK.test(`${s}\nconst x = { boxShadow: shadeOf(scheme) };`)).toBe(true); // 양성 대조 — 견본에 날 색 글자를 쓰면 REQ-54 가드가 이 파일을 잡는다
 });
 
 // 중첩 provider는 카드 바깥 VC까지 frame을 변환한다 — 크기가 걸린 동안 다시 재면 하우징이 줄어든 높이로 남는다(카드 설계 3.2 ②)
