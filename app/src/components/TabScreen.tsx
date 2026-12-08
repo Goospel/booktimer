@@ -5,10 +5,10 @@
 // 공부 전환(설계 2026-12-04): switchTo = 밀어 바꾸기를 단다(홈 'study' · 공부 층 'reading') · aside = 큰 제목 줄 오른쪽(홈의 첫 사용 안내).
 // 공부 열림을 직접 듣는다 — 보이는 쪽만 맨 위로(scrollsToTop) · 보이는 쪽이 된 순간 큰 제목에 VoiceOver 초점(REQ-575 · 568).
 import { useIsFocused } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, type TextInstance, useColorScheme, View } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { studySwitch } from '../lib/studySwitch';
 import { fade, fadeBottom } from '../theme/surfaces';
@@ -23,14 +23,6 @@ const NAV_FROM = 30;
 const NAV_TO = 46;
 /** iPad 공부 층의 큰 제목 자리(언어 3.10 · 시안 G-study-ipad 59) — 위쪽 탭 바가 덮여 없어도 홈과 같은 자리 */
 const IPAD_TITLE_Y = 92;
-
-/** 이 화면 뷰의 안쪽 여백(탭 바 · 액세서리 포함 — 루트 provider 값엔 없다)으로 잰 보이는 높이. 시스템 안쪽 여백(automatic)과 같은 값이라 채워도 스크롤이 생기지 않는다(U-260) */
-function Visible({ onChange }: { onChange: (h: number) => void }) {
-  const { top, bottom } = useSafeAreaInsets();
-  const { height } = useSafeAreaFrame();
-  useEffect(() => onChange(height - top - bottom), [height, top, bottom]);
-  return null;
-}
 
 type Props = {
   title: string;
@@ -56,11 +48,13 @@ export function TabScreen(p: Props) {
 }
 
 function Frame(p: Props) {
-  const [visible, setVisible] = useState(0);
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const stacked = useStacked();
   // 공부 층은 NativeTabs 밖이라 루트 값 = 그 화면의 안쪽 여백(상태 바 · 홈 표시줄)
   const { top, bottom } = useSafeAreaInsets();
+  // 채움 높이(공부 하우징) — 공부 층은 NativeTabs 밖이라 가장 가까운 provider가 카드 바깥이다 → 카드 크기에 무감(카드 설계 REQ-587)
+  const { height } = useSafeAreaFrame();
+  const visible = height - top - bottom;
   const shift = top - STATUS;
   // 공부 층(탭 바 · 액세서리 없음 — 시안 G-study · G-study-ipad)
   const layer = p.switchTo === 'reading';
@@ -120,11 +114,6 @@ function Frame(p: Props) {
         </View>
         {p.children}
       </Animated.ScrollView>
-      {p.fill === undefined ? null : (
-        <SafeAreaProvider pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Visible onChange={setVisible} />
-        </SafeAreaProvider>
-      )}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         {shift > 0 ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: shift, backgroundColor: color.bg }} /> : null}
         <View style={{ position: 'absolute', top: shift, left: 0, right: 0, height: 71, backgroundImage: fade(scheme, 'top') }} />

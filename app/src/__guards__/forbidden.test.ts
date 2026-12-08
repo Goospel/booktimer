@@ -1606,6 +1606,7 @@ const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant
   { id: 'REQ-584 뒤 바탕은 양 끝에서 걷힌다', rel: SWITCH, needle: 'const back = useAnimatedStyle(() => ({ opacity: backdropOf(p.value) }));', n: 1, mutant: 'const back = useAnimatedStyle(() => ({ opacity: 1 }));' },
   { id: 'REQ-584 · REQ-585 모서리는 움직이는 동안만 · 줄이기면 0', rel: SWITCH, needle: 'const round = moving && !reduced ? CARD_ROUND : null;', n: 1, mutant: 'const round = CARD_ROUND;' },
   { id: 'REQ-586 자르는 뷰는 납작해지지 않는다', rel: SWITCH, needle: 'collapsable={false}', n: 2, mutant: '' },
+  { id: 'REQ-587 채움 높이 = 창 높이 − 위 − 아래', rel: TAB_SCREEN, needle: 'const visible = height - top - bottom;', n: 1, mutant: 'const visible = 0;' },
   // 메모하지 않으면 측정 중 1초마다 끌기 처리기를 풀었다 다시 건다 — 그 틈의 END가 버려질 수 있다
   { id: 'REQ-562 commit은 렌더 사이에 같은 함수', rel: SWITCH, needle: 'const commit = useCallback((to: 0 | 1, learned: boolean)', n: 1, mutant: 'const commit = ((to: 0 | 1, learned: boolean)' },
 ];
@@ -1623,6 +1624,11 @@ test('REQ-586 · StudySwitch에 boxShadow · outline · 레이어 그림자 0 �
   const s = srcOf(SWITCH); // 주석은 이미 걷혀 있다
   expect(INK.test(s)).toBe(false);
   expect(INK.test(`${s}\nconst x = { boxShadow: '10px 0 30px rgba(0,0,0,.28)' };`)).toBe(true); // 양성 대조
+});
+
+// 중첩 provider는 카드 바깥 VC까지 frame을 변환한다 — 크기가 걸린 동안 다시 재면 하우징이 줄어든 높이로 남는다(카드 설계 3.2 ②)
+test('REQ-587 · TabScreen에 중첩 SafeAreaProvider 0 — 카드 크기가 채움 높이를 바꾸지 못하게', () => {
+  expect(count(srcOf(TAB_SCREEN), '<SafeAreaProvider')).toBe(0);
 });
 
 /** usePanGesture({ 의 객체 글(여는 { 부터 짝 맞는 }까지) — 없으면 '' */
