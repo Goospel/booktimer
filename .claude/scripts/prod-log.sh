@@ -7,7 +7,7 @@
 # 기본: app-blue · app-green 로그 `--since`(기본 60m)를 `--grep`(기본 = WARN · ERROR 줄 · 예외 첫 줄 · `Caused by:`
 #   · `Started … in`)으로 거르고 끝 `--tail`(기본 200, 0~2000)줄을 stdout으로. 요약 `END matched=N shown=K scanned=M`은
 #   stderr(matched = tail 전 개수). `--coverage`는 서비스(app-blue · app-green · caddy)마다 컨테이너 생성 시각 · 가장 오래된
-#   로그 줄 시각(둘 다 UTC) · 로그 파일 바이트(회전분 포함) 한 줄 — `--grep` · `--tail` 값은 쓰지 않는다(경계 검사는 그대로 받는다).
+#   로그 줄 시각(둘 다 UTC) · 로그 파일 바이트(회전분 포함) 한 줄 — `--since` · `--grep` · `--tail` 값은 쓰지 않는다(경계 검사는 그대로 받는다).
 # 원격 출력은 「gzip+base64 한 줄 + END 끝 줄」이라 한글 · CRLF가 깨지지 않고(T-186), 끝 줄이 없으면 Run Command가
 #   표준출력 24,000자에서 자른 것이다 → exit 1. 원격 임시 파일은 /var/tmp에 mktemp + trap EXIT(2GB 서버의 tmpfs를 쓰지 않는다).
 #
