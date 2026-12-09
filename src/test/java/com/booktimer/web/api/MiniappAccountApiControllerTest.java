@@ -95,7 +95,7 @@ class MiniappAccountApiControllerTest {
     void deleteAccount_tossRejects_400_not401() throws Exception {
         User me = tossUser("uk-expired", "expired@noreply.booktimer.app");
         String token = apiTokenService.issue(me);
-        when(tossLoginClient.fetchUserInfo(any(), any())).thenThrow(new TossLoginException("expired code"));
+        when(tossLoginClient.fetchUserInfo(any(), any())).thenThrow(new TossLoginException(TossLoginException.Kind.TOKEN_CALL_FAILED, "expired code"));
 
         deleteAccount(token)
                 .andExpect(status().isBadRequest())
