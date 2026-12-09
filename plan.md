@@ -338,6 +338,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - [x] PR-B 운영 로그 꺼내기 — `.claude/scripts/prod-log.sh`(기본 = WARN · ERROR · 예외 첫 줄 · `--tail 0` 개수만 · `--coverage` 로그 범위, 원격 gzip+base64 · 24,000자 잘림 감지 · `/var/tmp`+trap) + `test-prod-log.sh`(CI) · deploy-ec2.md ④ · CLAUDE.md 앱 확인 줄에 서버 쪽 개수 확인(2026-12-09 PR 올림)
     - 운영 실측(2026-12-09 · 개수 · 범위만): U-407 하루 44줄 중 기본 필터 1줄(PR-C · D 배포 하루 뒤 다시 잰다) · U-413 caddy 로그 회전 중 약 2.1일치 · U-414 Run Command 기록 가장 오래된 것 28일 전 — 수치는 1차-b 판단 근거
     - ⏸ U-403 실 SSM 왕복(한글 · 잘림)은 줄 내용이 나와 사용자 터미널 몫(Q4 (나)) — 머지 뒤
+  - [x] PR-E E2E 오류 픽스처(REQ-623, 2026-12-09) — `frontend/e2e/fixtures.ts` 자동 픽스처가 페이지 오류 · `console.error` · 5xx 응답(`rid=`)을 모아 시험을 실패시킨다. 기존 스펙 둘은 `./fixtures`에서 `test`를 가져오고, 서버 없이 도는 자기시험 `--project=selftest`(양성 대조군 셋 + 깨끗한 하나)가 픽스처를 지킨다. 기존 스펙(로그인)도 픽스처 아래 `3 passed`(U-405, 2026-12-09 로컬 bootRun).
   - [x] 별트랙(위생) W-1 — Caddy 접근 로그 가림(REQ-620): 이메일 링크 · OAuth 콜백 쿼리 `token`·`code`·`state` 값은 `REDACTED`,
     같은 출처 `Referer` 헤더는 지운다(`deploy/caddy/Caddyfile` `format filter`). 실 Caddy 시험 `deploy/tests/test-caddy-log.sh`(CI).
     - [x] U-401 — 2026-12-09 배포 출력에 `[deploy] Caddyfile 검증 통과` · `Caddyfile 반영 (caddy reload)`(첫 시도는 Maven Central 429로 이미지 빌드 실패 → 재실행 성공).
