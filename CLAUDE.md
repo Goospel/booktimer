@@ -261,7 +261,7 @@ esc 는 이미 뜬 gradle 자식·데몬을 안 죽여 **다음 커밋도 또 ha
 - **서버 로그 판정 (2026-12-09~)**: 이 워크트리에서 띄운 `bootRun`에 붙는 확인(SSR 화면 · Vue 섬 · E2E)에만 —
   **목 모드(서버 없음)는 대상이 아니고, 그때는 브라우저 콘솔 error 0건이 같은 판정이다.**
   **그 워크트리 루트에서** 확인 직전 `bash .claude/scripts/local-log-gate.sh mark`, 끝나면 `bash .claude/scripts/local-log-gate.sh check`
-  (Bash 도구 기본 cwd는 메인 체크아웃이다 — `cd <워크트리> && …`).
+  (Bash 도구 기본 cwd는 메인 체크아웃일 수 있다 — `cd <워크트리> && …`).
   exit 0(`ok — 구간 N줄 · WARN·ERROR 0줄`)이어야 통과. exit 1이면 찍힌 줄을 읽고 원인을 보고에 적는다 — 「화면은 맞았다」로
   덮지 않는다(예상된 줄이면 그 줄과 이유를 — 예: 로컬에 Claude 키가 없으면 기동 1분 뒤 `claude-key-probe DOWN` WARN 한 번,
   브라우저 첫 방문의 `No static resource favicon.ico` WARN — 아이콘 파일이 아직 없다, 2026-12-09 실측).
