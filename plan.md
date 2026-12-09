@@ -339,6 +339,17 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     - [ ] U-401 배포 뒤 — 배포 출력 `[deploy] Caddyfile 검증 통과` 확인(메인 세션).
     - 옛 줄(배포 전 토큰이 든 줄)은 비우지 않는다 — 사용자 결정 Q5 (나): 수신거부 토큰(최장 30일)이 만료될 때까지 그 구간을 꺼내지 않는다.
 
+- **🔜 로그·관측성 1차 — 검증이 로그를 읽게 · 운영 로그를 증거로 (설계 승인 2026-12-09 · 최소안)**: 발단 = 「테스트할 때 화면만 보는 것 같다 — 로그를 보는 게 상태 파악에 더 정확하다」.
+  로컬 `bootRun` 로그는 콘솔에만 찍혀 다시 못 읽고, API 5xx는 한 줄도 안 남고, 토스 · SNS · 메일 실패는 원인을 버리고, 운영 로그를 꺼낼 일반 도구가 없고, 검증 절차에 로그 판정이 없었다.
+  결정(사용자): 범위 = 최소안(PR-A~E + W-1, 1차-b는 PR-B 수치를 본 뒤 항목별로) · 처리방침에 서버 로그와 보관 기간을 적는다(문구는 별 PR) · 운영 로그 **줄 내용**을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만(개수 · 고정 꼴 줄은 된다) · Caddy 옛 줄은 비우지 않고 30일 기다린다.
+  - [x] **PR-A 로컬 로그 게이트**: `bootRun` 로그를 `build/logs/app.log`에도 남기고, `.claude/scripts/local-log-gate.sh mark`/`check`가 확인 구간의 WARN · ERROR 줄을 판정한다. 포트를 듣는 PID의 줄이 파일에 없거나 서버 · 파일 · 표시가 없으면 「판정 불가」(exit 3 — 통과 아님). 계약 시험 `test-local-log-gate.sh`(CI 단계) · CLAUDE.md 「🖥️ 프론트 검증」 서버 로그 판정 단계 · 앱 확인 줄 Metro 로그 판정 단계.
+  - [ ] PR-B 운영 로그 꺼내기 `prod-log.sh`(`--tail 0` 개수 · `--coverage` 보관 범위)
+  - [ ] PR-C 실패 원인 보존(`LogCause` 클래스 사슬 · 토스 `Kind` · SNS · SMTP · 전역 5xx WARN — 메시지는 싣지 않는다)
+  - [ ] PR-D 요청 ID(`X-Request-Id` · MDC `[요청ID]`) + 5xx 상태 줄
+  - [ ] PR-E Playwright 오류 픽스처(`pageerror` · `console.error` · 5xx면 시험 실패)
+  - [ ] 별트랙(위생) W-1 Caddy 접근 로그 토큰 가림(쿼리 `token` · `code` · `state` · `Referer`)
+  - ⏸ PR-F 앱 개발 빌드 fetch 실패 한 줄 — 앱 심사가 끝난 뒤(심사 중 앱 코드는 뒤 순서)
+
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
   1.78GB**이고 스왑 2GB가 그 순간을 흡수하도록 설계돼 있다(`compose.prod.yaml`·`bootstrap-ec2.sh`).

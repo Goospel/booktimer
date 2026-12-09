@@ -103,6 +103,8 @@ tasks.named('bootRun') {
 	// 로컬 개발 실행은 'local' 프로파일 — dev 전용 시드 빈(LocalTestAccountSeeder)을 켠다.
 	// 운영 컨테이너는 SPRING_PROFILES_ACTIVE=prod로 이 설정과 무관하게 prod를 활성화한다(무간섭).
 	systemProperty 'spring.profiles.active', 'local'
+	// 확인 뒤 서버 로그를 다시 읽는다(REQ-604 · .claude/scripts/local-log-gate.sh). build/는 gitignore, Boot 기본 10MB 회전.
+	systemProperty 'logging.file.name', 'build/logs/app.log'
 }
 
 // Spring Boot는 실행가능 부트 jar 외에 일반(plain) jar도 만든다.

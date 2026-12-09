@@ -35,6 +35,9 @@ jobs:
       # 메일이 안 오는 쪽으로 조용히 깨진다 — 로컬 수동이면 모른다(render-env 선례).
       - name: Verify uptime probe contract
         run: bash deploy/tests/test-health-probe.sh
+      # 로컬 로그 판정기 계약(WARN·ERROR 판정 · PID 소속 확인 · 판정 불가 exit 3). 가짜 netstat · 픽스처 로그만 쓴다.
+      - name: Verify local log gate contract
+        run: bash .claude/scripts/tests/test-local-log-gate.sh
       # MySQL 운영 계약 — 필기 사진(BLOB)이 생긴 뒤로 덤프 플래그가 조용히 빠지면 복원할 때에야 드러나고, binlog가 다시 켜지면 디스크가 조용히 찬다.
       # 로컬 수동이면 깨져도 모른다(render-env 선례).
       - name: Verify MySQL backup and binlog contract
