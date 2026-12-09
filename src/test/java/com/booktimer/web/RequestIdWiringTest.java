@@ -43,6 +43,14 @@ class RequestIdWiringTest {
     }
 
     @Test
+    @DisplayName("REQ-610 · 보안 체인이 막은 응답(401)에도 X-Request-Id가 실린다 — 필터가 보안 체인 앞에 선다")
+    void securityRejectedResponseCarriesRequestId() throws Exception {
+        String id = mockMvc.perform(get("/api/toss/me")).andExpect(status().isUnauthorized())
+                .andReturn().getResponse().getHeader("X-Request-Id");
+        assertThat(id).matches("[0-9a-f]{16}");
+    }
+
+    @Test
     @DisplayName("REQ-611 · 요청 안의 로그 줄에 [요청ID]가 찍힌다")
     void logLinesCarryRequestId(CapturedOutput output) throws Exception {
         // 인증 주체는 있으나 DB에 미등록 → DashboardController가 던지고 전역 처리기가 ERROR 줄을 남긴다

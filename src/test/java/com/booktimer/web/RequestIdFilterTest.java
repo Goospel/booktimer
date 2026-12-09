@@ -120,8 +120,11 @@ class RequestIdFilterTest {
     void quietPaths(CapturedOutput output) throws Exception {
         runStatus("GET", "/actuator/health", 503);
         runStatus("GET", "/api/public/status/book-search", 503);
+        runStatus("GET", "/actuatorX/boom", 503); // 접두만 같은 남의 경로는 남는다
         runStatus("GET", "/api/study/x", 503);
-        assertThat(statusLines(output)).singleElement().asString().contains("http 503 GET /api/study/x ");
+        assertThat(statusLines(output)).satisfiesExactly(
+                l -> assertThat(l).contains("http 503 GET /actuatorX/boom "),
+                l -> assertThat(l).contains("http 503 GET /api/study/x "));
     }
 
     @Test

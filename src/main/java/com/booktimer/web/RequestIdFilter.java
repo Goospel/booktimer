@@ -33,7 +33,7 @@ public class RequestIdFilter extends OncePerRequestFilter {
     static final String MDC_KEY = "requestId";
     /** 상태 줄을 남기지 않는 경로 — 헬스 프로브 503(기동 · 종료 중), 그리고 탐지기가 DOWN을 자기 줄로 이미 남기는
      *  비로그인 · 한도 없는 상태 문(BookSearchProbe · ClaudeKeyProbe — 퍼부으면 WARN 홍수가 그 시각의 증거를 밀어낸다). */
-    private static final List<String> QUIET = List.of("/actuator", "/api/public/status/");
+    private static final List<String> QUIET = List.of("/actuator/", "/api/public/status/");
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -61,7 +61,9 @@ public class RequestIdFilter extends OncePerRequestFilter {
 
     private static void logStatus(HttpServletRequest request, int status, Object ex, long ms) {
         if (status < 500) return;
-        String path = loggablePath(request.getRequestURI());
+        String uri = request.getRequestURI();
+        String ctx = request.getContextPath(); // ForwardedHeaderFilter가 클라이언트의 X-Forwarded-Prefix를 여기 둔다 — 떼어야 위조 · 숨김이 안 된다
+        String path = loggablePath(uri.startsWith(ctx) ? uri.substring(ctx.length()) : uri);
         if (QUIET.stream().anyMatch(path::startsWith)) return;
         String cause = ex instanceof Throwable t ? " cause=" + LogCause.of(t) : "";
         String reason = ex instanceof ResponseStatusException r && r.getReason() != null ? " reason=" + r.getReason() : "";
