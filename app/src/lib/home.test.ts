@@ -2,7 +2,8 @@
 import type { BlogPostRow, BookOption, Dashboard } from '../api/types';
 import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
-import { BLOG_ON, blogSection, homeBox, writeKeyKind } from './home';
+import { BLOG_ON, blogSection, homeBox, homeIntro, writeKeyKind } from './home';
+import { SPACE } from './names';
 import { noteHref } from './marginSave';
 
 const book = (id: number, title: string, coverUrl: string | null = null): BookOption => ({ id, title, coverUrl, author: null });
@@ -100,4 +101,19 @@ test('블로그 화면(app/blog)이 없으면 홈 블로그 칸은 꺼져 있다
   // 홈이 그 스위치로만 칸을 그린다(스위치를 꺼도 칸이 남는 회귀를 막는다)
   const homeSrc = readFileSync(resolve(__dirname, '..', 'app', '(tabs)', 'index.tsx'), 'utf8');
   expect(homeSrc).toContain('{BLOG_ON ? <Blog posts={posts} /> : null}');
+});
+
+test('새 계정 빈 홈 소개 · 블로그 칸이 꺼져 있으면 블로그를 말하지 않는다(2026-12-09 App Store 2.1 반려 뒤 — 없는 기능을 약속하지 않는다)', () => {
+  const off = homeIntro(false);
+  expect([off.lead, ...off.steps].filter((s) => s.includes(SPACE))).toEqual([]);
+  expect(off.steps).toHaveLength(3);
+  expect(off.steps.slice(0, 2)).toEqual(['1 읽는 책을 서재에 담아요', '2 남은 문장과 생각을 여백에 적어요']); // 앞 두 단계는 켜짐과 같다
+});
+
+test('새 계정 빈 홈 소개 · 블로그 칸을 켜면 원래 문구(REQ-478) 그대로 · 홈은 스위치로 고른다', () => {
+  const on = homeIntro(true);
+  expect(on.lead).toBe(`마음에 남은 문장과 생각을 여백에 적어 두세요. AI가 질문을 건네고, 다듬은 글은 ${SPACE}에 올려요`);
+  expect(on.steps[2]).toBe(`3 다듬은 글을 ${SPACE}에 올려요`);
+  const homeSrc = readFileSync(resolve(__dirname, '..', 'app', '(tabs)', 'index.tsx'), 'utf8');
+  expect(homeSrc).toContain('homeIntro(BLOG_ON)');
 });
