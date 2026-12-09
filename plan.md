@@ -333,16 +333,22 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
     ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
     대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
-- **🔜 로그·관측성 1차 (설계 2026-12-09 · Q3 최소안 = PR-A ~ E + W-1)**: 검증이 화면만 보지 않고 로그를 읽게 · 운영 로그를 증거로.
-  설계 md `claude-docs/plans/2026-12-09-logging-observability.md`(gitignore). 1차-b(보관 · 상태 줄 · 래칫 등)는 PR-B의 U-407 · U-413 수치를 본 뒤 항목별로 다시 묻는다.
+- **🔜 로그·관측성 1차 — 검증이 로그를 읽게 · 운영 로그를 증거로 (설계 승인 2026-12-09 · 최소안)**: 발단 = 「테스트할 때 화면만 보는 것 같다 — 로그를 보는 게 상태 파악에 더 정확하다」.
+  로컬 `bootRun` 로그는 콘솔에만 찍혀 다시 못 읽고, API 5xx는 한 줄도 안 남고, 토스 · SNS · 메일 실패는 원인을 버리고, 운영 로그를 꺼낼 일반 도구가 없고, 검증 절차에 로그 판정이 없었다.
+  결정(사용자): 범위 = 최소안(PR-A~E + W-1, 1차-b는 PR-B 수치를 본 뒤 항목별로) · 처리방침에 서버 로그와 보관 기간을 적는다(문구는 별 PR) · 운영 로그 **줄 내용**을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만(개수 · 고정 꼴 줄은 된다) · Caddy 옛 줄은 비우지 않고 30일 기다린다.
+  - [x] **PR-A 로컬 로그 게이트**: `bootRun` 로그를 `build/logs/app.log`에도 남기고, `.claude/scripts/local-log-gate.sh mark`/`check`가 확인 구간의 WARN · ERROR 줄을 판정한다. 포트를 듣는 PID의 줄이 파일에 없거나 서버 · 파일 · 표시가 없으면 「판정 불가」(exit 3 — 통과 아님). 계약 시험 `test-local-log-gate.sh`(CI 단계) · CLAUDE.md 「🖥️ 프론트 검증」 서버 로그 판정 단계 · 앱 확인 줄 Metro 로그 판정 단계.
   - [x] PR-B 운영 로그 꺼내기 — `.claude/scripts/prod-log.sh`(기본 = WARN · ERROR · 예외 첫 줄 · `--tail 0` 개수만 · `--coverage` 로그 범위, 원격 gzip+base64 · 24,000자 잘림 감지 · `/var/tmp`+trap) + `test-prod-log.sh`(CI) · deploy-ec2.md ④ · CLAUDE.md 앱 확인 줄에 서버 쪽 개수 확인(2026-12-09 PR 올림)
     - 운영 실측(2026-12-09 · 개수 · 범위만): U-407 하루 44줄 중 기본 필터 1줄(PR-C · D 배포 하루 뒤 다시 잰다) · U-413 caddy 로그 회전 중 약 2.1일치 · U-414 Run Command 기록 가장 오래된 것 28일 전 — 수치는 1차-b 판단 근거
     - ⏸ U-403 실 SSM 왕복(한글 · 잘림)은 줄 내용이 나와 사용자 터미널 몫(Q4 (나)) — 머지 뒤
+  - [ ] PR-C 실패 원인 보존(`LogCause` 클래스 사슬 · 토스 `Kind` · SNS · SMTP · 전역 5xx WARN — 메시지는 싣지 않는다)
+  - [ ] PR-D 요청 ID(`X-Request-Id` · MDC `[요청ID]`) + 5xx 상태 줄
   - [x] PR-E E2E 오류 픽스처(REQ-623, 2026-12-09) — `frontend/e2e/fixtures.ts` 자동 픽스처가 페이지 오류 · `console.error` · 5xx 응답(`rid=`)을 모아 시험을 실패시킨다. 기존 스펙 둘은 `./fixtures`에서 `test`를 가져오고, 서버 없이 도는 자기시험 `--project=selftest`(양성 대조군 셋 + 깨끗한 하나)가 픽스처를 지킨다. 기존 스펙(로그인)도 픽스처 아래 `3 passed`(U-405, 2026-12-09 로컬 bootRun).
   - [x] 별트랙(위생) W-1 — Caddy 접근 로그 가림(REQ-620): 이메일 링크 · OAuth 콜백 쿼리 `token`·`code`·`state` 값은 `REDACTED`,
     같은 출처 `Referer` 헤더는 지운다(`deploy/caddy/Caddyfile` `format filter`). 실 Caddy 시험 `deploy/tests/test-caddy-log.sh`(CI).
     - [x] U-401 — 2026-12-09 배포 출력에 `[deploy] Caddyfile 검증 통과` · `Caddyfile 반영 (caddy reload)`(첫 시도는 Maven Central 429로 이미지 빌드 실패 → 재실행 성공).
     - 옛 줄(배포 전 토큰이 든 줄)은 비우지 않는다 — 사용자 결정 Q5 (나): 수신거부 토큰(최장 30일)이 만료될 때까지 그 구간을 꺼내지 않는다.
+  - ⏸ PR-F 앱 개발 빌드 fetch 실패 한 줄 — 앱 심사가 끝난 뒤(심사 중 앱 코드는 뒤 순서)
+  - [ ] 별건: `/favicon.ico`가 로컬 · 운영 모두 404 — SSR 페이지에 아이콘 선언이 없어 브라우저 첫 방문마다 서버 WARN(`NoResourceFoundException`)이 찍힌다(PR-A U-410 실측 2026-12-09 — 로그 게이트가 처음 잡은 줄)
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
