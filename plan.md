@@ -333,6 +333,11 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
     ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
     대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
+- **🔜 로그·관측성 1차 (설계 승인 2026-12-09 — 최소안 PR-A~E + 별트랙 W-1)**
+  - [x] 별트랙(위생) W-1 — Caddy 접근 로그 가림(REQ-620): 이메일 링크 · OAuth 콜백 쿼리 `token`·`code`·`state` 값은 `REDACTED`,
+    같은 출처 `Referer` 헤더는 지운다(`deploy/caddy/Caddyfile` `format filter`). 실 Caddy 시험 `deploy/tests/test-caddy-log.sh`(CI).
+    - [ ] U-401 배포 뒤 — 배포 출력 `[deploy] Caddyfile 검증 통과` 확인(메인 세션).
+    - 옛 줄(배포 전 토큰이 든 줄)은 비우지 않는다 — 사용자 결정 Q5 (나): 수신거부 토큰(최장 30일)이 만료될 때까지 그 구간을 꺼내지 않는다.
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
