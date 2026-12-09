@@ -58,5 +58,7 @@ class EmailDispatcherTest {
                         .contains("cause=EmailSendException<-MailSendException")
                         .doesNotContain("u@example.com")
                         .doesNotContain("smtp down"));
+        // 출력 전체 — 실패 줄에 예외 객체를 넘기면 스택트레이스로 수신자 주소가 샌다.
+        assertThat(output.getAll()).doesNotContain("u@example.com");
     }
 }

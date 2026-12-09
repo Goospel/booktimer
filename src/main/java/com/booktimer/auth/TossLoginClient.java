@@ -135,10 +135,10 @@ public class TossLoginClient {
         return objectMapper.readTree(json);
     }
 
-    /** 래핑 형태와 무관하게 필드명으로 값을 찾는다(없으면 null). */
+    /** 래핑 형태와 무관하게 필드명으로 값을 찾는다(없거나 객체 · 배열이면 null — Jackson 3의 asText()는 그때 던져 401이 500이 된다). */
     private static String text(JsonNode root, String field) {
         JsonNode value = root.findValue(field);
-        return (value == null || value.isNull() || value.asText().isBlank()) ? null : value.asText();
+        return (value == null || !value.isValueNode() || value.isNull() || value.asText().isBlank()) ? null : value.asText();
     }
 
     private static String nullToEmpty(String value) {

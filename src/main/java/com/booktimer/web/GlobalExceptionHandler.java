@@ -57,7 +57,8 @@ public class GlobalExceptionHandler {
      * </ul>
      *
      * <p>이들은 서버 결함이 아니라 요청 상황이라 {@code error} 레벨로 찍지 않는다 — 4xx는 {@code debug},
-     * 5xx(예: 기능이 꺼져 503)는 운영에서 보이게 {@code warn}으로 원인 사슬과 사유를 남긴다(REQ-607).
+     * 5xx는 운영에서 보이게 {@code warn}으로 원인 사슬과 사유를 남긴다(REQ-607). 단 5xx를 던지는 컨트롤러
+     * (공부 · 글쓰기 AI 503 등)는 2026-12-09 기준 모두 자체 {@code @ExceptionHandler}가 먼저 받아 여기까지 오지 않는다.
      * 더 구체적인 예외 타입이라 아래 {@code Exception} 핸들러보다 우선한다.
      */
     @ExceptionHandler({ResponseStatusException.class, NoResourceFoundException.class,

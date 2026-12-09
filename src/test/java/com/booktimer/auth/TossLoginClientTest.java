@@ -132,7 +132,8 @@ class TossLoginClientTest {
     @Test
     @DisplayName("REQ-606 · 토스가 4xx로 거절하면 kind · 원인 사슬 · http=를 WARN 한 줄로 남기고 인가코드는 남기지 않는다")
     void failLine_on4xx(CapturedOutput output) {
-        server.expect(requestTo(TOKEN_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        server.expect(requestTo(TOKEN_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                .body("{\"reason\":\"SECRET-BODY-REASON\"}"));
 
         assertThatThrownBy(() -> client().fetchUserInfo("SECRET-CODE-1", "ref"))
                 .isInstanceOf(TossLoginException.class);
@@ -140,8 +141,41 @@ class TossLoginClientTest {
         assertThat(failLines(output)).singleElement().satisfies(line -> assertThat(line)
                 .contains("WARN")
                 .contains("toss-auth fail kind=TOKEN_CALL_FAILED errorCode=- "
-                        + "cause=TossLoginException<-HttpClientErrorException$BadRequest http=400")
-                .doesNotContain("SECRET-CODE-1"));
+                        + "cause=TossLoginException<-HttpClientErrorException$BadRequest http=400"));
+        // 출력 전체에 건다 — 실패 줄에 예외 객체를 넘기면 스택트레이스로 응답 본문이 샌다(우리 줄만 보면 못 잡는다).
+        assertThat(output.getAll()).doesNotContain("SECRET-CODE-1").doesNotContain("SECRET-BODY-REASON");
+    }
+
+    @Test
+    @DisplayName("REQ-606 · errorCode가 객체 · 배열이어도 401 경로(TossLoginException)에 남는다 — 500으로 새지 않는다")
+    void failLine_nonScalarErrorCode(CapturedOutput output) {
+        for (String errorCode : List.of("{\"x\":\"SECRET-OBJ\"}", "[\"SECRET-ARR\"]")) {
+            TossLoginException.Kind kind = kindOf(s -> s.expect(requestTo(TOKEN_URL)).andRespond(withSuccess(
+                    "{\"resultType\":\"FAIL\",\"error\":{\"errorCode\":" + errorCode + "}}", MediaType.APPLICATION_JSON)));
+            assertThat(kind).isEqualTo(TossLoginException.Kind.NO_ACCESS_TOKEN);
+        }
+        assertThat(failLines(output)).hasSize(2).allSatisfy(line -> assertThat(line).contains("errorCode=- "));
+        assertThat(output.getAll()).doesNotContain("SECRET-OBJ").doesNotContain("SECRET-ARR");
+    }
+
+    @Test
+    @DisplayName("REQ-606 · errorCode는 40자까지만 남기고, userKey가 없을 때의 errorCode도 남긴다")
+    void failLine_errorCodeLengthAndNoUserKey(CapturedOutput output) {
+        String code40 = "A".repeat(40);
+        kindOf(s -> s.expect(requestTo(TOKEN_URL)).andRespond(withSuccess(
+                "{\"error\":{\"errorCode\":\"" + code40 + "A\"}}", MediaType.APPLICATION_JSON)));
+        kindOf(s -> s.expect(requestTo(TOKEN_URL)).andRespond(withSuccess(
+                "{\"error\":{\"errorCode\":\"" + code40 + "\"}}", MediaType.APPLICATION_JSON)));
+        kindOf(s -> {
+            s.expect(requestTo(TOKEN_URL)).andRespond(withSuccess("{\"accessToken\":\"at\"}", MediaType.APPLICATION_JSON));
+            s.expect(requestTo(ME_URL)).andRespond(withSuccess(
+                    "{\"error\":{\"errorCode\":\"ME_DENIED\"}}", MediaType.APPLICATION_JSON));
+        });
+
+        assertThat(failLines(output)).satisfiesExactly(
+                line -> assertThat(line).contains("kind=NO_ACCESS_TOKEN errorCode=? "),
+                line -> assertThat(line).contains("kind=NO_ACCESS_TOKEN errorCode=" + code40 + " "),
+                line -> assertThat(line).contains("kind=NO_USER_KEY errorCode=ME_DENIED "));
     }
 
     @Test

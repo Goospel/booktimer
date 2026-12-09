@@ -185,4 +185,12 @@ class GlobalExceptionHandlerTest {
                 .contains("WARN")
                 .contains("reason=-")); // 사유 null → -
     }
+
+    @Test
+    @DisplayName("REQ-607 · 경계 — 500도 WARN이다")
+    void status500_warns(CapturedOutput output) {
+        handleStatus(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "boundary");
+
+        assertThat(lines(output, "상태 예외 500")).singleElement().satisfies(line -> assertThat(line).contains("WARN"));
+    }
 }
