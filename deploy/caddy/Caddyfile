@@ -56,7 +56,19 @@ booktimer.app {
 	encode gzip zstd
 	log {
 		output stdout
-		format console
+		# 쿼리 토큰(이메일 링크 · OAuth 콜백)과 같은 출처 Referer(토큰 URL을 그대로 싣는다)를 남기지 않는다.
+		# Authorization · Cookie는 Caddy가 기본으로 가린다. 회귀 가드: deploy/tests/test-caddy-log.sh (CI)
+		format filter {
+			wrap console
+			fields {
+				request>uri query {
+					replace token REDACTED
+					replace code REDACTED
+					replace state REDACTED
+				}
+				request>headers>Referer delete
+			}
+		}
 	}
 }
 
