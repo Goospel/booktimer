@@ -333,7 +333,11 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
     ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
     대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
-- **🔜 로그·관측성 1차 (2026-12-09 설계 승인 — 검증이 화면만 보지 않고 로그를 읽게)**: PR-A 로컬 로그 게이트 · PR-B 운영 로그 꺼내기 · PR-C 실패 원인 · PR-D 요청 ID · PR-E E2E 오류 픽스처 · 별트랙 W-1 Caddy 가림.
+- **🔜 로그·관측성 1차 (설계 2026-12-09 · Q3 최소안 = PR-A ~ E + W-1)**: 검증이 화면만 보지 않고 로그를 읽게 · 운영 로그를 증거로.
+  설계 md `claude-docs/plans/2026-12-09-logging-observability.md`(gitignore). 1차-b(보관 · 상태 줄 · 래칫 등)는 PR-B의 U-407 · U-413 수치를 본 뒤 항목별로 다시 묻는다.
+  - [x] PR-B 운영 로그 꺼내기 — `.claude/scripts/prod-log.sh`(기본 = WARN · ERROR · 예외 첫 줄 · `--tail 0` 개수만 · `--coverage` 로그 범위, 원격 gzip+base64 · 24,000자 잘림 감지 · `/var/tmp`+trap) + `test-prod-log.sh`(CI) · deploy-ec2.md ④ · CLAUDE.md 앱 확인 줄에 서버 쪽 개수 확인(2026-12-09 PR 올림)
+    - 운영 실측(2026-12-09 · 개수 · 범위만): U-407 하루 44줄 중 기본 필터 1줄(PR-C · D 배포 하루 뒤 다시 잰다) · U-413 caddy 로그 회전 중 약 2.1일치 · U-414 Run Command 기록 가장 오래된 것 28일 전 — 수치는 1차-b 판단 근거
+    - ⏸ U-403 실 SSM 왕복(한글 · 잘림)은 줄 내용이 나와 사용자 터미널 몫(Q4 (나)) — 머지 뒤
   - [x] PR-E E2E 오류 픽스처(REQ-623, 2026-12-09) — `frontend/e2e/fixtures.ts` 자동 픽스처가 페이지 오류 · `console.error` · 5xx 응답(`rid=`)을 모아 시험을 실패시킨다. 기존 스펙 둘은 `./fixtures`에서 `test`를 가져오고, 서버 없이 도는 자기시험 `--project=selftest`(양성 대조군 셋 + 깨끗한 하나)가 픽스처를 지킨다. 기존 스펙(로그인)도 픽스처 아래 `3 passed`(U-405, 2026-12-09 로컬 bootRun).
   - [x] 별트랙(위생) W-1 — Caddy 접근 로그 가림(REQ-620): 이메일 링크 · OAuth 콜백 쿼리 `token`·`code`·`state` 값은 `REDACTED`,
     같은 출처 `Referer` 헤더는 지운다(`deploy/caddy/Caddyfile` `format filter`). 실 Caddy 시험 `deploy/tests/test-caddy-log.sh`(CI).
