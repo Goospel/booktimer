@@ -20,7 +20,7 @@ import java.time.Duration;
  * <p>운영에서 ALB가 TLS를 종료(termination)하고 평문 HTTP로 앱에 전달한다. 앱이 그대로면 자기 주소를
  * http로 인식해, 리다이렉트 URL과 특히 구글로 보내는 OAuth {@code redirect_uri}를 {@code http://...}로
  * 만든다 → 구글은 https만 허용하므로 {@code redirect_uri_mismatch}가 난다. {@link ForwardedHeaderFilter}가
- * {@code X-Forwarded-Proto/Host/Port}를 반영해 요청을 감싸면, 앱이 "나는 https로 호출됐다"를 올바로 인식한다.
+ * {@code X-Forwarded-Proto/Host}를 반영해(Port · Prefix · Ssl은 Caddy가 지운다) 요청을 감싸면, 앱이 "나는 https로 호출됐다"를 올바로 인식한다.
  *
  * <p>{@code server.forward-headers-strategy=framework} 프로퍼티로도 같은 필터가 등록되지만, Boot 4의
  * 모듈 분리 환경에서 그 자동구성 빈이 일관되게 활성화되지 않아(컨텍스트에 등록 안 됨), 버전·환경에 무관하게

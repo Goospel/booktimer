@@ -118,9 +118,10 @@ assert_not "X-Forwarded-Proto가 스푸핑되지 않는다" "$OUT" "XFP=[https]"
 # ④′ Caddy가 만들지도 지우지도 않는데 Spring ForwardedHeaderFilter는 읽는 셋.
 #    Prefix는 contextPath가 돼 요청 경로 · 리다이렉트 앞에 붙고(요청 ID 상태 줄을 /actuator로 숨길 수 있었다),
 #    Port · Ssl은 생성 URL의 포트 · 스킴을 바꾼다.
-assert_not "X-Forwarded-Prefix가 앱에 도달하지 않는다" "$OUT" "XFX=[/actuator]"
-assert_not "X-Forwarded-Port가 앱에 도달하지 않는다"   "$OUT" "XFPORT=[4444]"
-assert_not "X-Forwarded-Ssl이 앱에 도달하지 않는다"    "$OUT" "XFSSL=[on]"
+#    빈 값을 단언한다 — 스푸핑 값 하나만 찾으면 중복 헤더(`/actuator,/actuator`)나 값 덮어쓰기가 빠져나간다.
+assert_has "X-Forwarded-Prefix가 앱에 도달하지 않는다" "$OUT" "XFX=[]"
+assert_has "X-Forwarded-Port가 앱에 도달하지 않는다"   "$OUT" "XFPORT=[]"
+assert_has "X-Forwarded-Ssl이 앱에 도달하지 않는다"    "$OUT" "XFSSL=[]"
 # ⑤ 방어가 헤더를 통째로 지워버린 게 아니라 **진짜 값으로 대체**했는지 — 이게 없으면
 #    "reverse_proxy 자체가 깨져서 다 빈 값"인 상태가 위 단언들을 전부 통과한다.
 assert_has "X-Forwarded-For에 실제 클라이언트 IP가 실린다" "$OUT" "XFF=[172."
