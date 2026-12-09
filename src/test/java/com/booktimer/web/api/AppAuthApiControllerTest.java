@@ -137,6 +137,18 @@ class AppAuthApiControllerTest {
         verify(verifier, never()).verify(any());
     }
 
+    @Test
+    @DisplayName("REQ-612 · 지역 처리기가 처리한 503 상태 줄에 원인과 사유가 실린다")
+    void notConfigured503StatusLine(CapturedOutput output) throws Exception {
+        when(verifier.isConfigured()).thenReturn(false);
+        call(login()).andExpect(status().isServiceUnavailable());
+        assertThat(output.getAll().lines().filter(l -> l.contains("http 503 POST /api/app/auth/apple ")))
+                .singleElement().asString()
+                .contains("WARN")
+                .contains("cause=ResponseStatusException")
+                .contains("reason=앱 로그인이 아직 준비되지 않았어요");
+    }
+
     // ── REGISTER ─────────────────────────────────────────────────────────────
 
     @Test
