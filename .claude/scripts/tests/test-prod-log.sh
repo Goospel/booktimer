@@ -33,6 +33,7 @@ done
 case "$sub" in
   sts) [ -e "$W/sts-fail" ] && exit 255; echo '{}'; exit 0 ;;
   send-command)
+    [ -e "$W/send-fail" ] && { echo "An error occurred (AccessDenied)" >&2; exit 255; }
     cp "${params#file://}" "$W/params.json" || { echo "params.json 복사 실패: $params" >> "$W/fakeerr"; exit 1; }
     if [ -z "${FAKE_OUT:-}" ]; then
       cmd="$("$FAKE_PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["commands"][0])' "$W/params.json" 2>/dev/null | tr -d '\r')"
@@ -66,7 +67,9 @@ echo "$*" >> "$W/docker-calls"
 case "$1" in
   compose)
     case " $* " in
-      *" logs "*) cat "$W/fixture.log" ;;
+      *" logs "*)
+        [ -e "$W/docker-fail" ] && { echo "no such service: app-blue" >&2; exit 1; }
+        if [ -e "$W/fixture-alt.log" ]; then cat "$W/fixture-alt.log"; else cat "$W/fixture.log"; fi ;;
       *" ps "*) case "${!#}" in app-blue) echo cid-blue ;; caddy) echo cid-caddy ;; esac ;;  # app-green은 없다
     esac ;;
   inspect)
@@ -100,7 +103,7 @@ head -c 200 /dev/zero > "$W/dlogs/cid-caddy.log"
 # ── 도우미 ──────────────────────────────────────────────────────────────────
 CASE=""; BAD=""; RC=""
 reset() {
-  rm -rf "$W/opt" "$W/vartmp" "$W/calls" "$W/docker-calls" "$W/params.json" "$W/out" "$W/err" "$W/rc" "$W/status" "$W/sts-fail" "$W/fakeerr"
+  rm -rf "$W/opt" "$W/vartmp" "$W/calls" "$W/docker-calls" "$W/params.json" "$W/out" "$W/err" "$W/rc" "$W/status" "$W/sts-fail" "$W/fakeerr" "$W/send-fail" "$W/docker-fail" "$W/fixture-alt.log"
   mkdir -p "$W/opt" "$W/vartmp"; : > "$W/calls"; : > "$W/docker-calls"
   unset FAKE_OUT FAKE_CRLF
 }
@@ -283,6 +286,39 @@ run
 need "exit 1" rc_is 1
 need "상태" has se "TimedOut"
 need "stdout 0줄" nlines so 0
+end
+
+begin "엣지 · 원격 로그 출처(docker)가 실패하면 0건이 아니라 exit 1(리뷰 B1 — 조용한 구간과 구별)"
+touch "$W/docker-fail"
+run
+need "exit 1" rc_is 1
+need "출처 실패 안내" has se "log source failed"
+need "END 줄로 통과시키지 않는다" hasnt se "END matched=0"
+end
+
+begin "엣지 · NUL 바이트가 든 줄도 줄로 센다(리뷰 권고 4)"
+{ echo "app-blue-1  | x  WARN 1 --- [b] [m] c.b.A : 하나"
+  printf 'app-blue-1  | x  WARN 1 --- [b] [m] c.b.A : nul\000byte\n'
+  echo "app-blue-1  | x  WARN 1 --- [b] [m] c.b.A : 셋"; } > "$W/fixture-alt.log"
+run
+need "exit 0" rc_is 0
+need "세 줄 모두 matched" has se "END matched=3 shown=3 scanned=3"
+end
+
+begin "엣지 · 응답 첫 줄을 풀지 못하면 exit 1(리뷰 권고 6 — 디코드 실패를 통과시키지 않는다)"
+{ echo "not-base64-garbage!!"; echo "END matched=1 shown=1 scanned=1"; } > "$W/fake-garbage"
+export FAKE_OUT="$W/fake-garbage"
+run
+need "exit 1" rc_is 1
+need "풀지 못했다" has se "풀지 못했다"
+end
+
+begin "엣지 · send-command가 실패하면 폴링 없이 바로 exit 1(리뷰 권고 3)"
+touch "$W/send-fail"
+run
+need "exit 1" rc_is 1
+need "send-command 실패 안내" has se "send-command 실패"
+need "상태를 묻지 않았다" hasnt calls "get-command-invocation"
 end
 
 echo

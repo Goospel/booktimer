@@ -7,13 +7,13 @@
 # 기본: app-blue · app-green 로그 `--since`(기본 60m)를 `--grep`(기본 = WARN · ERROR 줄 · 예외 첫 줄 · `Caused by:`
 #   · `Started … in`)으로 거르고 끝 `--tail`(기본 200, 0~2000)줄을 stdout으로. 요약 `END matched=N shown=K scanned=M`은
 #   stderr(matched = tail 전 개수). `--coverage`는 서비스(app-blue · app-green · caddy)마다 컨테이너 생성 시각 · 가장 오래된
-#   로그 줄 시각(둘 다 UTC) · 로그 파일 바이트(회전분 포함) 한 줄 — `--since` · `--grep` · `--tail`은 무시한다.
+#   로그 줄 시각(둘 다 UTC) · 로그 파일 바이트(회전분 포함) 한 줄 — `--grep` · `--tail` 값은 쓰지 않는다(경계 검사는 그대로 받는다).
 # 원격 출력은 「gzip+base64 한 줄 + END 끝 줄」이라 한글 · CRLF가 깨지지 않고(T-186), 끝 줄이 없으면 Run Command가
 #   표준출력 24,000자에서 자른 것이다 → exit 1. 원격 임시 파일은 /var/tmp에 mktemp + trap EXIT(2GB 서버의 tmpfs를 쓰지 않는다).
 #
 # 규칙:
 #   - `--grep`에 이메일 · 토큰 · 비밀을 넣지 않는다 — base64로 싸도 원격 명령이 Run Command 기록에 30일 남는다.
-#   - Actions에서 부르지 않는다 — 공개 레포라 로그가 공개된다. 꺼낸 출력을 PR · 이슈 · 커밋에 붙이지 않는다.
+#   - Actions에서 부르지 않는다 — 공개 레포라 로그가 공개된다. 꺼낸 출력의 줄 내용을 PR · 이슈 · 커밋에 붙이지 않는다(`END` 개수 · `--coverage` 시각 · 바이트는 원장에 적는다).
 #   - 줄 내용(이용자 개인정보가 실릴 수 있다)을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만 — 처리방침의 국외 이전
 #     고지 범위 밖이다(설계 2026-12-09 Q4가 풀릴 때까지). `--tail 0`(개수만) · `--coverage` · 개인정보 칸이 없는 고정 꼴 줄
 #     (`일반 책 뉴스` · `toss-auth fail` · `Started BooktimerApplication`)은 된다.
@@ -68,14 +68,15 @@ aws sts get-caller-identity --profile "$PROFILE" >/dev/null 2>&1 || {
 # 조립은 이어 붙이기로만 — "${x/SOURCE/$y}" 치환은 bash 5.2(patsub_replacement)에서 값 안 &를 「맞은 글자」로 바꾼다
 # (스파이크: --coverage의 2>&1이 2>SOURCE1로 바뀌어 원격에 SOURCE1 파일이 생겼는데 출력은 멀쩡해 보였다).
 # shortcut: cut -c는 바이트 단위라 경계에서 한글 한 자가 깨질 수 있다(표시만의 문제) — 문제 되면 원격에서 문자 단위로 자른다.
-REMOTE='umask 077; cd /opt/booktimer || exit 1; T=$(mktemp -p /var/tmp prodlog.XXXXXX) || exit 1; trap '"'"'rm -f "$T" "$T.m" "$T.raw"'"'"' EXIT; trap '"'"'exit 1'"'"' INT TERM HUP; P=$(echo '"$B64"' | base64 -d) || exit 1; { '"$SOURCE"'; } > "$T.raw" 2>&1; grep -E -- "$P" "$T.raw" | cut -c1-'"$CUT"' > "$T.m"; tail -n '"$TAIL"' "$T.m" > "$T"; gzip -c "$T" | base64 -w0; echo; echo "END matched=$(wc -l < "$T.m") shown=$(wc -l < "$T") scanned=$(wc -l < "$T.raw")"'
+REMOTE='umask 077; cd /opt/booktimer || exit 1; T=$(mktemp -p /var/tmp prodlog.XXXXXX) || exit 1; trap '"'"'rm -f "$T" "$T.m" "$T.raw"'"'"' EXIT; trap '"'"'exit 1'"'"' INT TERM HUP; P=$(echo '"$B64"' | base64 -d) || exit 1; { '"$SOURCE"'; } > "$T.raw" 2>&1 || { echo "log source failed rc=$?" >&2; exit 1; }; grep -a -E -- "$P" "$T.raw" | cut -c1-'"$CUT"' > "$T.m"; tail -n '"$TAIL"' "$T.m" > "$T"; gzip -c "$T" | base64 -w0; echo; echo "END matched=$(wc -l < "$T.m") shown=$(wc -l < "$T") scanned=$(wc -l < "$T.raw")"'
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 REMOTE="$REMOTE" "$PY" -c 'import json,os,sys; sys.stdout.write(json.dumps({"commands":[os.environ["REMOTE"]]}))' > "$TMP/params.json"
 P="$(cygpath -m "$TMP/params.json" 2>/dev/null || printf '%s' "$TMP/params.json")"
 
 ID="$(aws ssm send-command --profile "$PROFILE" --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
-  --parameters "file://$P" --query Command.CommandId --output text | tr -d '\r')" || { echo "send-command 실패" >&2; exit 1; }
+  --parameters "file://$P" --query Command.CommandId --output text | tr -d '\r')"
+[ -n "$ID" ] || { echo "send-command 실패" >&2; exit 1; }   # 파이프라 위 줄의 종료 코드는 tr의 것이다
 inv() { aws ssm get-command-invocation --profile "$PROFILE" --command-id "$ID" --instance-id "$INSTANCE" --query "$1" --output text 2>/dev/null | tr -d '\r'; }
 ST=""
 for _ in $(seq 1 30); do

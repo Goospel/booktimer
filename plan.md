@@ -336,7 +336,8 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 - **🔜 로그·관측성 1차 (설계 2026-12-09 · Q3 최소안 = PR-A ~ E + W-1)**: 검증이 화면만 보지 않고 로그를 읽게 · 운영 로그를 증거로.
   설계 md `claude-docs/plans/2026-12-09-logging-observability.md`(gitignore). 1차-b(보관 · 상태 줄 · 래칫 등)는 PR-B의 U-407 · U-413 수치를 본 뒤 항목별로 다시 묻는다.
   - [x] PR-B 운영 로그 꺼내기 — `.claude/scripts/prod-log.sh`(기본 = WARN · ERROR · 예외 첫 줄 · `--tail 0` 개수만 · `--coverage` 로그 범위, 원격 gzip+base64 · 24,000자 잘림 감지 · `/var/tmp`+trap) + `test-prod-log.sh`(CI) · deploy-ec2.md ④ · CLAUDE.md 앱 확인 줄에 서버 쪽 개수 확인(2026-12-09 PR 올림)
-    - ⏸ 운영 실측 U-403 · U-407 · U-413 · U-414는 AWS 로그인이 만료돼 사용자 실행 대기 — 수치는 1차-b 판단 근거
+    - 운영 실측(2026-12-09 · 개수 · 범위만): U-407 하루 44줄 중 기본 필터 1줄(PR-C · D 배포 하루 뒤 다시 잰다) · U-413 caddy 로그 회전 중 약 2.1일치 · U-414 Run Command 기록 가장 오래된 것 28일 전 — 수치는 1차-b 판단 근거
+    - ⏸ U-403 실 SSM 왕복(한글 · 잘림)은 줄 내용이 나와 사용자 터미널 몫(Q4 (나)) — 머지 뒤
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
