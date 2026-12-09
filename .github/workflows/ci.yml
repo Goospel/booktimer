@@ -32,6 +32,9 @@ jobs:
       # 메일이 안 오는 쪽으로 조용히 깨진다 — 로컬 수동이면 모른다(render-env 선례).
       - name: Verify uptime probe contract
         run: bash deploy/tests/test-health-probe.sh
+      # 운영 로그 꺼내기 계약(한글 · CRLF · 24,000자 잘림 · /var/tmp+trap · 입력 검사). 가짜 aws · docker만 부른다 — 운영 로그가 이 공개 로그에 실릴 길은 없다.
+      - name: Verify prod-log script contract
+        run: bash .claude/scripts/tests/test-prod-log.sh
       # MySQL 운영 계약 — 필기 사진(BLOB)이 생긴 뒤로 덤프 플래그가 조용히 빠지면 복원할 때에야 드러나고, binlog가 다시 켜지면 디스크가 조용히 찬다.
       # 로컬 수동이면 깨져도 모른다(render-env 선례).
       - name: Verify MySQL backup and binlog contract

@@ -333,6 +333,10 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
     ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
     대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
+- **🔜 로그·관측성 1차 (설계 2026-12-09 · Q3 최소안 = PR-A ~ E + W-1)**: 검증이 화면만 보지 않고 로그를 읽게 · 운영 로그를 증거로.
+  설계 md `claude-docs/plans/2026-12-09-logging-observability.md`(gitignore). 1차-b(보관 · 상태 줄 · 래칫 등)는 PR-B의 U-407 · U-413 수치를 본 뒤 항목별로 다시 묻는다.
+  - [x] PR-B 운영 로그 꺼내기 — `.claude/scripts/prod-log.sh`(기본 = WARN · ERROR · 예외 첫 줄 · `--tail 0` 개수만 · `--coverage` 로그 범위, 원격 gzip+base64 · 24,000자 잘림 감지 · `/var/tmp`+trap) + `test-prod-log.sh`(CI) · deploy-ec2.md ④ · CLAUDE.md 앱 확인 줄에 서버 쪽 개수 확인(2026-12-09 PR 올림)
+    - ⏸ 운영 실측 U-403 · U-407 · U-413 · U-414는 AWS 로그인이 만료돼 사용자 실행 대기 — 수치는 1차-b 판단 근거
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
