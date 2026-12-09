@@ -179,8 +179,8 @@ class GlobalExceptionHandlerTest {
         handleStatus(org.springframework.http.HttpStatus.NOT_FOUND, "없는 책");
         handleStatus(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, null);
 
-        assertThat(lines(output, "상태 예외").stream().filter(l -> l.contains("WARN") && l.contains("404")))
-                .isEmpty();
+        // WARN 줄 꼴(「상태 예외 <코드> —」)로 찾는다 — 줄 전체에 「404」를 걸면 프로세스 번호(예: 5404)에 걸려 가끔 빨개진다.
+        assertThat(lines(output, "상태 예외 404")).isEmpty();
         assertThat(lines(output, "상태 예외 503")).singleElement().satisfies(line -> assertThat(line)
                 .contains("WARN")
                 .contains("reason=-")); // 사유 null → -

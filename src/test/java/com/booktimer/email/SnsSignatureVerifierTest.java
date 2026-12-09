@@ -103,7 +103,7 @@ class SnsSignatureVerifierTest {
 
         assertThat(output.getAll().lines().filter(l -> l.contains("SNS 서명 검증 실패")))
                 .singleElement().satisfies(line -> assertThat(line)
-                        .contains("messageId=msg-1")
-                        .endsWith("cause=IllegalArgumentException")); // 예외 메시지는 덧붙이지 않는다
+                        // 꼬리 전체를 고정한다 — 예외 메시지를 끝에 붙이든 중간에 끼우든 깨진다.
+                        .endsWith("type=Notification, messageId=msg-1, cause=IllegalArgumentException"));
     }
 }
