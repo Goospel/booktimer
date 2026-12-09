@@ -51,6 +51,11 @@ booktimer.app {
 		#    Caddy 가 절대 만들지 않는 헤더이므로 통째로 버리는 게 정답이다.
 		#    회귀 가드: deploy/tests/test-caddy-forwarded.sh (CI 가 매 PR 에서 돌린다)
 		header_up -Forwarded
+		# 같은 종류의 셋 — Caddy가 만들지도 지우지도 않는데 ForwardedHeaderFilter가 읽는다(2026-12-10 실측: 그대로 도달).
+		#    Prefix는 contextPath가 돼 요청 경로 · 리다이렉트 앞에 붙고, Port · Ssl은 생성 URL의 포트 · 스킴을 바꾼다.
+		header_up -X-Forwarded-Prefix
+		header_up -X-Forwarded-Port
+		header_up -X-Forwarded-Ssl
 	}
 
 	encode gzip zstd
