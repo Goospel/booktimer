@@ -132,6 +132,30 @@ assert_has "$T — 8080 서버 없음" "$r" "떠 있는 서버가 없다"
 r="$(LOCAL_LOG_PORT=18080 run mark)"; assert_exit "$T — 18080으로 보면(양성 대조)" "${r%%$'\n'*}" "0"
 assert_has "$T — 18080 mark" "$r" "mark 1"
 
+# ── REQ-626 · check도 소속을 본다(리뷰 B2) ────────────────────────────────────
+T="REQ-626 · 표시 뒤 서버가 내려가면 check도 exit 3"
+fresh; listen 4242 8080; line INFO 4242 "started"
+r="$(run mark)"; assert_exit "$T — mark" "${r%%$'\n'*}" "0"
+no_listener
+r="$(run check)"; assert_exit "$T" "${r%%$'\n'*}" "3"; assert_has "$T — 이유" "$r" "떠 있는 서버가 없다"
+T="REQ-626 · 표시 뒤 다른 워크트리 서버가 포트를 잡으면 check도 exit 3"
+listen 5151 8080
+r="$(run check)"; assert_exit "$T" "${r%%$'\n'*}" "3"; assert_has "$T — 이유" "$r" "PID 5151"
+
+# ── REQ-625 · 회전 뒤 새 파일이 표시보다 길어도 회전을 알아챈다(리뷰 R1 — 날짜 회전) ──
+T="REQ-625 · 회전 뒤 새 파일이 표시 줄 수 이상이어도 새 파일 전체를 본다"
+fresh; listen 4242 8080; line INFO 4242 "day-1 first"; line INFO 4242 "day-1 second"
+r="$(run mark)"; assert_exit "$T — mark" "${r%%$'\n'*}" "0"
+rm -f "$LOG"; line ERROR 4242 "day-2 failure"; line INFO 4242 "day-2 a"; line INFO 4242 "day-2 b"
+r="$(run check)"; assert_exit "$T" "${r%%$'\n'*}" "1"; assert_has "$T — 회전 뒤 ERROR 줄" "$r" "day-2 failure"
+
+# ── REQ-625 · NUL 바이트가 든 줄도 줄로 낸다(리뷰 R2 — grep이 binary로 보지 않게) ──
+T="REQ-625 · NUL 바이트가 든 WARN 줄도 잡는다"
+fresh; listen 4242 8080; line INFO 4242 "started"
+r="$(run mark)"
+printf '2026-12-09T10:00:00.000+09:00  WARN 4242 --- [booktimer] [main] c.b.SomeLogger : nul\000byte\r\n' >> "$LOG"
+r="$(run check)"; assert_exit "$T" "${r%%$'\n'*}" "1"; assert_has "$T — 그 줄" "$r" "SomeLogger"
+
 # ── REQ-626 · 모르는 인자는 exit 2 ────────────────────────────────────────────
 T="REQ-626 · 모르는 인자는 exit 2"
 r="$(run bogus)"; assert_exit "$T" "${r%%$'\n'*}" "2"; assert_has "$T — 사용법" "$r" "사용법"

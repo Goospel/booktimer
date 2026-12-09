@@ -260,9 +260,11 @@ esc 는 이미 뜬 gradle 자식·데몬을 안 죽여 **다음 커밋도 또 ha
 - **게이트**: 로드순서·타이밍·반응성이 걸린 변경은 **머지 전 실 브라우저 1회 확인**. 순수 로직은 단위테스트(TDD), 클라이언트 통합은 실 브라우저 — 역할 분담.
 - **서버 로그 판정 (2026-12-09~)**: 이 워크트리에서 띄운 `bootRun`에 붙는 확인(SSR 화면 · Vue 섬 · E2E)에만 —
   **목 모드(서버 없음)는 대상이 아니고, 그때는 브라우저 콘솔 error 0건이 같은 판정이다.**
-  확인 직전 `bash .claude/scripts/local-log-gate.sh mark`, 끝나면 `bash .claude/scripts/local-log-gate.sh check`.
+  **그 워크트리 루트에서** 확인 직전 `bash .claude/scripts/local-log-gate.sh mark`, 끝나면 `bash .claude/scripts/local-log-gate.sh check`
+  (Bash 도구 기본 cwd는 메인 체크아웃이다 — `cd <워크트리> && …`).
   exit 0(`ok — 구간 N줄 · WARN·ERROR 0줄`)이어야 통과. exit 1이면 찍힌 줄을 읽고 원인을 보고에 적는다 — 「화면은 맞았다」로
-  덮지 않는다(예상된 줄이면 그 줄과 이유를 — 예: 로컬에 Claude 키가 없으면 기동 1분 뒤 `claude-key-probe DOWN` WARN 한 번).
+  덮지 않는다(예상된 줄이면 그 줄과 이유를 — 예: 로컬에 Claude 키가 없으면 기동 1분 뒤 `claude-key-probe DOWN` WARN 한 번,
+  브라우저 첫 방문의 `No static resource favicon.ico` WARN — 아이콘 파일이 아직 없다, 2026-12-09 실측).
   **exit 3은 「서버 로그 판정 불가」로 보고한다 — 통과가 아니다**(포트에 서버가 없거나, 다른 워크트리 · 메인 체크아웃에서 뜬 서버).
   8080이 아니면 `LOCAL_LOG_PORT=<포트>`. Claude가 브라우저 도구로 확인할 때는 콘솔 error와 5xx 응답 0건도 같은 무게로 본다.
 - ⚠️ **미니앱의 성능·합성(CSS 애니메이션·큰 리스트·이미지 다량)이 걸린 변경은 실기기가 유일한 게이트다 (T-176).**
@@ -314,7 +316,7 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
 ## 🛠️ 빌드 / 실행 메모
 
 - 빌드: `./gradlew build` (Windows: `gradlew.bat`)
-- 실행: `./gradlew bootRun` — **`local` 프로파일** 자동 활성(build.gradle `bootRun` 태스크). Security 가 있어 전 엔드포인트 기본 잠김(로컬은 아래 시드 계정으로 로그인). 로그는 콘솔과 `build/logs/app.log`에 함께 쌓인다(판정은 「🖥️ 프론트 검증」 서버 로그 판정).
+- 실행: `./gradlew bootRun` — **`local` 프로파일** 자동 활성(build.gradle `bootRun` 태스크). Security 가 있어 전 엔드포인트 기본 잠김(로컬은 아래 시드 계정으로 로그인). 로그는 콘솔과 `build/logs/app.log`에 함께 쌓인다(판정은 「🖥️ 프론트 검증」 서버 로그 판정). 서버가 떠 있는 동안 Windows는 그 파일을 잠근다 — `./gradlew clean`·워크트리 삭제는 서버를 끈 뒤에.
 - **로컬 테스트 계정(시드)** — **로컬 전용이다. 운영엔 테스트 계정이 없다.**
   - `bootRun` 시 `LocalTestAccountSeeder(@Profile("local"))`가 멱등하게 시드. login_id: `testid`
     (소문자 — loadUserByUsername이 입력을 소문자화하지 않음), 비번: `1234qwer!!`, 이메일: `testid@local.test`.
@@ -330,9 +332,9 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
   **(훅 `require-bundle-build.ps1`이 `frontend/**` 스테이징 커밋 전 재빌드·diff를 검사한다.)**
 - **책생글 앱 화면 확인 = 개발 앱 「책생글 개발」 + Metro**: PR 워크트리의 `app/`에서(`npm --prefix app ci` 먼저 — 정션 금지) 사용자 터미널 탭에 Git Bash `APP_VARIANT=development EXPO_PUBLIC_DUMMY_BLOG=1 npx expo start --dev-client --port 8082 --scheme booktimer-dev`(PowerShell은 `$env:APP_VARIANT='development'; $env:EXPO_PUBLIC_DUMMY_BLOG='1'; npx expo start --dev-client --port 8082 --scheme booktimer-dev` — 그 탭은 Metro 전용, 게시 · 지문 검사는 다른 탭). npm 스크립트로 만들지 않는다 — `package.json` scripts는 production 지문에 해시된다.
   기본이 「개발 버전」이다(사용자 지정 2026-12-08): 개발 모드 + 더미 글(`EXPO_PUBLIC_DUMMY_BLOG=1` — 홈에 앱 안 가짜 글을 채워 스크롤 · 탭 바 확인이 되게, 서버에 쓰지 않는다 · `app/src/api/devFixtures.ts`). 더미 글은 개발 모드에서만 켜진다 — 끊김 측정처럼 릴리스 모드(`--no-dev --minify`)가 필요할 때만 그 둘을 붙이고, 그때는 더미 글이 꺼져 실데이터로 본다.
-  **Metro 로그 판정 (2026-12-09~)**: 기기 확인을 시작할 때 앱을 한 번 다시 열게 한다(앱이 실릴 때마다 Metro에
+  **Metro 로그 판정 (2026-12-09~)**: 기기 확인을 시작할 때 앱을 앱 전환기에서 완전히 닫고 다시 열게 한다(또는 Metro 탭에서 `r` — 백그라운드에서 돌아오는 것만으로는 안 찍힌다. 앱이 실릴 때마다 Metro에
   `[fonts] ok 4/4`가 찍힌다 — `app/src/theme/fontCheck.ts`). 끝나면 터미널 읽기 도구로 Metro 탭을 읽어
-  **마지막 `[fonts] ok 4/4` 뒤** 구간의 ERROR · WARN 머리 줄을 센다 — 0이어야 통과, 있으면 원인을 보고에.
+  **마지막 `[fonts] ok 4/4` 뒤** 구간의 ERROR · WARN 머리 줄을 센다 — 0이어야 통과, 있으면 원인을 보고에(`[fonts] missing …`이 찍혀도 보고 대상).
   그 줄이 안 보이면(다른 탭 · 앱이 안 붙음 · 밀려남 — 읽을 줄 수를 늘려도) 「Metro 판정 불가」로 보고한다.
   개발 앱은 운영 API를 부른다(`app/src/api/client.ts:32`) — 서버 쪽은 로컬 app.log가 아니라 운영 로그다.
   `--scheme booktimer-dev`는 빼지 않는다 — 없으면 QR 스킴이 `exp+chaeksaenggeul`이 되는데 TestFlight 앱도 그 스킴을 가져 카메라 QR이 어느 앱을 열지 정해지지 않는다.
