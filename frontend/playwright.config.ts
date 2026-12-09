@@ -21,6 +21,8 @@ export default defineConfig({
     viewport: { width: 1280, height: 720 },
   },
   projects: [
+    // 0) 픽스처 자기시험 — 서버 없이 돈다(page.setContent · page.route). `npx playwright test --project=selftest`
+    { name: 'selftest', testMatch: /fixtures\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     // 1) 로그인해 세션(storageState)을 만든다 — 인증이 필요한 스펙들의 선행 의존.
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
     // 2) 실제 스펙 — 저장된 세션을 기본으로 깐다. (auth.spec.ts는 콜드 세션으로 override)
@@ -28,7 +30,7 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], storageState: 'e2e/.auth/user.json' },
       dependencies: ['setup'],
-      testIgnore: /auth\.setup\.ts/,
+      testIgnore: [/auth\.setup\.ts/, /fixtures\.spec\.ts/],
     },
   ],
 });

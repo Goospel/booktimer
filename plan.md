@@ -333,6 +333,8 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
     ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
     대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
+- **🔜 로그·관측성 1차 (2026-12-09 설계 승인 — 검증이 화면만 보지 않고 로그를 읽게)**: PR-A 로컬 로그 게이트 · PR-B 운영 로그 꺼내기 · PR-C 실패 원인 · PR-D 요청 ID · PR-E E2E 오류 픽스처 · 별트랙 W-1 Caddy 가림.
+  - [x] PR-E E2E 오류 픽스처(REQ-623, 2026-12-09) — `frontend/e2e/fixtures.ts` 자동 픽스처가 페이지 오류 · `console.error` · 5xx 응답(`rid=`)을 모아 시험을 실패시킨다. 기존 스펙 둘은 `./fixtures`에서 `test`를 가져오고, 서버 없이 도는 자기시험 `--project=selftest`(양성 대조군 셋 + 깨끗한 하나)가 픽스처를 지킨다. ⏸ 기존 스펙(로그인)이 픽스처 아래 통과하는지(U-405)는 `bootRun`이 필요해 머지 전 로컬 확인으로 남았다.
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
