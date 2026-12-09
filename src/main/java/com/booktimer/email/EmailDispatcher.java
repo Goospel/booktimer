@@ -1,5 +1,6 @@
 package com.booktimer.email;
 
+import com.booktimer.common.LogCause;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -35,7 +36,8 @@ public class EmailDispatcher {
             emailSender.send(toEmail, subject, htmlBody);
         } catch (RuntimeException e) {
             // 본문·토큰 링크가 새지 않게 수신자/제목만 — 비동기라 호출 흐름과 분리됨.
-            log.warn("이메일 비동기 발송 실패 — to={}, subject={}", EmailMask.mask(toEmail), subject);
+            log.warn("이메일 비동기 발송 실패 — to={}, subject={}, cause={}", EmailMask.mask(toEmail), subject,
+                    LogCause.of(e));
         }
     }
 }
