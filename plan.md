@@ -340,7 +340,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - [ ] PR-B 운영 로그 꺼내기 `prod-log.sh`(`--tail 0` 개수 · `--coverage` 보관 범위)
   - [ ] PR-C 실패 원인 보존(`LogCause` 클래스 사슬 · 토스 `Kind` · SNS · SMTP · 전역 5xx WARN — 메시지는 싣지 않는다)
   - [ ] PR-D 요청 ID(`X-Request-Id` · MDC `[요청ID]`) + 5xx 상태 줄
-  - [ ] PR-E Playwright 오류 픽스처(`pageerror` · `console.error` · 5xx면 시험 실패)
+  - [x] PR-E E2E 오류 픽스처(REQ-623, 2026-12-09) — `frontend/e2e/fixtures.ts` 자동 픽스처가 페이지 오류 · `console.error` · 5xx 응답(`rid=`)을 모아 시험을 실패시킨다. 기존 스펙 둘은 `./fixtures`에서 `test`를 가져오고, 서버 없이 도는 자기시험 `--project=selftest`(양성 대조군 셋 + 깨끗한 하나)가 픽스처를 지킨다. 기존 스펙(로그인)도 픽스처 아래 `3 passed`(U-405, 2026-12-09 로컬 bootRun).
   - [x] 별트랙(위생) W-1 — Caddy 접근 로그 가림(REQ-620): 이메일 링크 · OAuth 콜백 쿼리 `token`·`code`·`state` 값은 `REDACTED`,
     같은 출처 `Referer` 헤더는 지운다(`deploy/caddy/Caddyfile` `format filter`). 실 Caddy 시험 `deploy/tests/test-caddy-log.sh`(CI).
     - [x] U-401 — 2026-12-09 배포 출력에 `[deploy] Caddyfile 검증 통과` · `Caddyfile 반영 (caddy reload)`(첫 시도는 Maven Central 429로 이미지 빌드 실패 → 재실행 성공).
