@@ -1,7 +1,11 @@
 package com.booktimer.email;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -17,6 +21,7 @@ import static org.mockito.Mockito.when;
  * SNS 서명 검증 로직 — 인테스트 RSA 키페어로 canonical 문자열에 서명한 뒤, 검증기가 통과/거부를 옳게 하는지 못박는다.
  * 인증서 리졸버는 목으로 대체해 고정 공개키를 돌려주므로 네트워크·실인증서 없이 결정적으로 검증된다.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class SnsSignatureVerifierTest {
 
     private KeyPair keyPair;
@@ -89,5 +94,16 @@ class SnsSignatureVerifierTest {
     @Test
     void verify_garbageSignature_returnsFalseNotThrows() {
         assertThat(verifier.verify(notification("not-base64-!!!"))).isFalse();
+    }
+
+    @Test
+    @DisplayName("REQ-608 · SNS 서명 검증 실패 줄에 원인 클래스를 남긴다")
+    void verify_failure_logsCauseClass(CapturedOutput output) {
+        assertThat(verifier.verify(notification("not-base64-!!!"))).isFalse();
+
+        assertThat(output.getAll().lines().filter(l -> l.contains("SNS 서명 검증 실패")))
+                .singleElement().satisfies(line -> assertThat(line)
+                        .contains("messageId=msg-1")
+                        .contains("cause=IllegalArgumentException"));
     }
 }

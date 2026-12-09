@@ -121,7 +121,7 @@ class TossAuthApiControllerTest {
     @Test
     @DisplayName("login: 토스가 인가코드를 거부하면 401 (500으로 새지 않는다)")
     void login_tossRejects_401() throws Exception {
-        when(tossLoginClient.fetchUserInfo(any(), any())).thenThrow(new TossLoginException("bad code"));
+        when(tossLoginClient.fetchUserInfo(any(), any())).thenThrow(new TossLoginException(TossLoginException.Kind.TOKEN_CALL_FAILED, "bad code"));
 
         callToss("/api/toss/login", body("authorizationCode", "bad", "referrer", "r"))
                 .andExpect(status().isUnauthorized());
@@ -300,7 +300,7 @@ class TossAuthApiControllerTest {
     @Test
     @DisplayName("IP 한도는 인가코드가 '거부되는' 요청에도 걸린다 (401 무한 반복이 아웃바운드를 태우지 못한다)")
     void perIpLimit_appliesToRejectedCodesToo() throws Exception {
-        when(tossLoginClient.fetchUserInfo(any(), any())).thenThrow(new TossLoginException("bad code"));
+        when(tossLoginClient.fetchUserInfo(any(), any())).thenThrow(new TossLoginException(TossLoginException.Kind.TOKEN_CALL_FAILED, "bad code"));
         int limit = RateLimitAction.TOSS_VERIFY.limit();
 
         for (int i = 0; i < limit; i++) {

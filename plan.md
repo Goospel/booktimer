@@ -338,6 +338,8 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     같은 출처 `Referer` 헤더는 지운다(`deploy/caddy/Caddyfile` `format filter`). 실 Caddy 시험 `deploy/tests/test-caddy-log.sh`(CI).
     - [ ] U-401 배포 뒤 — 배포 출력 `[deploy] Caddyfile 검증 통과` 확인(메인 세션).
     - 옛 줄(배포 전 토큰이 든 줄)은 비우지 않는다 — 사용자 결정 Q5 (나): 수신거부 토큰(최장 30일)이 만료될 때까지 그 구간을 꺼내지 않는다.
+  - [x] PR-C 실패 원인(REQ-605~608 · 628, 2026-12-09) — 새 `common/LogCause`가 예외를 클래스 사슬(`A<-B` · 4단 · `http=<코드>`)로만 적는다(메시지 0 — 외부 라이브러리 메시지에 키 · 주소가 섞여 온다). 토스 로그인 실패는 자리마다 `TossLoginException.Kind`를 들고 `toss-auth fail kind=… errorCode=… cause=…` WARN 한 줄(2xx `resultType=FAIL`의 errorCode는 안전 문자만) · SNS 서명 · SMTP · 비동기 메일 실패 줄에 `cause=` · 전역 처리기의 5xx 상태 예외는 WARN(원인 · 사유).
+    - [ ] U-408 배포 뒤 — 운영 토스 로그인 실패 줄의 kind · 원인 · 비밀 없음과 토스 실패 응답 꼴 확인(메인 세션, 사용자 확인 뒤 운영 요청 1회).
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어

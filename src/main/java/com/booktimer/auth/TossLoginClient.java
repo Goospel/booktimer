@@ -1,6 +1,10 @@
 package com.booktimer.auth;
 
+import com.booktimer.auth.TossLoginException.Kind;
+import com.booktimer.common.LogCause;
 import com.booktimer.config.TossProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.boot.ssl.SslBundles;
@@ -15,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 토스 로그인 서버 연동 — 인가코드로 신원({@link TossUserInfo})만 확인하고 끝낸다 (설계 §2.6).
@@ -33,6 +38,8 @@ import java.util.Map;
  */
 @Component
 public class TossLoginClient {
+
+    private static final Logger log = LoggerFactory.getLogger(TossLoginClient.class);
 
     private static final String TOKEN_PATH = "/api-partner/v1/apps-in-toss/user/oauth2/generate-token";
     private static final String ME_PATH = "/api-partner/v1/apps-in-toss/user/oauth2/login-me";
@@ -66,24 +73,33 @@ public class TossLoginClient {
      * @throws TossLoginException 인가코드가 유효하지 않거나 토스 API 호출·파싱에 실패한 경우(→ 401)
      */
     public TossUserInfo fetchUserInfo(String authorizationCode, String referrer) {
-        JsonNode tokenResponse = post(TOKEN_PATH, Map.of(
-                "authorizationCode", nullToEmpty(authorizationCode),
-                "referrer", nullToEmpty(referrer)));
-        String accessToken = text(tokenResponse, "accessToken");
-        if (accessToken == null) {
-            throw new TossLoginException("toss generate-token 응답에 accessToken이 없다");
-        }
+        try {
+            JsonNode tokenResponse = post(TOKEN_PATH, Kind.TOKEN_CALL_FAILED, Map.of(
+                    "authorizationCode", nullToEmpty(authorizationCode),
+                    "referrer", nullToEmpty(referrer)));
+            String accessToken = text(tokenResponse, "accessToken");
+            if (accessToken == null) {
+                throw new TossLoginException(Kind.NO_ACCESS_TOKEN, "toss generate-token 응답에 accessToken이 없다",
+                        null, text(tokenResponse, "errorCode"));
+            }
 
-        JsonNode me = get(ME_PATH, accessToken);
-        String userKey = text(me, "userKey");
-        if (userKey == null) {
-            // 신원 없는 로그인 성공은 있을 수 없다 — 여기서 막지 않으면 userKey=null 계정이 만들어진다.
-            throw new TossLoginException("toss login-me 응답에 userKey가 없다");
+            JsonNode me = get(ME_PATH, Kind.ME_CALL_FAILED, accessToken);
+            String userKey = text(me, "userKey");
+            if (userKey == null) {
+                // 신원 없는 로그인 성공은 있을 수 없다 — 여기서 막지 않으면 userKey=null 계정이 만들어진다.
+                throw new TossLoginException(Kind.NO_USER_KEY, "toss login-me 응답에 userKey가 없다",
+                        null, text(me, "errorCode"));
+            }
+            return new TossUserInfo(userKey, text(me, "email"));
+        } catch (TossLoginException e) {
+            // REQ-606 — 메시지는 싣지 않는다(외부 문구가 섞일 길을 원리상 닫는다). 토스는 2xx로도 resultType=FAIL을 준다(TossMessengerClient 선례).
+            log.warn("toss-auth fail kind={} errorCode={} cause={}", e.kind(),
+                    Objects.requireNonNullElse(e.failCode(), "-"), LogCause.of(e));
+            throw e;
         }
-        return new TossUserInfo(userKey, text(me, "email"));
     }
 
-    private JsonNode post(String path, Map<String, String> body) {
+    private JsonNode post(String path, Kind kind, Map<String, String> body) {
         try {
             return read(restClient().post()
                     .uri(properties.getApiBaseUrl() + path)
@@ -94,11 +110,11 @@ public class TossLoginClient {
         } catch (TossLoginException e) {
             throw e;
         } catch (Exception e) {
-            throw new TossLoginException("toss API 호출 실패: " + path, e);
+            throw new TossLoginException(kind, "toss API 호출 실패: " + path, e);
         }
     }
 
-    private JsonNode get(String path, String accessToken) {
+    private JsonNode get(String path, Kind kind, String accessToken) {
         try {
             return read(restClient().get()
                     .uri(properties.getApiBaseUrl() + path)
@@ -108,13 +124,13 @@ public class TossLoginClient {
         } catch (TossLoginException e) {
             throw e;
         } catch (Exception e) {
-            throw new TossLoginException("toss API 호출 실패: " + path, e);
+            throw new TossLoginException(kind, "toss API 호출 실패: " + path, e);
         }
     }
 
     private JsonNode read(String json) {
         if (json == null || json.isBlank()) {
-            throw new TossLoginException("toss API 응답이 비어 있다");
+            throw new TossLoginException(Kind.EMPTY_BODY, "toss API 응답이 비어 있다");
         }
         return objectMapper.readTree(json);
     }
@@ -160,7 +176,7 @@ public class TossLoginClient {
             factory.setReadTimeout(Duration.ofSeconds(10));
             return RestClient.builder().requestFactory(factory).build();
         } catch (Exception e) {
-            throw new TossLoginException("토스 mTLS SSL 번들을 준비하지 못했다: " + bundleName, e);
+            throw new TossLoginException(Kind.TLS_BUNDLE, "토스 mTLS SSL 번들을 준비하지 못했다: " + bundleName, e);
         }
     }
 }

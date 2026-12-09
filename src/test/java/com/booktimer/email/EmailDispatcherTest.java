@@ -1,10 +1,15 @@
 package com.booktimer.email;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.mail.MailSendException;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -14,7 +19,7 @@ import static org.mockito.Mockito.verify;
  *
  * <p>(@Async는 Spring 프록시에서만 적용되므로 직접 생성한 단위 테스트에선 동기 실행 — 위임·격리 로직만 검증.)
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class EmailDispatcherTest {
 
     @Mock
@@ -37,5 +42,21 @@ class EmailDispatcherTest {
         assertThatCode(() -> new EmailDispatcher(emailSender)
                 .dispatch("u@example.com", "제목", "<p>본문</p>"))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("REQ-608 · 비동기 발송 실패 줄에 원인 사슬을 남긴다")
+    void dispatch_failure_logsCauseChain(CapturedOutput output) {
+        doThrow(new EmailSendException("smtp down", new MailSendException("554 u@example.com")))
+                .when(emailSender).send(org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+
+        new EmailDispatcher(emailSender).dispatch("u@example.com", "제목", "<p>본문</p>");
+
+        assertThat(output.getAll().lines().filter(l -> l.contains("이메일 비동기 발송 실패")))
+                .singleElement().satisfies(line -> assertThat(line)
+                        .contains("cause=EmailSendException<-MailSendException")
+                        .doesNotContain("u@example.com")
+                        .doesNotContain("smtp down"));
     }
 }
