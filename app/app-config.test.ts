@@ -394,6 +394,7 @@ test('REQ-632 · maxlength-style 모듈 이름 · 설정 · podspec이 같고 io
     'NSSelectorFromString("setAttributedText:")',
     'class_getInstanceMethod(',
     'imp_implementationWithBlock(',
+    'original(view, sel, repaired(value, for: view))', // 감싼 블록이 실제로 고친 글을 넘긴다 — 빠지면 고침이 통째로 꺼진다
     'value.attributes(at: 0, effectiveRange: nil).isEmpty', // 좁은 조건 — 첫 글자 속성 0인 글만
     '"defaultTextAttributes"',
     'responds(to: NSSelectorFromString(key))', // KVC 예외 대신 그대로 넘긴다
@@ -434,7 +435,7 @@ test('REQ-633 · 모듈이 기대는 RN 이름이 설치본에 있고 고친 까
   expect(adapter.split('defaultTextAttributes').length - 1).toBe(0);
 });
 
-test('REQ-161· eas.json — development 프로필만 APP_VARIANT=development, production은 production, 그 밖 프로필엔 없다', () => {
+test('REQ-161 · eas.json — development 프로필만 APP_VARIANT=development, production은 production, 그 밖 프로필엔 없다', () => {
   const build: Record<string, { env?: Record<string, string> }> = require('./eas.json').build;
   expect(build.development.env?.APP_VARIANT).toBe('development');
   expect(build.production.env?.APP_VARIANT).toBe('production');
