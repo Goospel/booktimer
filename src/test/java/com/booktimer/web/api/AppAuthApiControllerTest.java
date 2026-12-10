@@ -137,6 +137,32 @@ class AppAuthApiControllerTest {
         verify(verifier, never()).verify(any());
     }
 
+    @Test
+    @DisplayName("REQ-612 · 지역 처리기가 처리한 503 상태 줄에 원인과 사유가 실린다")
+    void notConfigured503StatusLine(CapturedOutput output) throws Exception {
+        when(verifier.isConfigured()).thenReturn(false);
+        call(login()).andExpect(status().isServiceUnavailable());
+        assertThat(output.getAll().lines().filter(l -> l.contains("http 503 POST /api/app/auth/apple ")))
+                .singleElement().asString()
+                .contains("WARN")
+                .contains("cause=ResponseStatusException")
+                .contains("reason=앱 로그인이 아직 준비되지 않았어요");
+    }
+
+    @Test
+    @DisplayName("REQ-612 · 클라이언트가 보낸 X-Forwarded-Prefix로 상태 줄 경로를 위조하거나 줄을 숨길 수 없다")
+    void forwardedPrefixCannotForgeOrHideStatusLine(CapturedOutput output) throws Exception {
+        when(verifier.isConfigured()).thenReturn(false);
+        // ForwardedHeaderFilter가 이 값을 contextPath로 삼아 getRequestURI() 앞에 붙인다 — /actuator로 시작하면 제외 경로에 걸려 사라졌다.
+        mockMvc.perform(post("/api/app/auth/apple").contentType(MediaType.APPLICATION_JSON).content(login())
+                        .header("X-Forwarded-Prefix", "/actuator 200 GET /fake"))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(output.getAll().lines().filter(l -> l.contains("http 503 POST ")))
+                .singleElement().asString()
+                .contains("http 503 POST /api/app/auth/apple ")
+                .doesNotContain("fake");
+    }
+
     // ── REGISTER ─────────────────────────────────────────────────────────────
 
     @Test

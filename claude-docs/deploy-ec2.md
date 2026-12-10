@@ -27,13 +27,14 @@
 | 파일 | 역할 |
 |---|---|
 | `deploy/compose.prod.yaml` | 운영 스택 전체 (루트 `compose.yaml`은 로컬 개발용) |
-| `deploy/caddy/Caddyfile` | TLS·라우팅·301·forwarded 헤더 신뢰 경계 (테스트: `deploy/tests/test-caddy-forwarded.sh`). ⚠️ **디렉터리(`deploy/caddy/`)째 마운트한다** — 파일 하나를 마운트하면 배포의 rename 교체가 컨테이너에 반영되지 않아 설정 변경이 조용히 죽는다(T-167) |
+| `deploy/caddy/Caddyfile` | TLS·라우팅·301·forwarded 헤더 신뢰 경계 (테스트: `deploy/tests/test-caddy-forwarded.sh`) · 접근 로그 가림 — 쿼리 `token`·`code`·`state` 값과 `Referer` 헤더 (테스트: `deploy/tests/test-caddy-log.sh`). ⚠️ **디렉터리(`deploy/caddy/`)째 마운트한다** — 파일 하나를 마운트하면 배포의 rename 교체가 컨테이너에 반영되지 않아 설정 변경이 조용히 죽는다(T-167) |
 | `deploy/deploy-on-ec2.sh` | blue-green 전환 (테스트: `deploy/tests/test-deploy-bluegreen.sh` — CI 밖, 로컬 dry-run) |
 | `deploy/render-env.sh` | SSM → `.env`. **SSM 이름 ↔ 앱 환경변수 매핑의 단일 출처** |
 | `deploy/bootstrap-ec2.sh` | 최초 1회 셋업 (docker·스왑·로그로테이션·cron) — 멱등 |
 | `deploy/backup-mysql.sh` | 일일 백업 (테스트: `test-backup-mysql.sh` · `test-backup-restore.sh`) |
 | `deploy/health-probe.sh` | uptime 감시가 부르는 판정기 (테스트: `test-health-probe.sh`) |
 | `.claude/scripts/prod-db-query.sh` | 운영 DB 읽기 전용 조회(PC → Run Command). 기본 대상 = 위 `mi-` 노드 |
+| `.claude/scripts/prod-log.sh` | 운영 앱 로그 꺼내기(PC → Run Command · 기본 = WARN·ERROR·예외 첫 줄 · --tail 0 개수만 · --coverage 로그 범위). 시험 test-prod-log.sh(CI) |
 
 ## ③ 배포 경로와 자격
 
@@ -73,6 +74,19 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
 - 브라우저 SSH까지 안 되면 콘솔 「네트워킹」에서 22를 잠시 내 IP에만 열고 `ssh -i <키파일> ec2-user@52.78.251.218`로 붙는다. 키는 리전 기본 키 페어다(Lightsail 콘솔 → 계정 → SSH 키에서 받는다 — 비밀 파일이라 레포에 두지 않는다). 끝나면 `lightsail-connect`만 남긴다.
 - ⚠️ **Session Manager는 쓰지 않는다** — 하이브리드 노드의 Session Manager는 advanced 티어(노드당 시간 과금)에서만 된다. 활성화는 standard 티어(요금 0)다. 티어를 올리지 않는다.
 
+### 운영 로그 — 어디에 있고 어떻게 꺼내나
+
+- **어디**: 앱 = 컨테이너 json-file(10m×3 — `bootstrap-ec2.sh`) · 배포 때 컨테이너와 함께 사라진다(실패 배포 포함). Caddy = caddy 컨테이너 json-file · 크기로만 돈다(배포마다 다시 만들지 않는다).
+- **어떻게**(`.claude/scripts/prod-log.sh` — 원격에서 gzip+base64로 싸서 한글 · CRLF가 깨지지 않는다):
+  - `bash .claude/scripts/prod-log.sh --since 15m --tail 0` — 줄 없이 개수만(stderr `END matched=N shown=0 scanned=M`).
+  - `bash .claude/scripts/prod-log.sh --since 24h --grep '일반 책 뉴스' --tail 3` — 개인정보 칸이 없는 고정 꼴 줄.
+  - `bash .claude/scripts/prod-log.sh --coverage` — 서비스마다 컨테이너 생성 시각 · 가장 오래된 줄 시각 · 로그 바이트(내용 없음).
+  - 「응답이 잘렸다」(Run Command 24,000자)면 `--since` · `--grep` · `--tail`로 좁힌다.
+- **하지 말 것**(스크립트 머리 주석 규칙 그대로):
+  - `--grep`에 이메일 · 토큰 · 비밀을 넣지 않는다 — base64로 싸도 원격 명령이 Run Command 기록에 30일 남는다.
+  - Actions에서 부르지 않는다 — 공개 레포라 로그가 공개된다. 꺼낸 출력의 줄 내용을 PR · 이슈 · 커밋에 붙이지 않는다(`END` 개수 · `--coverage` 시각 · 바이트는 원장에 적어도 된다).
+  - 줄 내용(이용자 개인정보가 실릴 수 있다)을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만 — 처리방침의 국외 이전 고지 범위 밖이다(설계 2026-12-09 Q4가 풀릴 때까지). `--tail 0`(개수만) · `--coverage` · 개인정보 칸이 없는 고정 꼴 줄(`일반 책 뉴스` · `toss-auth fail` · `Started BooktimerApplication`)은 된다.
+
 ## ⑤ 재등록 — 노드가 Offline에서 안 돌아올 때
 
 1. 브라우저 SSH로 `sudo tail -50 /var/log/amazon/ssm/amazon-ssm-agent.log` — 지문(하드웨어 정보 변화) · 자격 만료 오류인지 본다. 단순 재시작(`sudo systemctl restart amazon-ssm-agent`)으로 돌아오면 여기서 끝.
@@ -91,7 +105,7 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
 5. **노드 ID가 바뀌었으면 세 곳을 고친다** — 하나라도 빠지면 배포나 운영 조회가 꺼진 노드를 부른다:
    - secret `EC2_INSTANCE_ID` ← 새 `mi-…` (`gh secret set EC2_INSTANCE_ID --body <새 ID>`)
    - 배포 역할 인라인 `booktimer-ec2-deploy`의 SendCommand Resource `managed-instance/<새 ID>`
-   - `.claude/scripts/prod-db-query.sh` · `prod-unlink-log.sh`의 기본값(PR) — 그리고 이 문서 ①·③·⑦의 ID
+   - `.claude/scripts/prod-db-query.sh` · `prod-unlink-log.sh` · `prod-log.sh`의 기본값(PR) — 그리고 이 문서 ①·③·⑦의 ID
 6. 옛 노드 등록은 콘솔(Systems Manager → 플릿 관리자)에서 등록 해제한다.
 
 서버를 통째로 새로 세워야 하면(스냅샷 → 큰 번들 등) 2026-12 이전 때 밟은 순서를 그대로 따른다: 인스턴스(`--ip-address-type ipv4`) → 고정 IP `booktimer-ip`를 옮겨 단다(DNS 그대로) → 방화벽(80·443 공개 · 22는 `lightsail-connect`) → 위 2~5 → Run Command로 `bootstrap-ec2.sh` → ⑥ 복구 → `deploy-on-ec2.sh`. 고정 IP는 떼어 두지 않는다(과금 · 재사용).
@@ -174,6 +188,8 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
   이득이 작다고 판단해 채택하지 않았다.
 - **백업은 논리 덤프뿐**: 복구 입도는 최대 24시간(⑥). 세션 데이터는 백업에 없다.
 - **번들을 제자리에서 키울 수 없다**: 스냅샷 → 큰 번들로 새로 만들기 → 고정 IP를 옮겨 단다(DNS 그대로) → 노드 재등록(⑤).
+- **앱 로그 수명 = 컨테이너 수명**: 배포마다 옛 컨테이너와 함께 사라진다(실패 배포 포함).
+- **Caddy 로그는 크기로만 돈다**: 며칠치가 남았는지는 prod-log.sh --coverage.
 
 ## ⑨ 이력
 

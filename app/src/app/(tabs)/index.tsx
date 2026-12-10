@@ -24,7 +24,7 @@ import { TabScreen } from '../../components/TabScreen';
 import { Button, Notice, Row, RowGroup, SectionLabel, Swap, Txt, useStacked } from '../../components/ui';
 import { dialSegments, headerDateLabel, smallTextParts, streakBars, tickHaptic } from '../../lib/gauge';
 import { boxGoalLabel, boxGoalText, progressOf, SESSION_CAP_MS, textChunks } from '../../lib/goalProgress';
-import { blogSection, type HomeBox, homeBox, writeKeyKind } from '../../lib/home';
+import { BLOG_ON, blogSection, type HomeBox, homeBox, homeIntro, writeKeyKind } from '../../lib/home';
 import { noteHref, savedNotice } from '../../lib/marginSave';
 import { ALREADY_STOPPED, startMeasure, stopMeasure } from '../../lib/measureStart';
 import { measureStore } from '../../lib/measureSync';
@@ -53,7 +53,7 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       if (savedNotice.take()) setNotice({ message: '여백을 남겼어요' });
-      void blog.posts(3).then((r) => setPosts(r.posts), () => setPosts(null)); // 못 읽으면 null = 머리 + 「더 보기」만(F1 §4.1-3 · D8) — 기다리지 않아 홈을 막지 않는다
+      if (BLOG_ON) void blog.posts(3).then((r) => setPosts(r.posts), () => setPosts(null)); // 못 읽으면 null = 머리 + 「더 보기」만(F1 §4.1-3 · D8) — 기다리지 않아 홈을 막지 않는다
     }, []),
   );
 
@@ -163,7 +163,7 @@ export default function Home() {
           </View>
         ) : null}
       </View>
-      <Blog posts={posts} />
+      {BLOG_ON ? <Blog posts={posts} /> : null}
     </TabScreen>
   );
 }
@@ -253,18 +253,21 @@ function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | n
 
 /** 새 계정 빈 홈 소개(결정 라 안A — F1 §4.1 「새 계정 빈 홈」 · 문구 그대로 — REQ-478) */
 function Intro() {
+  const intro = homeIntro(BLOG_ON);
   return (
     <View style={{ gap: space[2] }}>
       <Txt v="row" accessibilityRole="header">
         읽은 것을 내 글로
       </Txt>
       <Txt v="aux" style={{ color: color.text2 }}>
-        {`마음에 남은 문장과 생각을 여백에 적어 두세요. AI가 질문을 건네고, 다듬은 글은 ${SPACE}에 올려요`}
+        {intro.lead}
       </Txt>
       <View style={{ gap: space[2], marginTop: space[2] }}>
-        <Txt v="aux">1 읽는 책을 서재에 담아요</Txt>
-        <Txt v="aux">2 남은 문장과 생각을 여백에 적어요</Txt>
-        <Txt v="aux">{`3 다듬은 글을 ${SPACE}에 올려요`}</Txt>
+        {intro.steps.map((s) => (
+          <Txt key={s} v="aux">
+            {s}
+          </Txt>
+        ))}
       </View>
     </View>
   );

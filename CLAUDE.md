@@ -258,11 +258,21 @@ esc 는 이미 뜬 gradle 자식·데몬을 안 죽여 **다음 커밋도 또 ha
 - **미니앱 실계정·실데이터 화면은 사용자 폰이 유일 경로다** — API 토큰이 토스 SDK의 `authorizationCode`로만 발급돼(`TossAuthApiController`) 브라우저·curl로 만들 수 없고, 운영 CORS에도 localhost가 없다. 목 모드로 찍고, 실데이터가 필요하면 **사용자에게 촬영을 요청**한다(찍은 척 목 화면을 올리지 않는다).
 - **재현 하니스**: 만든다면 production의 `defer`/로드 순서·반응성 래핑까지 충실히 복제한다 — 동기 로드로 단순화하면 그 버그를 못 잡는다(T-053).
 - **게이트**: 로드순서·타이밍·반응성이 걸린 변경은 **머지 전 실 브라우저 1회 확인**. 순수 로직은 단위테스트(TDD), 클라이언트 통합은 실 브라우저 — 역할 분담.
+- **서버 로그 판정 (2026-12-09~)**: 이 워크트리에서 띄운 `bootRun`에 붙는 확인(SSR 화면 · Vue 섬 · E2E)에만 —
+  **목 모드(서버 없음)는 대상이 아니고, 그때는 브라우저 콘솔 error 0건이 같은 판정이다.**
+  **그 워크트리 루트에서** 확인 직전 `bash .claude/scripts/local-log-gate.sh mark`, 끝나면 `bash .claude/scripts/local-log-gate.sh check`
+  (Bash 도구 기본 cwd는 메인 체크아웃일 수 있다 — `cd <워크트리> && …`).
+  exit 0(`ok — 구간 N줄 · WARN·ERROR 0줄`)이어야 통과. exit 1이면 찍힌 줄을 읽고 원인을 보고에 적는다 — 「화면은 맞았다」로
+  덮지 않는다(예상된 줄이면 그 줄과 이유를 — 예: 로컬에 Claude 키가 없으면 기동 1분 뒤 `claude-key-probe DOWN` WARN 한 번,
+  브라우저 첫 방문의 `No static resource favicon.ico` WARN — 아이콘 파일이 아직 없다, 2026-12-09 실측).
+  **exit 3은 「서버 로그 판정 불가」로 보고한다 — 통과가 아니다**(포트에 서버가 없거나, 다른 워크트리 · 메인 체크아웃에서 뜬 서버).
+  8080이 아니면 `LOCAL_LOG_PORT=<포트>`. Claude가 브라우저 도구로 확인할 때는 콘솔 error와 5xx 응답 0건도 같은 무게로 본다.
+  찍힌 줄의 `[요청ID]`로 `grep -n '<요청ID>' build/logs/app.log` 해 같은 요청의 앞뒤를 읽는다 — API 5xx는 `RequestIdFilter`의 `http 5xx …` 줄로 남는다.
 - ⚠️ **미니앱의 성능·합성(CSS 애니메이션·큰 리스트·이미지 다량)이 걸린 변경은 실기기가 유일한 게이트다 (T-176).**
   데스크톱 크롬·목 모드는 여유가 커서 **이 클래스를 원리상 못 잡는다** — **검증 환경이 실환경보다 관대하면 그 클래스는 가짜 green으로 통과한다**(위 「로드순서」와 같은 뿌리).
   **애니메이션할 속성은 `transform`·`opacity`로 제한**하고(그 외는 페인트·레이아웃 유발), 특히 **이미지·텍스트를
   감싸는 요소에 걸지 않는다**(콘텐츠 재래스터화까지 끌고 온다). 실기기 확인 전이라면 애니메이션 없는 정적 표현을 기본값으로.
-- **E2E(Playwright)는 로컬 수동 — 커밋 훅 금지, 승격은 CI 잡(머지 게이트)으로** (2026-06-26 결정): `frontend/e2e/` 표적 2개(로그인·정원 저장). 승격 트리거 = E2E가 잡았어야 할 회귀가 또 새거나, 스펙이 2~3개 흐름 이상으로 커질 때. 실행법은 N-127.
+- **E2E(Playwright)는 로컬 수동 — 커밋 훅 금지, 승격은 CI 잡(머지 게이트)으로** (2026-06-26 결정): `frontend/e2e/` 표적 2개(로그인·정원 저장). 승격 트리거 = E2E가 잡았어야 할 회귀가 또 새거나, 스펙이 2~3개 흐름 이상으로 커질 때. 실행법은 N-127. 모든 스펙은 `./fixtures`에서 `test`를 가져온다(오류 · 5xx 자동 실패, REQ-623).
 
 ---
 
@@ -307,7 +317,7 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
 ## 🛠️ 빌드 / 실행 메모
 
 - 빌드: `./gradlew build` (Windows: `gradlew.bat`)
-- 실행: `./gradlew bootRun` — **`local` 프로파일** 자동 활성(build.gradle `bootRun` 태스크). Security 가 있어 전 엔드포인트 기본 잠김(로컬은 아래 시드 계정으로 로그인).
+- 실행: `./gradlew bootRun` — **`local` 프로파일** 자동 활성(build.gradle `bootRun` 태스크). Security 가 있어 전 엔드포인트 기본 잠김(로컬은 아래 시드 계정으로 로그인). 로그는 콘솔과 `build/logs/app.log`에 함께 쌓인다(판정은 「🖥️ 프론트 검증」 서버 로그 판정). 서버가 떠 있는 동안 Windows는 그 파일을 잠근다 — `./gradlew clean`·워크트리 삭제는 서버를 끈 뒤에.
 - **로컬 테스트 계정(시드)** — **로컬 전용이다. 운영엔 테스트 계정이 없다.**
   - `bootRun` 시 `LocalTestAccountSeeder(@Profile("local"))`가 멱등하게 시드. login_id: `testid`
     (소문자 — loadUserByUsername이 입력을 소문자화하지 않음), 비번: `1234qwer!!`, 이메일: `testid@local.test`.
@@ -321,11 +331,18 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
 - toolchain: Java 21 (로컬에 없어도 foojay-resolver 가 자동 다운로드)
 - **프론트 번들 (Vue 섬)**: `npm --prefix frontend run build` — `src/main/resources/static/<앱>/<앱>.js` 재생성. `frontend/` TS 수정 후 `bootRun` 전에 반드시 재실행 (T-063). 산출물은 git add·commit까지 해야 반영.
   **(훅 `require-bundle-build.ps1`이 `frontend/**` 스테이징 커밋 전 재빌드·diff를 검사한다.)**
-- **책생글 앱 화면 확인 = 개발 앱 「책생글 개발」 + Metro**: PR 워크트리의 `app/`에서(`npm --prefix app ci` 먼저 — 정션 금지) 사용자 터미널 탭에 Git Bash `APP_VARIANT=development npx expo start --dev-client --port 8082 --scheme booktimer-dev`(PowerShell은 `$env:APP_VARIANT='development'; npx expo start --dev-client --port 8082 --scheme booktimer-dev` — 그 탭은 Metro 전용, 게시 · 지문 검사는 다른 탭). npm 스크립트로 만들지 않는다 — `package.json` scripts는 production 지문에 해시된다.
+- **책생글 앱 화면 확인 = 개발 앱 「책생글 개발」 + Metro**: PR 워크트리의 `app/`에서(`npm --prefix app ci` 먼저 — 정션 금지) 사용자 터미널 탭에 Git Bash `APP_VARIANT=development EXPO_PUBLIC_DUMMY_BLOG=1 npx expo start --dev-client --port 8082 --scheme booktimer-dev`(PowerShell은 `$env:APP_VARIANT='development'; $env:EXPO_PUBLIC_DUMMY_BLOG='1'; npx expo start --dev-client --port 8082 --scheme booktimer-dev` — 그 탭은 Metro 전용, 게시 · 지문 검사는 다른 탭). npm 스크립트로 만들지 않는다 — `package.json` scripts는 production 지문에 해시된다.
+  기본이 「개발 버전」이다(사용자 지정 2026-12-08): 개발 모드 + 더미 글(`EXPO_PUBLIC_DUMMY_BLOG=1` — 홈에 앱 안 가짜 글을 채워 스크롤 · 탭 바 확인이 되게, 서버에 쓰지 않는다 · `app/src/api/devFixtures.ts`). 더미 글은 개발 모드에서만 켜진다 — 끊김 측정처럼 릴리스 모드(`--no-dev --minify`)가 필요할 때만 그 둘을 붙이고, 그때는 더미 글이 꺼져 실데이터로 본다.
+  **Metro 로그 판정 (2026-12-09~)**: 기기 확인을 시작할 때 앱을 앱 전환기에서 완전히 닫고 다시 열게 한다(또는 Metro 탭에서 `r` — 백그라운드에서 돌아오는 것만으로는 안 찍힌다. 앱이 실릴 때마다 Metro에
+  `[fonts] ok 4/4`가 찍힌다 — `app/src/theme/fontCheck.ts`). 끝나면 터미널 읽기 도구로 Metro 탭을 읽어
+  **마지막 `[fonts] ok 4/4` 뒤** 구간의 ERROR · WARN 머리 줄을 센다 — 0이어야 통과, 있으면 원인을 보고에(`[fonts] missing …`이 찍혀도 보고 대상).
+  그 줄이 안 보이면(다른 탭 · 앱이 안 붙음 · 밀려남 — 읽을 줄 수를 늘려도) 「Metro 판정 불가」로 보고한다.
+  개발 앱은 운영 API를 부른다(`app/src/api/client.ts:32`) — 서버 쪽은 로컬 app.log가 아니라 운영 로그다.
   `--scheme booktimer-dev`는 빼지 않는다 — 없으면 QR 스킴이 `exp+chaeksaenggeul`이 되는데 TestFlight 앱도 그 스킴을 가져 카메라 QR이 어느 앱을 열지 정해지지 않는다.
   개발 앱이 깔린 기기에서는 내 Metro QR 말고는 앱을 여는 링크·QR을 (스킴과 무관하게 — 「책생글 개발」 · `exp+chaeksaenggeul` · `booktimer-dev` · 구글 역순 스킴 · 카카오 스킴 모두) 열지 않는다 — 개발 클라이언트는 등록된 어느 스킴으로든 `__expo_*` 매개변수가 붙은 링크 하나로 남의 JS를 확인 없이 싣고(expo-dev-menu `ExpoLauncherURL.swift` — 스킴 검사 없음), 그 JS는 기기에 저장된 운영 로그인 토큰을 읽을 수 있다(문서 규칙 — 자동 검사 없음 · PR-L 설계 D2).
   예외: 앱이 스스로 그린 위젯 단추(`app/src/lib/widgetIntent.ts`의 `WIDGET_URL` — 위젯 파일엔 주소 글 0을 `widgetIntent.test.ts` 가드가 잠근다) · Live Activity를 눌렀을 때 여는 주소(`app/src/lib/surfaces.ts`) — 둘 다 소스 상수 · `__expo` 없음 — 는 눌러도 된다(위젯 확장 설계 D8).
   개발 앱은 모든 PR 세션이 함께 쓰는 한 대다 — 하룻밤 기기 확인(위젯 자정 등)은 「쓰기 ~ 확인」 동안 다른 세션이 개발 앱을 열거나 8082에 Metro를 띄우지 않게 원장 CHECK에 적고, 쓰기 직전 8082 주인 프로세스의 명령줄이 내 워크트리인지 본다. 개발 클라이언트는 다시 켤 때 마지막 주소(PC:8082)를 저절로 열고, 위젯 쓰기는 저장값을 통째로 덮어 그 세션의 옛 JS가 내 쓰기를 지운다(T-277).
+  서버 쪽(개발 앱은 운영 API를 부른다): `bash .claude/scripts/prod-log.sh --since 15m --tail 0` — `matched`가 0이 아니면 그 구간에 운영 WARN · ERROR가 있었다(남의 요청일 수 있다). 줄 내용은 사용자 확인 뒤에만 꺼낸다(처리방침 고지 범위 밖).
 
 ### 미니앱 개발 루프 — 기본은 브라우저 목 모드 (2026-08-12 실측 갱신)
 
@@ -341,7 +358,7 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
     `z-index ≥ 99` 요소가 0개**임을 세고, **거절·완주·재방문**까지 밟는다. 「자동 노출을 껐다」는 코드 판독으로
     끝내지 않는다 — 실제로 **거절 경로에서 재발**했다(길 안내 키가 남아 인라인 안내의 게이트가 열렸다).
   - 훅 강제는 불가하다(「진입 직후 뜨는가」는 정적 분석으로 판정할 수 없다) — 이 prose와 위 재현 절차가 게이트다.
-- **배포 권한 경계**: Claude는 `deploy.sh` 업로드(deploymentId 확보)에 더해 **앱인토스 콘솔 MCP**(`mcp__apps-in-toss-console__*`, 워크스페이스 69821 · miniAppId 61047)로 **라이브 번들 조회(`bundle_get_live_version`)·테스트 푸시(`bundle_test_push`)·검수 요청(`bundle_submit_review`, 출시노트 포함)까지 직접** 할 수 있다. **[출시하기](라이브 전환)만 콘솔 웹 전용**(MCP에 해당 tool 없음)이라 사용자 몫이다. 운용 원칙: **검수 제출은 사용자 지시가 있을 때만** 한다 — 선제 제출 금지. 배포 보고 시 "검수 요청까지 완료, [출시하기]는 콘솔에서"처럼 경계를 명시하고 출시 완료로 오보고하지 않는다.
+- **배포 권한 경계**: Claude는 `deploy.sh` 업로드(deploymentId 확보)에 더해 **앱인토스 콘솔 MCP**(`mcp__apps-in-toss-console__*`, 워크스페이스 69821 · miniAppId 61047)로 **라이브 번들 조회(`bundle_get_live_version`)·테스트 푸시(`bundle_test_push`)·검수 요청(`bundle_submit_review`, 출시노트 포함)까지 직접** 할 수 있다. **[출시하기](라이브 전환)만 MCP에 tool이 없어 콘솔 웹에서 한다** — 그것도 Claude가 크롬으로 하되, 되돌릴 수 없는 단추라 누르기 전에 사용자 승인을 받는다. **웹 콘솔(앱인토스 · App Store Connect · 카카오 · 구글)은 「사용자 몫」이 아니다 — 사용자에게 넘기는 건 로그인(비밀번호 · 인증 코드)뿐**(2026-12-08 사용자 교정 — 반복). 운용 원칙: **검수 제출은 사용자 지시가 있을 때만** 한다 — 선제 제출 금지. 배포 보고 시 "검수 요청까지 완료, [출시하기]는 승인 뒤 콘솔에서"처럼 경계를 명시하고 출시 완료로 오보고하지 않는다.
 - **심사·제출이 언급되면 스토어 스크린샷을 점검한다 (필수)**: 사용자가 심사·[출시하기]를 입에 올리거나 **Claude가 검수 요청(`bundle_submit_review`)을 실행하기 직전**이면 그 자리에서
   `miniapp/screenshots/`의 그림들이 **지금 배포될 UI와 일치하는지** 확인하고, 어긋나면 갱신한다.
   화면이 바뀐 채 옛 그림이 콘솔에 남으면 "실제 앱과 다르다"는 반려 사유가 된다.
