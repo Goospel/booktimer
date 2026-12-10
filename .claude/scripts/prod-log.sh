@@ -58,6 +58,9 @@ if [ "$COVERAGE" = 1 ]; then
 fi
 B64="$(printf '%s' "$PATTERN" | base64 -w0)"
 
+# PowerShell의 `bash`는 WSL이다 — 그 안엔 Windows의 aws 로그인이 없어 아래 검사가 「인증 만료」로 오진한다(2026-12-10).
+[ -n "${WSL_DISTRO_NAME:-}" ] && { echo "❌ WSL bash에서 실행됐다 — PowerShell이면 Git Bash로: & 'C:\\Program Files\\Git\\bin\\bash.exe' .claude/scripts/prod-log.sh …" >&2; exit 2; }
+
 PY=""
 for c in python3 python; do "$c" -c '' >/dev/null 2>&1 && { PY="$c"; break; }; done   # Windows python3는 스토어 스텁일 수 있다
 [ -n "$PY" ] || { echo "실행되는 python을 찾을 수 없다(params.json 생성에 필요)" >&2; exit 2; }
