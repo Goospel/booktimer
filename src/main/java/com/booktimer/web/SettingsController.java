@@ -11,7 +11,6 @@ import com.booktimer.user.AccountService;
 import com.booktimer.user.InvalidPasswordException;
 import com.booktimer.user.LoginIdAlreadyExistsException;
 import com.booktimer.user.TossLinkCodeService;
-import com.booktimer.user.TossLinkConflictException;
 import com.booktimer.user.User;
 import com.booktimer.user.UserSettingsService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -109,8 +108,6 @@ public class SettingsController {
         // 합성 자리표시 주소(@noreply)면 미검증이어도 배너를 숨긴다 — 보낼 데가 없어 눌러도 반송만 난다.
         model.addAttribute("syntheticEmail", user.hasSyntheticEmail());
         model.addAttribute("marketingEmailConsent", user.isMarketingEmailConsent());
-        // 토스 앱 연결 — 연결됐으면 상태만 보이고, 아니면 일회용 코드 발급 버튼을 낸다(설계 §2.2).
-        model.addAttribute("tossLinked", user.getTossUserKey() != null);
         // 아이폰 앱 연결 — 허용 목록 또는 이미 연결된 계정만 카드를 본다(v1 REQ-73). 연결됐으면 상태 + 해제 버튼.
         model.addAttribute("appleLinked", user.getAppleSub() != null);
         model.addAttribute("appLinkCardVisible", appLinkCardVisible(user));
@@ -118,7 +115,7 @@ public class SettingsController {
     }
 
     /**
-     * 아이폰 앱 「책생글」 연결 코드 발급(v1 REQ-06) — 토스 코드와 같은 플래시 1회 표시. 카드를 못 보는 사용자(허용 목록 밖)는
+     * 아이폰 앱 「책생글」 연결 코드 발급(v1 REQ-06) — 평문은 플래시로 1회만 표시. 카드를 못 보는 사용자(허용 목록 밖)는
      * 코드를 만들지 않고 설정으로 돌려보낸다(플래시 없음 — REQ-73). 이미 연결된 계정·토스 없이 로그인할 수 없는 계정은 서비스가 거부한다.
      */
     @PostMapping("/settings/app-link-code")
@@ -152,23 +149,6 @@ public class SettingsController {
 
     private boolean appLinkCardVisible(User user) {
         return AppLinkCardPolicy.visible(user.getId(), user.getAppleSub() != null, linkCardUsers);
-    }
-
-    /**
-     * 토스 앱 연결 코드 발급 — 웹에 로그인해 있다는 사실 자체가 "이 계정의 주인" 증명이라, 그 상태에서 발급한
-     * 일회용 코드를 미니앱에 입력하면 같은 계정에 토스 신원이 붙는다(설계 §2.2 ⓐ).
-     *
-     * <p>평문 코드는 저장하지 않으므로 <b>플래시로 한 번만</b> 보여준다 — 새로고침하면 사라지고, 다시 필요하면
-     * 재발급(직전 코드는 무효화)한다. 이미 연결된 계정의 발급은 서비스가 거부하며 여기선 error 플래시로 옮긴다.
-     */
-    @PostMapping("/settings/toss-link-code")
-    public String issueTossLinkCode(Principal principal, RedirectAttributes redirectAttributes) {
-        try {
-            redirectAttributes.addFlashAttribute("tossLinkCode", linkCodeService.issue(currentUser(principal)));
-        } catch (TossLinkConflictException e) {
-            redirectAttributes.addFlashAttribute("error", "이미 토스 앱에 연결된 계정이에요.");
-        }
-        return "redirect:/settings";
     }
 
     @PostMapping("/settings")

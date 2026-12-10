@@ -10,6 +10,7 @@ import com.booktimer.security.RateLimitService;
 import com.booktimer.testsupport.MockedBoundaryTest;
 import com.booktimer.user.AuthProvider;
 import com.booktimer.user.TossLinkCode;
+import com.booktimer.user.TossLinkCodeFixtures;
 import com.booktimer.user.TossLinkCodeRepository;
 import com.booktimer.user.TossLinkCodeService;
 import com.booktimer.user.User;
@@ -229,7 +230,8 @@ class AppAuthApiControllerTest {
         call(link(null)).andExpect(status().isBadRequest()).andExpect(content().string(CODE_INVALID));
         call(link("ZZZZZZZZ")).andExpect(status().isBadRequest()).andExpect(content().string(CODE_INVALID));
 
-        String toss = linkCodeService.issue(web); // LINK_TOSS — 목적이 다르다
+        // LINK_TOSS — 목적이 다르다. 웹 발급 문은 닫혀(미니앱 철수 PR-1) 남은 행을 직접 만든다.
+        String toss = TossLinkCodeFixtures.saveLinkTossCode(linkCodeRepository, web, Instant.now().plus(TossLinkCodeService.TTL));
         call(link(toss)).andExpect(status().isBadRequest()).andExpect(content().string(CODE_INVALID));
 
         String used = linkCodeService.issueAppLink(web);

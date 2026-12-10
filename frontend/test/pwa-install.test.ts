@@ -1,14 +1,12 @@
 // PWA 설치 유도 칩 — 순수 함수 단위 테스트 (RED → GREEN TDD)
 //
-// 검증 범위: isDismissalActive·detectPlatform·decideChip·miniappTarget 네 함수
+// 검증 범위: isDismissalActive·detectPlatform·decideChip 세 함수
 // DOM·beforeinstallprompt·display-mode는 jsdom 불가(N-084) → 실 브라우저 게이트
 import { describe, test, expect } from 'vitest';
 import {
     isDismissalActive,
     detectPlatform,
     decideChip,
-    miniappTarget,
-    isLoggedInFromMeta,
     DISMISS_MS,
 } from '../../src/main/resources/static/pwa-install.js';
 
@@ -125,14 +123,13 @@ describe('pwa-install 순수 함수', () => {
             expect(detectPlatform(OPERA_UA, BROWSER)).toBe('unsupported');
         });
 
-        // ⚠️ 모바일 판별의 기준이 「PWA를 설치할 수 있는가」에서 「모바일인가」로 바뀌었다.
-        //    모바일에는 이제 설치 칩이 아니라 미니앱 유도를 띄우고, 그 수단은 딥링크라
-        //    beforeinstallprompt를 지원하지 않는 브라우저에서도 똑같이 동작한다.
-        test('iOS Chrome(CriOS) → "ios" (미니앱 유도는 설치 지원과 무관하다)', () => {
+        // 모바일 판별은 「PWA를 설치할 수 있는가」가 아니라 「모바일인가」다 — 모바일은 브라우저와
+        // 무관하게 칩을 숨기므로, 크로미움이 아닌 모바일 브라우저도 desktop-chromium으로 새면 안 된다.
+        test('iOS Chrome(CriOS) → "ios" (모바일 숨김은 설치 지원과 무관하다)', () => {
             expect(detectPlatform(IOS_CHROME_UA, BROWSER)).toBe('ios');
         });
 
-        test('Android Firefox → "android" (같은 이유 — 크로미움이 아니어도 딥링크는 열린다)', () => {
+        test('Android Firefox → "android" (같은 이유 — 크로미움이 아니어도 모바일이다)', () => {
             expect(detectPlatform(ANDROID_FIREFOX_UA, BROWSER)).toBe('android');
         });
     });
@@ -151,60 +148,16 @@ describe('pwa-install 순수 함수', () => {
             expect(decideChip('standalone', true)).toBe('hidden');
         });
 
-        // 모바일 두 갈래는 PWA 설치가 아니라 미니앱으로 보낸다 — 웹의 주 사용처를
-        // 데스크톱·태블릿에 두는 방침(모바일은 미니앱)의 집행 지점이 여기다.
-        test('ios + not dismissed → "miniapp"', () => {
-            expect(decideChip('ios', false)).toBe('miniapp');
-        });
-
-        test('android + not dismissed → "miniapp"', () => {
-            expect(decideChip('android', false)).toBe('miniapp');
-        });
-
-        test('desktop-chromium + not dismissed → "prompt"', () => {
+        // 미니앱 철수(2027-01-09 종료) — 모바일 방문자를 종료 예정 채널로 보내지 않는다.
+        // 데스크톱 설치 칩은 남는 자산이라 그대로 둔다(같은 시험의 양성 대조).
+        test('REQ-01 · iOS · Android 방문자에게는 칩을 띄우지 않는다', () => {
+            expect(decideChip('ios', false)).toBe('hidden');
+            expect(decideChip('android', false)).toBe('hidden');
             expect(decideChip('desktop-chromium', false)).toBe('prompt');
         });
 
         test('unsupported + not dismissed → "hidden"', () => {
             expect(decideChip('unsupported', false)).toBe('hidden');
-        });
-    });
-
-    // 이 함수가 막는 것은 UI 취향이 아니라 **계정이 갈리는 사고**다.
-    // 로그인한 사람을 딥링크로 바로 보내면 미니앱에서 토스로 로그인해 새 계정이 만들어지고,
-    // toss_user_key는 once-set 불변이라 그 뒤엔 두 기록을 되돌려 합칠 수 없다.
-    // 그래서 로그인 상태에서는 연결 코드를 먼저 받게 하는 설정 카드로 보낸다.
-    describe('miniappTarget — 미니앱 칩을 눌렀을 때 갈 곳', () => {
-
-        test('비로그인 → 딥링크로 바로 (계정이 없으니 갈릴 것도 없다)', () => {
-            expect(miniappTarget(false)).toBe('intoss://booktimer/');
-        });
-
-        test('로그인 → 설정의 연결 카드로 (딥링크로 바로 가면 새 계정이 생겨 기록이 갈린다)', () => {
-            expect(miniappTarget(true)).toBe('/settings#toss-link');
-        });
-    });
-
-    // 위 판단의 입력을 만드는 자리. 두 목적지의 실패 대가가 **대칭이 아니다** —
-    // 로그인인데 비로그인으로 읽으면 딥링크로 직행해 계정이 갈리고(되돌릴 수 없다),
-    // 비로그인인데 로그인으로 읽으면 설정을 거쳐 로그인 화면을 볼 뿐이다(되돌릴 수 있다).
-    // 그래서 「모르면 로그인」으로 기운다 — meta가 없거나 값이 낯설면 안전한 쪽이 기본이다.
-    describe('isLoggedInFromMeta — 모르면 안전한 쪽으로', () => {
-
-        test('content="anon" → false (서버가 비로그인이라고 명시한 유일한 경우)', () => {
-            expect(isLoggedInFromMeta('anon')).toBe(false);
-        });
-
-        test('content="user" → true', () => {
-            expect(isLoggedInFromMeta('user')).toBe(true);
-        });
-
-        test('meta 없음(null) → true (렌더 실패로 계정이 갈리지 않게)', () => {
-            expect(isLoggedInFromMeta(null)).toBe(true);
-        });
-
-        test('낯선 값 → true (오타·옛 값도 안전한 쪽으로)', () => {
-            expect(isLoggedInFromMeta('anonymous')).toBe(true);
         });
     });
 });
