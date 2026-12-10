@@ -280,6 +280,16 @@ need "aws login 안내" has se "aws login --profile booktimer"
 need "보내지 않았다" no_send
 end
 
+begin "엣지 · WSL bash에서 돌면 인증 만료라고 오진하지 않고 Git Bash로 다시 하라며 멈춘다"
+# PowerShell의 `bash`는 WSL이다 — 그 안엔 Windows의 aws 로그인이 없어, 로그인해도 「인증 만료」가 반복됐다(2026-12-10).
+touch "$W/sts-fail"
+WSL_DISTRO_NAME=Ubuntu run
+need "exit 2" rc_is 2
+need "Git Bash 안내" has se "Git Bash"
+need "인증 만료라고 하지 않는다" hasnt se "인증이 만료"
+need "aws를 부르지 않았다" nlines calls 0
+end
+
 begin "엣지 · 상태가 Success가 아니면 출력을 풀지 않고 exit 1과 상태"
 echo TimedOut > "$W/status"
 run
