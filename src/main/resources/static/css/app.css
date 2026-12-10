@@ -3256,9 +3256,6 @@ body.has-rails { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
 /* 설정 저장 = 외곽선 알약 — 한 화면에 폼이 여섯이라 하나를 고를 수 없다(검정 알약은 한 층에 하나 · REQ-22). */
 .settings-page .set-btn-save { width: auto; background: transparent; color: var(--text); border: 1px solid var(--text); border-radius: 999px; padding: 11px 24px; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background .15s; }
 .settings-page .set-btn-save:hover { background: var(--sage-hover); }
-/* 「휴대폰에서 토스 앱 열기」는 button이 아니라 a라 버튼 모양을 직접 갖춘다 — inline이라 padding이
-   눌리고 밑줄이 남는다. 나머지 색·모양은 위 규칙을 그대로 탄다. */
-.settings-page a.set-btn-save { display: inline-block; text-decoration: none; }
 .settings-page .set-btn-danger { width: 100%; background: transparent; color: var(--danger); border: 1px solid var(--danger); border-radius: 999px; padding: 12px 24px; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background .15s; }
 .settings-page .set-btn-danger:hover { background: var(--danger-soft); }
 

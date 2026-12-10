@@ -187,37 +187,10 @@
         </form>
     </section>
 
-    <!-- 토스 앱 연결 — 미니앱(앱인토스)에서 같은 계정을 쓰기 위한 일회용 코드 발급.
-         연결됐으면 상태만 보이고 버튼은 없앤다(toss_user_key는 once-set 불변 — 발급해도 쓸 데가 없다).
-         평문 코드는 저장하지 않으므로 발급 직후 플래시로 한 번만 보인다. -->
-    <section class="set-card" id="toss-link">
-        <h2 class="set-card-title">토스 앱 연결</h2>
-        <p class="set-card-desc">토스 앱에서도 이 계정으로 독서 기록을 이어서 볼 수 있어요. 아래 연결 코드를 받아, 토스 앱에서 북타이머를 열고 로그인하기 전 화면 맨 아래 「기존 계정 연결」을 눌러 입력하세요.</p>
-
-        <div th:if="${tossLinkCode}" class="set-alert set-alert-ok">
-            <span>연결 코드 <strong th:text="${tossLinkCode}">ABCD2345</strong> — 5분 안에 토스 앱 「기존 계정 연결」에 입력하세요(한 번만 사용할 수 있어요).</span>
-        </div>
-
-        <p th:if="${tossLinked}" class="set-card-desc"><strong>토스 앱에 연결됨</strong> — 토스 앱에서 로그인하면 이 계정으로 이어져요.</p>
-        <form th:unless="${tossLinked}" th:action="@{/settings/toss-link-code}" method="post">
-            <button type="submit" class="set-btn-save">연결 코드 발급</button>
-        </form>
-
-        <!-- 토스 앱으로 가는 길. 지금까지 코드만 주고 「토스 앱에 입력하세요」로 끝나 정작 갈 방법이 없었다.
-             코드를 막 받은 직후와 이미 연결된 뒤 두 경우에만 띄운다 — 아직 연결도 코드 발급도 안 한
-             사람을 여기서 미니앱으로 보내면 토스 로그인으로 별개 계정이 생겨 기록이 갈린다.
-             모바일 미니앱 칩(pwa-install.js)이 로그인 사용자를 보내는 곳도 이 카드다. -->
-        <!-- ⚠️ 두 피연산자를 모두 명시적 비교로 쓴다 — `or`는 boolean을 요구하는데 여기 오는 값이 그렇지 않다.
-             ① tossLinkCode는 String이고 ② tossLinked는 **null일 수 있다**: POST /settings의 검증 실패 경로는
-             폼을 다시 그릴 뿐 GET이 채우던 모델을 채우지 않아, `${tossLinked or ...}`로 쓰면 그 화면에서만
-             SpelEvaluationException으로 터진다(SettingsControllerTest 2건이 잡았다). `th:if="${tossLinked}"`
-             단독은 null을 false로 조용히 넘기지만 `or`의 피연산자로는 그렇지 않다. -->
-        <a th:if="${tossLinked == true or tossLinkCode != null}" class="set-btn-save" href="intoss://booktimer/">휴대폰에서 토스 앱 열기</a>
-    </section>
-
     <!--/* 아이폰 앱 「책생글」 연결 — 웹 계정을 앱에서 이어 쓰는 일회용 코드(v1 REQ-06) · 연결 해제(REQ-41).
-         허용 목록 또는 이미 연결된 계정만 본다(REQ-73 — 스토어에 없는 앱의 카드를 출시 전까지 숨긴다). `== true`인 이유는
-         위 토스 카드 주석과 같다(검증 실패 재렌더 경로엔 모델 값이 없어 null). 웹 에디토리얼 기존 부품만 쓴다(REQ-64).
+         허용 목록 또는 이미 연결된 계정만 본다(REQ-73 — 스토어에 없는 앱의 카드를 출시 전까지 숨긴다). `== true`인 이유:
+         POST /settings의 검증 실패 재렌더 경로는 GET이 채우던 모델을 채우지 않아 값이 null이다 — `or` 같은 연산의
+         피연산자로 쓰면 SpelEvaluationException이 난다. 웹 에디토리얼 기존 부품만 쓴다(REQ-64).
          파서 주석(렌더에서 빠진다)인 이유: 카드 유무를 렌더 결과로 재는 테스트가 주석 글자에 속지 않게. */-->
     <section class="set-card" id="app-link" th:if="${appLinkCardVisible == true}">
         <h2 class="set-card-title">아이폰 앱 연결</h2>
@@ -235,7 +208,7 @@
             </form>
         </th:block>
         <th:block th:unless="${appleLinked == true}">
-            <p class="set-card-desc">코드는 한 번에 하나만 살아 있어요 — 새로 받으면 앞서 받은 토스 앱 연결 코드도 쓸 수 없게 돼요.</p>
+            <p class="set-card-desc">코드는 한 번에 하나만 살아 있어요 — 새로 받으면 앞서 받은 코드는 쓸 수 없게 돼요.</p>
             <form th:action="@{/settings/app-link-code}" method="post">
                 <button type="submit" class="set-btn-save">앱 연결 코드 받기</button>
             </form>

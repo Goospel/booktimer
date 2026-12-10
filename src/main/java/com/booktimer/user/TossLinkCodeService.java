@@ -18,8 +18,9 @@ import java.util.Optional;
 /**
  * 계정 연결 코드의 발급·소비 (설계 §2.2 ⓐ).
  *
- * <p>웹 설정에서 로그인 상태로 발급한 코드를 미니앱에 입력하면 그 계정에 토스 신원이 붙는다. 발급 화면·
- * 컨트롤러는 PR-2지만, PR-1의 {@code POST /api/toss/link}가 소비에 의존하므로 서비스는 여기서 만든다.
+ * <p>웹 설정에서 로그인 상태로 발급한 코드를 앱에 입력하면 그 계정에 Apple 신원이 붙는다({@code LINK_APPLE}).
+ * 웹 → 토스 연결 코드 발급은 미니앱 철수로 닫았다 — 남은 LINK_TOSS 행의 소비({@code POST /api/toss/link})는
+ * 미니앱 종료 뒤 토스 로그인과 함께 걷는다.
  *
  * <p>코드는 <b>사람이 눈으로 옮겨 적는</b> 값이라 혼동 문자(0/O, 1/I/L)를 뺀 알파벳으로 8자를 만든다.
  * 짧은 만큼 엔트로피가 낮으므로(≈32^8) 방어는 <b>TTL 5분 + 일회용 + 레이트리밋</b> 세 겹이다 —
@@ -47,24 +48,6 @@ public class TossLinkCodeService {
     }
 
     /**
-     * 연결 코드를 발급한다 — 평문을 돌려주고(화면에만 노출) DB엔 해시·만료를 저장한다.
-     * 같은 사용자의 기존 미사용 코드는 무효화해 항상 하나만 유효하게 둔다. (이메일 토큰은 반대로 발급 시
-     * 무효화하지 않는다 — 남이 재발급을 조를 수 있는 이메일과 달리 이 코드는 본인만 발급한다.)
-     *
-     * <p>이미 토스에 연결된 계정은 거부한다 — {@code toss_user_key}는 once-set 불변이라 이 코드로 할 수 있는
-     * 일이 없다. 설정 화면이 버튼을 숨기지만 그건 표시일 뿐이라, 실제 방어는 여기서 한다.
-     *
-     * @return 사용자에게 보여줄 평문 코드(대문자 8자)
-     * @throws TossLinkConflictException 이미 토스 신원이 붙어 있는 계정인 경우
-     */
-    public String issue(User user) {
-        if (user.getTossUserKey() != null) {
-            throw new TossLinkConflictException("이미 토스에 연결된 계정입니다");
-        }
-        return issue(user, TossLinkCode.Purpose.LINK_TOSS);
-    }
-
-    /**
      * 아이폰 앱 연결 코드({@code LINK_APPLE})를 발급한다 — 앱 「웹에서 쓰던 계정이 있어요」에 입력하면 이 계정에 Apple 신원이
      * 붙는다(v1 REQ-06). 이미 Apple이 붙은 계정은 거부한다({@code apple_sub}는 once-set — 설정 화면이 버튼을 숨기지만 방어는 여기).
      *
@@ -84,9 +67,10 @@ public class TossLinkCodeService {
     }
 
     /**
-     * 무효화 + 생성. 발급은 LINK_TOSS·LINK_APPLE 둘이다 — 토스 → 웹 로그인 코드({@code WEB_LOGIN}) 발급은 2026-10에
-     * 폐지했다(서비스 오픈 정책 §2-2). 무효화는 목적을 가리지 않아, 옛 {@code WEB_LOGIN} 미사용 행도 함께 닫는다 —
-     * 앱 연결 코드를 받으면 살아 있던 토스 연결 코드도 닫힌다(반대도 같다 — 설정 카드 안내 한 줄로 받아들인다, v1 §3.3-10).
+     * 무효화 + 생성 — 평문을 돌려주고(화면에만 노출) DB엔 해시·만료를 저장하며, 같은 사용자의 기존 미사용 코드는
+     * 무효화해 항상 하나만 유효하게 둔다. 발급은 LINK_APPLE 하나다 — 웹 → 토스 연결 코드({@code LINK_TOSS}) 발급은
+     * 미니앱 철수로(2026-12), 토스 → 웹 로그인 코드({@code WEB_LOGIN}) 발급은 2026-10에(서비스 오픈 정책 §2-2) 닫았다.
+     * 무효화는 목적을 가리지 않아, 남아 있던 옛 LINK_TOSS · WEB_LOGIN 미사용 행도 함께 닫는다.
      */
     private String issue(User user, TossLinkCode.Purpose purpose) {
         Instant now = clock.instant();
