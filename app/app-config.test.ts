@@ -97,9 +97,9 @@ test('REQ-103 · iPad를 지원하고 전체 화면을 강제하지 않으며 iP
   expect(c.orientation).toBe('portrait');
 });
 
-test('REQ-188 · REQ-192 · version은 1.3.3이고 지문 잠금 파일의 version과 같다', () => {
-  expect(configWith(undefined).version).toBe('1.3.3');
-  expect(require('./fingerprint.lock.json').version).toBe('1.3.3');
+test('REQ-188 · REQ-192 · REQ-634 · version은 1.3.4이고 지문 잠금 파일의 version과 같다', () => {
+  expect(configWith(undefined).version).toBe('1.3.4');
+  expect(require('./fingerprint.lock.json').version).toBe('1.3.4');
 });
 
 // ── 여백 말로 쓰기 1단계 네이티브(U1b · 1.3.1) ──
@@ -376,7 +376,65 @@ test('REQ-171 · 키 명령 모듈 이름이 JS · Swift · 모듈 설정 · pod
   expect([swift.includes(0x0d), podspec.includes(0x0d)]).toEqual([false, false]);
 });
 
-test('REQ-161 · eas.json — development 프로필만 APP_VARIANT=development, production은 production, 그 밖 프로필엔 없다', () => {
+// ── 긴 글 서식 모듈(maxlength-style · 1.3.4) — RN이 maxLength로 잘라 빈 칸에 넣는 글(M2)에 칸 서식을 입힌다 ──
+test('REQ-632 · maxlength-style 모듈 이름 · 설정 · podspec이 같고 ios/ 줄끝이 LF이며 좁은 조건 · fail-open · 감싸기 꼴 리터럴이 있다', () => {
+  const dir = join(__dirname, 'modules/maxlength-style');
+  const swift = readFileSync(join(dir, 'ios/MaxLengthStyleModule.swift'));
+  const podspec = readFileSync(join(dir, 'ios/MaxLengthStyle.podspec'));
+  const src = swift.toString('utf8');
+  expect(JSON.parse(readFileSync(join(dir, 'expo-module.config.json'), 'utf8'))).toEqual({
+    platforms: ['apple'],
+    apple: { modules: ['MaxLengthStyleModule'] },
+  });
+  for (const lit of [
+    'public final class MaxLengthStyleModule: Module',
+    'Name("MaxLengthStyle")',
+    'guard !installed else { return }', // reload로 OnCreate가 다시 와도 한 번만 감싼다
+    'NSClassFromString("RCTUITextView")', // fail-open — 이름이 없으면 아무것도 안 한다
+    'NSSelectorFromString("setAttributedText:")',
+    'class_getInstanceMethod(',
+    'imp_implementationWithBlock(',
+    'value.attributes(at: 0, effectiveRange: nil).isEmpty', // 좁은 조건 — 첫 글자 속성 0인 글만
+    '"defaultTextAttributes"',
+    'responds(to: NSSelectorFromString(key))', // KVC 예외 대신 그대로 넘긴다
+  ]) {
+    expect([lit, src.includes(lit)]).toEqual([lit, true]);
+  }
+  // OnCreate는 main이 아닐 수 있다 — main 홉 없이 assumeIsolated면 앱 시작 직후 트랩(설계 R3)
+  expect(src).toMatch(/OnCreate \{\s*DispatchQueue\.main\.async \{ MainActor\.assumeIsolated \{ MaxLengthStyle\.installOnce\(\) \} \}/); // 텍스트 검사 — 동작은 기기 쌍(U-424), 음성 판정 전용
+  // class_addMethod를 먼저 — 부모(UITextView) IMP를 바꾸면 앱의 모든 글 칸이 바뀐다(설계 R4)
+  expect(src).toMatch(/if !class_addMethod\(cls, sel, imp, method_getTypeEncoding\(method\)\) \{\s*(_ = )?method_setImplementation\(method, imp\)/); // 텍스트 검사 — 음성 판정 전용
+  // 금지 — 클립보드 읽기(허용 창) · 부모 IMP 맞바꾸기 · 한 줄 칸(로그인 경로). 주석에도 쓰지 않는다
+  for (const lit of ['UIPasteboard', 'method_exchangeImplementations', 'RCTUITextField']) {
+    expect([lit, src.includes(lit)]).toEqual([lit, false]);
+  }
+  expect(podspec.toString('utf8')).toMatch(/s\.name\s*=\s*'MaxLengthStyle'/);
+  expect(podspec.toString('utf8')).toMatch(/s\.swift_version\s*=\s*'5\.9'/);
+  // ios/ 폴더는 지문 dir 원천(바이트째) — CR 바이트가 있으면 Windows 로컬 지문이 CI와 갈린다
+  expect([swift.includes(0x0d), podspec.includes(0x0d)]).toEqual([false, false]);
+});
+
+test('REQ-633 · 모듈이 기대는 RN 이름이 설치본에 있고 고친 까닭(M2 줄)이 남아 있으며 RN 어댑터가 아직 칸 서식을 입히지 않는다', () => {
+  const rn = join(__dirname, 'node_modules/react-native/Libraries/Text/TextInput');
+  const read = (p: string) => readFileSync(join(rn, p), 'utf8');
+  // 양성 대조 — 모듈이 기대는 이름이 있다(아래 0건 검사가 「엉뚱한 파일을 읽어 0건」이 아님을 함께 보인다)
+  const iface = '@interface RCTUITextView : UITextView <RCTBackedTextInputViewProtocol>';
+  expect([iface, read('Multiline/RCTUITextView.h').includes(iface)]).toEqual([iface, true]);
+  const prop = '@property (nonatomic, strong, nullable) NSDictionary<NSAttributedStringKey, id> *defaultTextAttributes;';
+  expect([prop, read('RCTBackedTextInputViewProtocol.h').includes(prop)]).toEqual([prop, true]);
+  // 고친 까닭 — 잘린 글을 칸 글 사본에 끼워 setter로 직접 넣는 M2 줄(한 줄 · 여러 줄 각 1번)
+  const adapter = read('RCTBackedTextInputDelegateAdapter.mm');
+  for (const line of [
+    '[attributedString replaceCharactersInRange:range withString:newText];',
+    '[_backedTextInputView setAttributedText:[attributedString copy]];',
+  ]) {
+    expect([line, adapter.split(line).length - 1]).toEqual([line, 2]);
+  }
+  // RN이 #24989를 되살리면 이것이 빨개진다 — 이 모듈을 뺄지 다시 본다
+  expect(adapter.split('defaultTextAttributes').length - 1).toBe(0);
+});
+
+test('REQ-161· eas.json — development 프로필만 APP_VARIANT=development, production은 production, 그 밖 프로필엔 없다', () => {
   const build: Record<string, { env?: Record<string, string> }> = require('./eas.json').build;
   expect(build.development.env?.APP_VARIANT).toBe('development');
   expect(build.production.env?.APP_VARIANT).toBe('production');
