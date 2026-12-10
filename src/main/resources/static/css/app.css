@@ -4,7 +4,6 @@
    본문 = 고딕 Noto Sans KR 400·500. 기능 글자(고딕)가 기본값이고 명조는 `var(--font-serif)`로 '명시'한 자리만이다
    (상속에 기대는 자리를 두지 않는다 — 방향이 뒤집히면 지정 안 한 다음 화면이 명조로 태어난다).
    굵기는 400·500뿐이라 body에 `font-synthesis: style`(굵기 합성 끔) — 남는 700 요청도 가짜 볼드 없이 500 face로 선다.
-   URL은 miniapp/src/fonts.ts의 FONT_CSS_URL과 같은 문자열이어야 한다(editorialTheme.test.ts가 대조한다).
    손글씨 '개구'(Gaegu)는 2026-09-03에 걷었고 폴백으로도 남기지 않는다 — 근거는 miniapp/src/global.css의 `html body` 주석.
    싣는 법은 이 `@import` 그대로다 — 웹은 화면마다 새 문서라 load 뒤 주입(미니앱 방식)은 매 이동마다 글자를 바꿔 그린다. */
 @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500&family=Noto+Sans+KR:wght@400;500&display=swap');
@@ -20,7 +19,6 @@
        토큰 **이름은 그대로, 값만** 역할 군으로 모았다(옛 세이지·파스텔 → 종이·옅은 면·가는 선·잉크·글자 3단·빨강).
        규칙 1,100여 개를 안 건드리고 색이 따라오게 하려는 것이라, 같은 값이 된 변종(`--warn-bg-2/3/4` 등)도 합치지 않는다.
        강조는 **잉크 하나**다 — 성공·주의·정보색은 잉크 + 옅은 면으로 모이고(D8=①) 뜻은 문구가 진다. 빨강(오류·삭제)만 남는다.
-       종이·잉크·글자·선·잔디·빨강은 미니앱 global.css와 같아야 한다 — editorialTheme.test.ts가 그 파일을 읽어 대조한다.
        군 표(이름 → 값)는 darkTokens.test.ts가 상수로 박아 둔다 — 여기에 토큰을 더하면 그 표와 아래 다크 블록에도 짝을 넣는다. */
 
     /* S 면 — 종이. 카드 면 = 바탕이라 낮엔 면이 안 보인다(독서등에서만 종이 한 장이 된다). */
