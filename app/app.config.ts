@@ -33,7 +33,7 @@ const config: ExpoConfig = {
   slug: 'chaeksaenggeul',
   // 앱 스킴이 맨 앞이어야 한다 — expo-linking이 첫 칸으로 앱 주소를 만든다(개발 변형 §4.7). 둘째 칸 = 구글 역순 클라이언트 ID.
   scheme: [DEV ? 'booktimer-dev' : 'booktimer', GOOGLE_IOS_URL_SCHEME],
-  version: '1.3.3', // 1.3.2 + 사진 보관함 목적 문구(Info.plist — 새 빌드다)
+  version: '1.3.4', // 1.3.3 + 긴 글 서식 모듈 maxlength-style(네이티브 — 새 빌드다)
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic', // 다크 스플래시가 Info.plist를 Automatic으로 바꾼다 — 둘을 같이(withIosSplashInfoPlist)
