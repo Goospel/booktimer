@@ -349,7 +349,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     - [x] U-401 — 2026-12-09 배포 출력에 `[deploy] Caddyfile 검증 통과` · `Caddyfile 반영 (caddy reload)`(첫 시도는 Maven Central 429로 이미지 빌드 실패 → 재실행 성공).
     - 옛 줄(배포 전 토큰이 든 줄)은 비우지 않는다 — 사용자 결정 Q5 (나): 수신거부 토큰(최장 30일)이 만료될 때까지 그 구간을 꺼내지 않는다.
   - ⏸ PR-F 앱 개발 빌드 fetch 실패 한 줄 — 앱 심사가 끝난 뒤(심사 중 앱 코드는 뒤 순서)
-  - [ ] 별건: `/favicon.ico`가 로컬 · 운영 모두 404 — SSR 페이지에 아이콘 선언이 없어 브라우저 첫 방문마다 서버 WARN(`NoResourceFoundException`)이 찍힌다(PR-A U-410 실측 2026-12-09 — 로그 게이트가 처음 잡은 줄)
+  - [x] 별건: `/favicon.ico`가 로컬 · 운영 모두 404 — SSR 페이지에 아이콘 선언이 없어 브라우저 첫 방문마다 서버 WARN(`NoResourceFoundException`)이 찍힌다(PR-A U-410 실측 2026-12-09 — 로그 게이트가 처음 잡은 줄) → 2026-12-09 `static/favicon.ico`(기존 웹 아이콘 `icons/icon-192.png`를 16 · 32 · 48px ICO로)를 루트에 둬 모든 페이지를 덮음 · `PwaStaticAccessTest`가 미인증 200 · `image/*`를 잠근다
   - [x] 별건: Caddy가 클라이언트의 `X-Forwarded-Prefix` · `-Port` · `-Ssl`을 그대로 앱에 넘긴다(2026-12-10 실측) — `ForwardedHeaderFilter`가 Prefix를 contextPath로 삼아, 요청 ID 상태 줄을 `/actuator`로 숨기거나 경로를 위조할 수 있었다(PR-D 리뷰 1회차). 앱 쪽 방어는 PR-D, 프록시 쪽은 Caddyfile `header_up -X-Forwarded-Prefix · -Port · -Ssl` + `deploy/tests/test-caddy-forwarded.sh` 단언 셋(Red → Green)
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
