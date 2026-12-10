@@ -50,6 +50,15 @@ class PwaStaticAccessTest {
     }
 
     @Test
+    @DisplayName("미인증 상태에서 /favicon.ico 가 200 을 반환한다 (아이콘 선언 없는 페이지마다 브라우저가 찾아 404 WARN이 찍혔다)")
+    void favicon_isPublic_returns200() throws Exception {
+        mvc().perform(get("/favicon.ico"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentTypeCompatibleWith("image/*"));
+    }
+
+    @Test
     @DisplayName("미인증 상태에서 /sw.js 가 200 을 반환한다 (Service Worker 전역 등록 필수)")
     void swJs_isPublic_returns200() throws Exception {
         mvc().perform(get("/sw.js"))
