@@ -96,7 +96,7 @@ describe('coverColor — 무표지 플레이스홀더 색(결정적 해시 매�
         expect(distinct.size).toBeGreaterThan(1);
     });
 
-    test('팔레트는 천 장정 12색(미니앱 ui.tsx와 같은 순서 — editorialTheme.test.ts가 파일을 읽어 대조한다)', () => {
+    test('팔레트는 천 장정 12색', () => {
         expect(COVER_PALETTE).toHaveLength(12);
         expect(COVER_PALETTE[0]).toBe('#7A2E28');
     });
