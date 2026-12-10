@@ -43,11 +43,11 @@ class TossLinkCodeServiceTest {
         User u = user("link-ok@booktimer.com");
         TossLinkCodeService service = serviceAt(NOW);
 
-        String code = service.issue(u);
+        String code = service.issueAppLink(u);
 
         assertThat(code).isNotBlank();
         assertThat(codeRepository.findAll()).allSatisfy(c -> assertThat(c.getCodeHash()).isNotEqualTo(code));
-        assertThat(service.consume(code, TossLinkCode.Purpose.LINK_TOSS)).map(User::getId).contains(u.getId());
+        assertThat(service.consume(code, TossLinkCode.Purpose.LINK_APPLE)).map(User::getId).contains(u.getId());
     }
 
     @Test
@@ -55,22 +55,22 @@ class TossLinkCodeServiceTest {
     void consumedCode_rejectedSecondTime() {
         User u = user("link-once@booktimer.com");
         TossLinkCodeService service = serviceAt(NOW);
-        String code = service.issue(u);
-        assertThat(service.consume(code, TossLinkCode.Purpose.LINK_TOSS)).isPresent();
+        String code = service.issueAppLink(u);
+        assertThat(service.consume(code, TossLinkCode.Purpose.LINK_APPLE)).isPresent();
 
-        assertThat(service.consume(code, TossLinkCode.Purpose.LINK_TOSS)).isEmpty();
+        assertThat(service.consume(code, TossLinkCode.Purpose.LINK_APPLE)).isEmpty();
     }
 
     @Test
     @DisplayName("TTL(5분) 경과한 코드는 거부한다 — 경계: 만료 직전은 통과")
     void expiredCode_rejected() {
         User u = user("link-expired@booktimer.com");
-        String code = serviceAt(NOW).issue(u);
+        String code = serviceAt(NOW).issueAppLink(u);
 
-        assertThat(serviceAt(NOW.plus(TossLinkCodeService.TTL).minusSeconds(1)).consume(code, TossLinkCode.Purpose.LINK_TOSS)).isPresent();
+        assertThat(serviceAt(NOW.plus(TossLinkCodeService.TTL).minusSeconds(1)).consume(code, TossLinkCode.Purpose.LINK_APPLE)).isPresent();
 
-        String code2 = serviceAt(NOW).issue(u);
-        assertThat(serviceAt(NOW.plus(TossLinkCodeService.TTL).plusSeconds(1)).consume(code2, TossLinkCode.Purpose.LINK_TOSS)).isEmpty();
+        String code2 = serviceAt(NOW).issueAppLink(u);
+        assertThat(serviceAt(NOW.plus(TossLinkCodeService.TTL).plusSeconds(1)).consume(code2, TossLinkCode.Purpose.LINK_APPLE)).isEmpty();
     }
 
     @Test
@@ -81,18 +81,6 @@ class TossLinkCodeServiceTest {
         assertThat(service.consume("ZZZZZZZZ", TossLinkCode.Purpose.LINK_TOSS)).isEmpty();
         assertThat(service.consume(null, TossLinkCode.Purpose.LINK_TOSS)).isEmpty();
         assertThat(service.consume("  ", TossLinkCode.Purpose.LINK_TOSS)).isEmpty();
-    }
-
-    @Test
-    @DisplayName("이미 토스에 연결된 계정은 코드 발급을 거부한다 — 화면이 버튼을 숨겨도 서비스가 다시 막는다")
-    void alreadyLinkedUser_issueRejected() {
-        User u = user("link-already@booktimer.com");
-        u.linkTossUserKey("uk-already");
-        userRepository.save(u);
-        TossLinkCodeService service = serviceAt(NOW);
-
-        assertThatThrownBy(() -> service.issue(u)).isInstanceOf(TossLinkConflictException.class);
-        assertThat(codeRepository.findByUserAndUsedAtIsNull(u)).isEmpty();
     }
 
     @Test
@@ -114,12 +102,12 @@ class TossLinkCodeServiceTest {
     void reissue_invalidatesPrevious() {
         User u = user("link-reissue@booktimer.com");
         TossLinkCodeService service = serviceAt(NOW);
-        String first = service.issue(u);
+        String first = service.issueAppLink(u);
 
-        String second = service.issue(u);
+        String second = service.issueAppLink(u);
 
-        assertThat(service.consume(first, TossLinkCode.Purpose.LINK_TOSS)).isEmpty();
-        assertThat(service.consume(second, TossLinkCode.Purpose.LINK_TOSS)).isPresent();
+        assertThat(service.consume(first, TossLinkCode.Purpose.LINK_APPLE)).isEmpty();
+        assertThat(service.consume(second, TossLinkCode.Purpose.LINK_APPLE)).isPresent();
     }
 
     @Test
@@ -128,7 +116,8 @@ class TossLinkCodeServiceTest {
         User u = user("linkcode-purpose@booktimer.com");
         TossLinkCodeService service = serviceAt(NOW);
 
-        String code = service.issue(u);
+        // 웹 발급 문은 닫혔다(미니앱 철수 PR-1) — 소비 규칙만 재려고 남은 행을 직접 만든다.
+        String code = TossLinkCodeFixtures.saveLinkTossCode(codeRepository, u, NOW.plus(TossLinkCodeService.TTL));
 
         assertThat(service.consume(code, TossLinkCode.Purpose.WEB_LOGIN)).isEmpty();
         assertThat(service.consume(code, TossLinkCode.Purpose.LINK_TOSS)).map(User::getId).contains(u.getId());
@@ -139,10 +128,10 @@ class TossLinkCodeServiceTest {
     void consume_ignoresInnerWhitespaceAndCase() {
         User u = user("link-spacing@booktimer.com");
         TossLinkCodeService service = serviceAt(NOW);
-        String code = service.issue(u);
+        String code = service.issueAppLink(u);
 
         String spaced = " " + code.substring(0, 4).toLowerCase(java.util.Locale.ROOT) + " " + code.substring(4) + " ";
 
-        assertThat(service.consume(spaced, TossLinkCode.Purpose.LINK_TOSS)).map(User::getId).contains(u.getId());
+        assertThat(service.consume(spaced, TossLinkCode.Purpose.LINK_APPLE)).map(User::getId).contains(u.getId());
     }
 }

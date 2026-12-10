@@ -7,6 +7,8 @@ import com.booktimer.security.RateLimitAction;
 import com.booktimer.security.RateLimitService;
 import com.booktimer.user.AuthProvider;
 import com.booktimer.user.Role;
+import com.booktimer.user.TossLinkCodeFixtures;
+import com.booktimer.user.TossLinkCodeRepository;
 import com.booktimer.user.TossLinkCodeService;
 import com.booktimer.user.User;
 import com.booktimer.user.UserRepository;
@@ -18,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,8 +45,13 @@ class TossAuthApiControllerTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired UserRepository userRepository;
-    @Autowired TossLinkCodeService linkCodeService;
+    @Autowired TossLinkCodeRepository linkCodeRepository;
     @Autowired RateLimitService rateLimitService;
+
+    /** 웹 발급 문은 닫혔다(미니앱 철수 PR-1) — /api/toss/link 소비만 재려고 LINK_TOSS 행을 직접 만든다. */
+    private String linkTossCode(User user) {
+        return TossLinkCodeFixtures.saveLinkTossCode(linkCodeRepository, user, Instant.now().plus(TossLinkCodeService.TTL));
+    }
 
     @Autowired TossLoginClient tossLoginClient;
     @Autowired com.booktimer.auth.ApiTokenService apiTokenService;
@@ -191,7 +200,7 @@ class TossAuthApiControllerTest {
     @DisplayName("link: 유효 코드 → 코드 발급자 User에 userKey가 붙고, 이후 login이 같은 User를 준다")
     void link_validCode_bindsIssuerAccount() throws Exception {
         User web = localUser("web-owner@booktimer.com", "webowner");
-        String code = linkCodeService.issue(web);
+        String code = linkTossCode(web);
         tossReturns("uk-link", null);
 
         callToss("/api/toss/link", body("authorizationCode", "c", "referrer", "r", "linkCode", code))
@@ -218,7 +227,7 @@ class TossAuthApiControllerTest {
     @DisplayName("link: 이미 소비된 코드 → 400, 계정 무변경 (일회용)")
     void link_usedCode_rejected() throws Exception {
         User web = localUser("used-code@booktimer.com", "usedcode");
-        String code = linkCodeService.issue(web);
+        String code = linkTossCode(web);
         tossReturns("uk-first", null);
         callToss("/api/toss/link", body("authorizationCode", "c", "referrer", "r", "linkCode", code))
                 .andExpect(status().isOk());
@@ -235,8 +244,8 @@ class TossAuthApiControllerTest {
     void link_alreadyLinkedAccount_conflict() throws Exception {
         User web = localUser("already@booktimer.com", "alreadyl");
         // 발급 → (다른 경로로) 연결 → 남아 있던 옛 코드로 다시 시도, 라는 실제 순서로 만든다.
-        // 연결된 뒤에는 발급 자체가 거부되므로(TossLinkCodeService.issue) 코드를 먼저 받아 둔다.
-        String code = linkCodeService.issue(web);
+        // 연결 전에 받아 둔 옛 코드가 남아 있는 상황이다 — 코드를 먼저 만든다.
+        String code = linkTossCode(web);
         web.linkTossUserKey("uk-existing");
         userRepository.save(web);
         tossReturns("uk-other", null);
@@ -254,7 +263,7 @@ class TossAuthApiControllerTest {
         owner.linkTossUserKey("uk-taken");
         userRepository.save(owner);
         User other = localUser("other-uk@booktimer.com", "otherukx");
-        String code = linkCodeService.issue(other);
+        String code = linkTossCode(other);
         tossReturns("uk-taken", null);
 
         callToss("/api/toss/link", body("authorizationCode", "c", "referrer", "r", "linkCode", code))

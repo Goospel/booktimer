@@ -1,12 +1,11 @@
 package com.booktimer.web;
 
+import com.booktimer.timer.ReadingGoalService;
 import com.booktimer.timer.ReadingTimer;
 import com.booktimer.timer.ReadingTimerRepository;
 import com.booktimer.user.AuthProvider;
 import com.booktimer.user.Role;
-import com.booktimer.user.TossLinkCode;
 import com.booktimer.user.TossLinkCodeRepository;
-import com.booktimer.user.TossLinkCodeService;
 import com.booktimer.user.User;
 import com.booktimer.user.UserRegistrationService;
 import com.booktimer.user.UserRepository;
@@ -72,7 +71,7 @@ class SettingsControllerTest {
     private ReadingTimerRepository timerRepository;
 
     @Autowired
-    private TossLinkCodeService linkCodeService;
+    private ReadingGoalService goalService;
 
     @Autowired
     private TossLinkCodeRepository linkCodeRepository;
@@ -504,87 +503,50 @@ class SettingsControllerTest {
                 .andExpect(model().attributeDoesNotExist("profileCharacterCode"));
     }
 
-    // ── 토스 앱 연결 (PR-2) ──────────────────────────────────────────────────
+    // ── 미니앱 유입 차단 (미니앱 철수 PR-1) ─────────────────────────────────────
+    // 이 시험들은 지운 경로·문자열을 일부러 적는다 — 삭제 검증 grep에서 이 파일을 뺀다(PR 본문에 명시).
 
-    @Test
-    @DisplayName("GET /settings: 미연결이면 tossLinked=false — 화면이 발급 버튼을 노출하는 분기")
-    void getSettings_notLinked_showsIssueBranch() throws Exception {
-        register("toss-unlinked@booktimer.com");
-
-        mockMvc.perform(get("/settings").with(user("toss-unlinked@booktimer.com")))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("tossLinked", false));
-    }
-
-    /**
-     * 미니앱 문구에서 웹 언급을 걷은 뒤(서비스 오픈 정책 §2-2, 2026-10) 코드를 미니앱의 <b>어느 버튼</b>에 넣는지
-     * 알려 줄 곳은 이 카드뿐이다. 모르면 눈에 띄는 「토스로 시작하기」로 새 계정을 만들고, 그 토스 신원은
-     * 웹 계정에 다시 못 붙는다(once-set).
-     */
-    @Test
-    @DisplayName("REQ-13 · 웹 설정의 토스 앱 연결 카드는 코드를 넣을 미니앱 버튼 「기존 계정 연결」을 짚어 준다")
-    void getSettings_tossLinkCard_namesMiniappButton() throws Exception {
-        register("toss-card@booktimer.com");
-
-        mockMvc.perform(get("/settings").with(user("toss-card@booktimer.com")))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("tossLinked", false)) // 양성 짝 — 미연결 분기가 실제로 그려졌다
-                .andExpect(content().string(containsString("「기존 계정 연결」을 눌러 입력하세요")));
+    /** 공통 머리(pwa-head)는 대시보드·로그인이 싣는다 — 대시보드는 온보딩을 마친 계정이어야 렌더된다. */
+    private User registerOnboarded(String email) {
+        User u = register(email);
+        u.completeOnboarding();
+        u = userRepository.save(u);
+        goalService.record(u, UserRegistrationService.DEFAULT_DAILY_INCREMENT_SECONDS);
+        return u;
     }
 
     @Test
-    @DisplayName("GET /settings: 이미 연결된 계정이면 tossLinked=true — 발급 버튼 대신 연결됨 표시")
-    void getSettings_linked_showsLinkedBranch() throws Exception {
-        User u = register("toss-linked@booktimer.com");
-        u.linkTossUserKey("uk-settings-linked");
-        userRepository.save(u);
+    @DisplayName("REQ-02 · 공통 머리에 bt-auth meta와 intoss 주소가 없다")
+    void pwaHead_hasNoMiniappAuthMetaOrDeepLink() throws Exception {
+        registerOnboarded("pwa-head@booktimer.com");
 
-        mockMvc.perform(get("/settings").with(user("toss-linked@booktimer.com")))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("tossLinked", true));
+        for (MvcResult page : new MvcResult[] {
+                mockMvc.perform(get("/dashboard").with(user("pwa-head@booktimer.com"))).andReturn(),
+                mockMvc.perform(get("/login")).andReturn() }) {
+            String body = page.getResponse().getContentAsString();
+            assertThat(page.getResponse().getStatus()).isEqualTo(200);
+            assertThat(body).contains("pwa-install"); // 양성 대조 — 공통 머리가 실제로 그려졌다
+            assertThat(body).doesNotContain("name=\"bt-auth\"").doesNotContain("intoss://");
+        }
     }
 
     @Test
-    @DisplayName("POST /settings/toss-link-code: 코드를 발급해 플래시로 한 번만 보여준다(평문은 DB에 없다)")
-    void postTossLinkCode_issuesCode() throws Exception {
-        User u = register("toss-issue@booktimer.com");
-
-        MvcResult result = mockMvc.perform(post("/settings/toss-link-code")
-                        .with(user("toss-issue@booktimer.com")).with(csrf()))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/settings"))
-                .andExpect(flash().attributeExists("tossLinkCode"))
-                .andReturn();
-
-        String code = (String) result.getFlashMap().get("tossLinkCode");
-        assertThat(linkCodeService.consume(code, TossLinkCode.Purpose.LINK_TOSS)).map(User::getId).contains(u.getId());
-    }
-
-    @Test
-    @DisplayName("POST /settings/toss-link-code: 미인증이면 발급하지 않고 로그인으로 보낸다")
-    void postTossLinkCode_anonymous_redirectsToLogin() throws Exception {
-        mockMvc.perform(post("/settings/toss-link-code").with(csrf()))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/login"));
-
-        assertThat(linkCodeRepository.findAll()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("POST /settings/toss-link-code: 이미 연결된 계정은 코드를 발급하지 않고 error 플래시로 되돌린다")
-    void postTossLinkCode_alreadyLinked_flashError() throws Exception {
-        User u = register("toss-issue-linked@booktimer.com");
-        u.linkTossUserKey("uk-settings-issue");
-        userRepository.save(u);
+    @DisplayName("REQ-03 · 설정은 토스 연결 코드를 발급하지 않는다")
+    void settings_doesNotIssueTossLinkCode() throws Exception {
+        User u = register("toss-sunset@booktimer.com");
+        long before = linkCodeRepository.count();
 
         mockMvc.perform(post("/settings/toss-link-code")
-                        .with(user("toss-issue-linked@booktimer.com")).with(csrf()))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/settings"))
-                .andExpect(flash().attributeExists("error"))
-                .andExpect(flash().attribute("tossLinkCode", (Object) null));
-
+                        .with(user("toss-sunset@booktimer.com")).with(csrf()))
+                .andExpect(status().is4xxClientError());
+        assertThat(linkCodeRepository.count()).isEqualTo(before);
         assertThat(linkCodeRepository.findByUserAndUsedAtIsNull(u)).isEmpty();
+
+        mockMvc.perform(get("/settings").with(user("toss-sunset@booktimer.com")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"delete\""))) // 양성 대조 — 항상 그리는 카드
+                .andExpect(content().string(not(containsString("id=\"toss-link\""))))
+                .andExpect(content().string(not(containsString("intoss://"))));
     }
 
     // --- 아이디 변경 (평생 1회) ---

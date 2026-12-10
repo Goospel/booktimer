@@ -126,9 +126,9 @@ class GoogleAccountResolverTest {
         when(userRepository.findByEmail("v@gmail.com")).thenReturn(Optional.of(unverifiedLocal));
         assertThat(resolver.resolve("s1", "v@gmail.com", "x").kind()).isEqualTo(Kind.PURGE_LOCAL);
 
-        User tossLinkedLocal = User.of("l@gmail.com", "hash", "선점자", "Asia/Seoul", Role.USER);
-        tossLinkedLocal.linkTossUserKey("UK-1");
-        when(userRepository.findByEmail("l@gmail.com")).thenReturn(Optional.of(tossLinkedLocal));
+        User tossBoundLocal = User.of("l@gmail.com", "hash", "선점자", "Asia/Seoul", Role.USER);
+        tossBoundLocal.linkTossUserKey("UK-1");
+        when(userRepository.findByEmail("l@gmail.com")).thenReturn(Optional.of(tossBoundLocal));
         assertThat(resolver.resolve("s2", "l@gmail.com", null).kind()).isEqualTo(Kind.REASSIGN_TOSS);
 
         User unverifiedToss = User.ofOAuth("t@gmail.com", "토스러", "Asia/Seoul", Role.USER, AuthProvider.TOSS);
