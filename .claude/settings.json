@@ -89,18 +89,6 @@
         ]
       }
     ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/remind-screenshot-on-review.ps1"],
-            "timeout": 5
-          }
-        ]
-      }
-    ],
     "Notification": [
       {
         "hooks": [
@@ -108,7 +96,7 @@
             "type": "command",
             "command": "powershell.exe",
             "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/notify-when-waiting.ps1"],
-            "timeout": 5
+            "timeout": 15
           }
         ]
       }
