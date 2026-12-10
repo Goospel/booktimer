@@ -1,6 +1,7 @@
 package com.booktimer.config;
 
 import com.booktimer.security.CspNonceFilter;
+import com.booktimer.web.RequestIdFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -84,6 +85,14 @@ public class WebConfig {
         FilterRegistrationBean<CspNonceFilter> registration =
                 new FilterRegistrationBean<>(new CspNonceFilter());
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        return registration;
+    }
+
+    /** 요청 ID(REQ-610) — CSP 필터 바로 뒤, 보안 체인보다 앞. 보안이 막은 요청과 에러 응답에도 ID가 붙고 보안 필터 안 줄에도 [id]가 실린다. */
+    @Bean
+    public FilterRegistrationBean<RequestIdFilter> requestIdFilter() {
+        FilterRegistrationBean<RequestIdFilter> registration = new FilterRegistrationBean<>(new RequestIdFilter());
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }
 
