@@ -41,6 +41,7 @@ param(
 $ErrorActionPreference = 'Continue'
 
 # node_modules dirs that link-node-modules.ps1 junctions into a worktree - all must be cut.
+# shortcut: 'miniapp' stays to cut old junctions in worktrees made before the 2026-12 folder removal - drop it once no worktree in `git worktree list` has miniapp\node_modules
 $NodeModulesDirs = @('frontend', 'miniapp')
 
 function info($m) { Write-Host "[remove-worktree] $m" }
