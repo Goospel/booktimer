@@ -446,9 +446,27 @@ describe('REQ-645 · 실패 한 줄(로그·관측성 PR-F)', () => {
   });
 
   test('REQ-645 · 성공 본문 JSON이 깨지면 parse 한 줄 · 같은 SyntaxError를 그대로 던진다', async () => {
-    fetchMock.mockResolvedValueOnce(reply(200, '<!DOCTYPE html><html>로그인</html>', RID));
-    await expect(library.shelf()).rejects.toBeInstanceOf(SyntaxError);
+    const html = '<!DOCTYPE html><html>로그인</html>';
+    let parseErr: unknown;
+    try {
+      JSON.parse(html);
+    } catch (e) {
+      parseErr = e;
+    }
+    fetchMock.mockResolvedValueOnce(reply(200, html, RID));
+    const err = await library.shelf().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SyntaxError);
+    expect((err as Error).message).toBe((parseErr as Error).message); // 새 SyntaxError로 바꿔 던지면 빨갛다(리뷰 M9)
     expect(logSpy.mock.calls).toEqual([[`[api] fail kind=parse GET /api/books status=200 rid=${RID} cause=SyntaxError`]]);
+  });
+
+  test('REQ-645 · 401 줄은 세션 지우기 앞 — 지우기가 던져도 auth 줄은 남는다', async () => {
+    await session.save({ token: 'tok', userId: 17, webAccount: false });
+    const store = jest.requireMock('expo-secure-store') as { deleteItemAsync: jest.Mock };
+    store.deleteItemAsync.mockRejectedValueOnce(new Error('keychain'));
+    fetchMock.mockResolvedValueOnce(reply(401, '', RID));
+    await expect(library.shelf()).rejects.toThrow('keychain');
+    expect(logSpy.mock.calls).toEqual([[`[api] fail kind=auth GET /api/books status=401 rid=${RID} cause=-`]]);
   });
 
   // 회귀 가드 — 양성 대조는 위 network · http · parse 시험

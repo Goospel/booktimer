@@ -36,6 +36,7 @@ test('REQ-641 · 경로 틀 — 쿼리 · 조각을 떼고 숫자(여럿 · 음�
     ['/api/app/books/-1/margins', '/api/app/books/{id}/margins'],
     ['/api/tags/%EB%B9%84%EB%B0%80', '/api/tags/{id}'],
     ['/api/u/tok-SECRET-123', '/api/u/{id}'],
+    ['/api/u/Secret', '/api/u/{id}'], // 영문자만인 대문자 마디 — WORD에 /i가 붙으면 빨갛다(리뷰 M2d)
     ['/api/app/auth/kakao', '/api/app/auth/kakao'],
     ['/api/app/ai-consent', '/api/app/ai-consent'],
   ];
