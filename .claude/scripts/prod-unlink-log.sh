@@ -16,6 +16,9 @@ case "$MIN" in ''|*[!0-9]*) echo "분은 숫자로 준다: $MIN" >&2; exit 2 ;; 
 PROFILE="${AWS_PROFILE_NAME:-booktimer}"
 INSTANCE="${BOOKTIMER_EC2_INSTANCE:-mi-06228272d32560dce}"
 
+# PowerShell의 `bash`는 WSL이다 — 그 안엔 Windows의 aws 로그인이 없어 아래 검사가 「인증 만료」로 오진한다(T-282).
+[ -n "${WSL_DISTRO_NAME:-}" ] && { echo "❌ WSL bash에서 실행됐다 — PowerShell이면 Git Bash로: & 'C:\\Program Files\\Git\\bin\\bash.exe' .claude/scripts/prod-unlink-log.sh …" >&2; exit 2; }
+
 aws sts get-caller-identity --profile "$PROFILE" >/dev/null 2>&1 || {
   echo "❌ AWS 인증이 만료됐거나 프로필 '$PROFILE'을 쓸 수 없다 — aws login --profile $PROFILE" >&2; exit 1; }
 
