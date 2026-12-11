@@ -80,7 +80,11 @@ r="$(run "$f" --dry-run)"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
 assert_exit "dry-run 종료코드" "$rc" "0"
 assert_has  "dry-run 에 base64 임베드" "$out" "$B64"
 assert_has  "dry-run 에 base64 -d 디코드" "$out" "base64 -d"
-assert_has  "dry-run 에 Windows 경로(file://C:/)" "$out" "file://C:/"
+if command -v cygpath >/dev/null 2>&1; then   # Windows 경로 변환은 Git Bash에만 있다 — CI(ubuntu)에선 건너뛴다
+    assert_has  "dry-run 에 Windows 경로(file://C:/)" "$out" "file://C:/"
+else
+    echo "SKIP: dry-run 에 Windows 경로 — cygpath 없음(Git Bash 아님)"
+fi
 assert_has  "dry-run 에 params.json 내용" "$out" '{"commands":'
 
 # ── --dry-run 은 aws 를 절대 부르지 않는다 ───────────────────────────────────
@@ -107,6 +111,23 @@ printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$REALPY" > "$PYSTUB/python"
 chmod +x "$PYSTUB/python3" "$PYSTUB/python"
 r="$(PATH="$PYSTUB:$PATH"; run "$f" --dry-run)"; rc="${r%%$'\n'*}"
 assert_exit "python3 스텁 → python 으로 dry-run" "$rc" "0"
+
+# ── WSL bash 가드(T-282) — PowerShell의 `bash`는 WSL이라 Windows의 aws 로그인이 없다 ──
+# 가드가 없으면 aws sts가 실패해 「인증 만료」로 오진한다. 가짜 aws는 sts를 실패시키고 호출을 적는다.
+WSTUB="$TMP/wslstub"; mkdir -p "$WSTUB"
+printf '#!/usr/bin/env bash\necho "$*" >> "%s"\nexit 255\n' "$TMP/wsl-aws-calls" > "$WSTUB/aws"
+chmod +x "$WSTUB/aws"
+f="$(sql "wsl.sql" "SELECT 1;")"
+r="$(export PATH="$WSTUB:$PATH" WSL_DISTRO_NAME=Ubuntu; run "$f")"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
+assert_exit "WSL bash → Git Bash로 다시 하라며 멈춘다" "$rc" "2"
+assert_has  "WSL bash → Git Bash 안내" "$out" "Git Bash"
+if [ -e "$TMP/wsl-aws-calls" ]; then echo "FAIL: WSL bash에서 aws를 불렀다"; FAILED=1; else echo "PASS: WSL bash에서는 aws를 부르지 않는다"; fi
+# 양성 대조 — WSL_DISTRO_NAME이 없으면 가드를 지나 가짜 aws까지 간다(가드가 늘 막는 고장을 잡는다).
+rm -f "$TMP/wsl-aws-calls"
+r="$(export PATH="$WSTUB:$PATH"; unset WSL_DISTRO_NAME; run "$f")"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
+assert_exit "WSL 아님 → 가드 통과 후 인증 실패" "$rc" "1"
+assert_has  "WSL 아님 → 인증 안내" "$out" "인증이 만료"
+if [ -e "$TMP/wsl-aws-calls" ]; then echo "PASS: WSL 아님 → aws까지 간다"; else echo "FAIL: WSL 아님인데 aws를 안 불렀다"; FAILED=1; fi
 
 # ── 사용법 오류 ──────────────────────────────────────────────────────────────
 r="$(run)"; rc="${r%%$'\n'*}"
