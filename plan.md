@@ -330,7 +330,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
     ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
     대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
-- **✅ 로그·관측성 1차 — 검증이 로그를 읽게 · 운영 로그를 증거로 (설계 승인 2026-12-09 · 최소안)**: 발단 = 「테스트할 때 화면만 보는 것 같다 — 로그를 보는 게 상태 파악에 더 정확하다」.
+- **🔜 로그·관측성 1차 — 검증이 로그를 읽게 · 운영 로그를 증거로 (설계 승인 2026-12-09 · 최소안)**: 발단 = 「테스트할 때 화면만 보는 것 같다 — 로그를 보는 게 상태 파악에 더 정확하다」.
   로컬 `bootRun` 로그는 콘솔에만 찍혀 다시 못 읽고, API 5xx는 한 줄도 안 남고, 토스 · SNS · 메일 실패는 원인을 버리고, 운영 로그를 꺼낼 일반 도구가 없고, 검증 절차에 로그 판정이 없었다.
   결정(사용자): 범위 = 최소안(PR-A~E + W-1, 1차-b는 PR-B 수치를 본 뒤 항목별로) · 처리방침에 서버 로그와 보관 기간을 적는다(문구는 별 PR) → ✅ 2026-12-11 처리방침 2절(자동으로 생기는 기록) · 3절(목적) · 5절(용량 기준 약 30MB · 꺼낸 기록 최대 30일) · 13절 개정 줄, `PrivacyControllerTest.getPrivacy_disclosesServerAccessLogs`가 잠금 · 운영 로그 **줄 내용**을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만(개수 · 고정 꼴 줄은 된다) · Caddy 옛 줄은 비우지 않고 30일 기다린다.
   - [x] **PR-A 로컬 로그 게이트**: `bootRun` 로그를 `build/logs/app.log`에도 남기고, `.claude/scripts/local-log-gate.sh mark`/`check`가 확인 구간의 WARN · ERROR 줄을 판정한다. 포트를 듣는 PID의 줄이 파일에 없거나 서버 · 파일 · 표시가 없으면 「판정 불가」(exit 3 — 통과 아님). 계약 시험 `test-local-log-gate.sh`(CI 단계) · CLAUDE.md 「🖥️ 프론트 검증」 서버 로그 판정 단계 · 앱 확인 줄 Metro 로그 판정 단계.
@@ -349,7 +349,19 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     - [x] U-440 ~ U-445 — 4/6 충족 · ABANDON 2. U-444 전체 시험 847건 · tsc 0 · U-445 번호 충돌 0. 기기(2026-12-11 iPhone 개발 앱 + Metro): U-440 연결을 끊자 `[api] fail kind=network POST /api/app/auth/google status=- rid=- cause=Error` 한 줄(앱이 로그아웃 상태라 로그인 요청) · U-443 정상 주소로 되돌려 다시 로그인 → `[fonts] ok 4/4` 뒤 `[api] fail` 0줄(WARN 1줄은 expo-linking 스킴 여럿 경고 — 이 PR 무관). ABANDON U-441(요청 ID 줄 — 로그아웃 상태라 구글 토큰을 `/__f`로 보내야 해서 안 함 · 폰 fetch의 응답 헤더 읽기는 미검증, 시험이 형식만 잰다) · U-442(선택 — 시간 초과 줄, 같은 이유)
     - ⏸ 화면 · lib의 삼키는 catch 보강 — 왜 지금 안 하나: 서버 요청은 `request()` 한 길(`fetch(` 1곳)이라 삼키는 자리의 서버 실패도 이미 `[api]` 줄을 남긴다. 남는 사각은 ① 기기 API(SecureStore · AsyncStorage · 위젯 · 알림 · 권한 · 햅틱 · 받아쓰기) 실패 ② 응답을 받은 뒤 처리 중 예외(코드 결함)를 `.catch(() => undefined)`가 삼키는 자리 ③ 서버 밖 요청(구글 코드 교환 · 토큰 철회 — `lib/auth/google.ts`의 expo-auth-session이 전역 fetch로 직접 부른다 · 토큰을 쥔 자리라 줄을 두지 않는다). 재개 조건: 개발 앱에서 「아무 표시 없이 안 되는」 증상이 실제로 났는데 Metro에 `[api]` 줄이 없을 때 — 그 자리만 같은 꼴(고정 Kind · 예외 이름만)으로.
     - ⏸ Metro 판정 잡음 — 개발 앱에서 구글 로그인 창을 열 때마다 ` WARN  Linking found multiple possible URI schemes … Using 'booktimer-dev'` 한 줄(2026-12-11 PR-F 기기 확인 U-443에서 봄 · `app/app.config.ts` `scheme`이 둘이고 개발 번들 스킴까지 셋 — expo-linking이 돌아올 주소를 만들 때 낸다 · 이 PR 무관). 왜 지금 안 하나: 기능 영향 없고 「`[fonts] ok 4/4` 뒤 WARN 0」 판정에서 로그인한 구간만 1줄로 잡힌다 — 보고에 「이 줄 · 무관」으로 적으면 된다. 재개 조건: 로그인을 끼운 기기 확인이 잦아져 매번 적는 게 번거로울 때 — 돌아올 주소를 만드는 자리에 스킴을 명시(`makeRedirectUri({ scheme })` 류 — 미확인)하거나 CLAUDE.md Metro 판정의 예상 줄로 적는다.
-  - **다음 세션 시작점(2026-12-11)**: 최소안(PR-A~E · W-1)과 별건 둘(favicon · Caddy 헤더)은 머지 · 배포 · 운영 확인(U-401 · U-403 · U-407 · U-408)까지 끝났다. 남은 것은 1차-b — 아직 고르지 않았다. 판단 근거는 U-407(재배포 뒤 14시간 20분 동안 실행 중 WARN · ERROR 0줄). 후속: 같은 SSM 계열 `prod-db-query.sh` · `prod-unlink-log.sh`에도 T-282 WSL 가드를 넣기 ✅(2026-12-11 — 두 시험은 로컬 수동, `.github/` 변경은 배포를 일으켜 CI 연결은 다음 서버 코드 PR에 두 줄로 얹는다)
+  - **다음 세션 시작점(2026-12-11)**: 최소안(PR-A~E · W-1)과 별건 둘(favicon · Caddy 헤더)은 머지 · 배포 · 운영 확인(U-401 · U-403 · U-407 · U-408)까지 끝났다. 남은 것은 1차-b — 2026-12-11 전체안으로 진행한다(아래). 판단 근거는 U-407(재배포 뒤 14시간 20분 동안 실행 중 WARN · ERROR 0줄). 후속: 같은 SSM 계열 `prod-db-query.sh` · `prod-unlink-log.sh`에도 T-282 WSL 가드를 넣기 ✅(2026-12-11 — 두 시험은 로컬 수동, `.github/` 변경은 배포를 일으켜 CI 연결은 다음 서버 코드 PR에 두 줄로 얹는다)
+  - **1차-b 전체안(2026-12-11 사용자 「1차-b 다 진행해」 — 보관본 7일 · 처리방침 즉시 시행 · 조건 충족 시 묻지 않고 차례 머지 · 운영 로그 줄 내용은 사용자 확인 뒤)**: 설계 `claude-docs/plans/2026-12-11-logging-1b.md`(로컬 전용 — 옛 설계의 1차-b를 origin/main과 다시 대조 · 코드 · 개인정보 · 배포 적대적 검토 반영). REQ-616(토스 로그인 · 가입 · 연결 성공 줄)은 뺀다(사용자 결정) — 미니앱이 2027-01-09 종료되고 철수 PR-4b가 그 컨트롤러를 지운다. 순서: 코드는 K · G · J · H 나란히(gradle은 한 번에 하나), 머지는 K → J → H → G → I를 앞 PR의 Deploy가 끝난 뒤 하나씩(G는 처리방침 2절이 배포된 뒤, I는 H 위에서). 처리방침(2절 · 5절)은 PR-H 하나만 고친다.
+    - 아래 PR 줄은 그 PR만 고친다 — 결과는 자기 줄 끝이나 자기 줄과 그 아래 칸막이 줄 사이에. 칸막이 줄(`- 설계 §…`)과 이 두 줄은 고치지 않는다(나란한 PR의 plan.md 충돌막이). 마지막으로 머지되는 PR이 이 절 머리(🔜 → ✅)와 바로 위 「다음 세션 시작점」의 「진행한다(아래)」 → 「끝났다(<날짜>)」를 고친다.
+  - [ ] PR-K 로그 위생 래칫(REQ-609) — 로그 문장이 예외 메시지 · 응답 본문을 통째로 싣는 꼴이 파일별 기준보다 늘면 시험이 실패한다(`LogHygieneGuardTest`, 음성 판정 전용) · 쓰기 AI 어댑터의 `e.toString()` 한 줄을 클래스 이름으로(#1437과 같은 이유)
+    - 설계 §5.1 · §16 · 리뷰 선택 · 원장 U-450
+  - [ ] PR-G 탈퇴 한 줄(REQ-615) — 커밋된 뒤에만 `account purged userId=<id> via=<경로>`(이메일 · 핸들 없음)
+    - 설계 §5.2 · reviewer 필수(비밀번호 확인 탈퇴 경로) · 머지는 H 배포 뒤 · 원장 U-451
+  - [ ] PR-J 메일 스레드 요청 ID · 로컬 4xx 상태 줄(REQ-613 · 614) — `email-` 스레드 줄에 `[요청ID]`(MDC는 requestId 한 키만 잇는다), 로컬 bootRun만 4xx DEBUG 줄
+    - 설계 §5.3 · §16 · 리뷰 선택 · 원장 U-409 · U-452
+  - [ ] PR-H 배포 때 앱 로그 보관(7일) · `prod-log.sh --archive` · 처리방침 2절 · 5절 · CI 시험 셋(REQ-617~619 · 650 · 651)
+    - 설계 §5.4 · §6 · §16 · reviewer 필수(±150줄 · 배포 · 백업) · 처리방침 최종 문구는 머지 전 사용자에게 보인다 · 원장 U-404 · U-417 · U-453 · U-454 · U-455
+  - [ ] PR-I Caddy 위조 요청 ID 지움 · `prod-log.sh --caddy`(REQ-621 · 622) — H 다음
+    - 설계 §5.5 · §16 · 리뷰 선택 · 원장 U-402
   - [x] 별건: `/favicon.ico`가 로컬 · 운영 모두 404 — SSR 페이지에 아이콘 선언이 없어 브라우저 첫 방문마다 서버 WARN(`NoResourceFoundException`)이 찍힌다(PR-A U-410 실측 2026-12-09 — 로그 게이트가 처음 잡은 줄) → 2026-12-09 `static/favicon.ico`(기존 웹 아이콘 `icons/icon-192.png`를 16 · 32 · 48px ICO로)를 루트에 둬 모든 페이지를 덮음 · `PwaStaticAccessTest`가 미인증 200 · `image/*`를 잠근다
   - [x] 별건: Caddy가 클라이언트의 `X-Forwarded-Prefix` · `-Port` · `-Ssl`을 그대로 앱에 넘긴다(2026-12-10 실측) — `ForwardedHeaderFilter`가 Prefix를 contextPath로 삼아, 요청 ID 상태 줄을 `/actuator`로 숨기거나 경로를 위조할 수 있었다(PR-D 리뷰 1회차). 앱 쪽 방어는 PR-D, 프록시 쪽은 Caddyfile `header_up -X-Forwarded-Prefix · -Port · -Ssl` + `deploy/tests/test-caddy-forwarded.sh` 단언 셋(Red → Green)
 
