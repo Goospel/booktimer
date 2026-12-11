@@ -4575,8 +4575,8 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - ✅ 낡은 값·어긋난 규칙: designer 모델·effort 사본 삭제(정의 파일이 단일 출처) · 스토어 스크린샷 목록 · 번들 훅 「garden-only」 · 분기 기준 `origin/main` · 브라우저 단일 출처 포인터 · 「커밋/푸시 시점」 절 삭제 · 승격 목적지 보강
 - ✅ 스크린샷 리마인더 훅 문구 — npm 경유 목 모드 권고 삭제 + 테스트 6번
 - ✅ (2026-12-10 미니앱 철수 PR-3에서 지움 — 잔디 방향 규약 · 웹 콘솔 문장만 「🛠️ 빌드 / 실행 메모」로 옮김) 루트 `CLAUDE.md`의 미니앱 블록(「미니앱 개발 루프」 절 3,711자 + 프론트 검증의 미니앱 줄) — 동결 · 폐기 예정이라 이번엔 `miniapp/CLAUDE.md`로 나누지 않았다(지연 로드는 Read·경로 있는 Bash에서만 확인돼, Grep·`git show`로만 하는 리뷰에선 규칙이 빠질 수 있다). 다시 볼 때: 미니앱 폐기 설계 때 통째로 지운다.
-- ⬜ 2주 관찰(2026-11-15 ~ 2026-11-29) — PR 본문 「효과 측정」 M1·M3·M6을 재고 이 줄을 ✅로
-- **다음 세션 시작점**: 2주 관찰만 남았다. 2026-11-29 이후 M1·M3·M6을 재고, 회귀 신호가 있으면 그 규칙의 원문(`git show e4aa5418:CLAUDE.md`)을 되살리는 PR부터.
+- ✅ 2주 관찰(2026-11-15 ~ 2026-11-29 · 2026-12-11 측정) — 회귀 신호 없음. M1 커밋 `Session-Model` 비율 13/13 = 100%(11-15 이후 82/82 · 기준 98% · 선 90%) · M3 designer 위임 29건(다음 2주 35 · 기준 12 · 31 · 20 — 같은 집계로 기준 세 값을 재현 · 선 12) · M6 새 T 파일 5건(T-279~T-283) 중 원인이 줄이거나 옮긴 규칙 0(기준 0)
+- **다음 세션 시작점**: 이 절은 완료 — 이어서 할 일 없음. 회귀 신호가 보이면 그 규칙의 원문(`git show e4aa5418:CLAUDE.md`)을 되살리는 PR부터.
 
 ### ✅ 정션 node_modules 위 npm ci·install 차단 — PreToolUse 가드 (2026-10-20, T-271)
 - ✅ 가드·테스트 — `.claude/hooks/block-npm-over-junction.ps1`: npm이 실제로 도는 폴더(--prefix·-C·cd·하위 폴더면 위로)의 node_modules가 정션이면 ci·install 계열(npm 11.9.0 별칭 전부 + audit fix)을 막고 「설치 필요 판정 → 정션만 끊기 → 확인 → 별도 명령」을 안내한다. 대상 폴더가 변수면 막는다(T-242 원칙). 테스트 `test-block-npm-over-junction.sh`(임시 가짜 정션 · 양성/음성 대조) · 돌연변이 14종 사살
@@ -4591,8 +4591,8 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - ✅ hookify 러너 폴백(결정 3) — 세션 폴더에 `.claude\hookify`가 없으면 편집 파일·cwd 쪽 프로젝트 룰로 폴백한다(사고 세션에서 V98 DROP 경고 2종이 빠졌던 구멍). 러너 테스트 434건
 - ✅ 실러너 E1(머지 전) · 배포(settings.json 런북, `~/.claude`·`.claude-b` 각 1줄, `-Check` exit 0) · E3(배포 뒤 실제 등록): 스크래치 시작 = deny/all-missing · 워크트리 시작 = allow/ok · 러너 폴백 `[hookify:fx-pdg]` 차단. 원장 7/8 + ABANDON U5(데스크톱 `change_directory` 실물 E2는 사용자 세션 필요 — 같은 판정 경로를 사고 기록 env 값과 E1·E3a가 덮는다)
 - ⏸ 조기 경고(UserPromptSubmit·CwdChanged) — **왜 지금 안 하나**: 서브에이전트는 UserPromptSubmit을 안 거치고, `change_directory`가 CwdChanged를 쏘는지 미실측이다. 거부만으로 「무검사 커밋」은 0이 된다. 재개: 막힌 세션이 다시 생겨 재시작 비용이 문제가 될 때
-- ⏸ 1주 뒤 기록 대조(2026-10-19~) — `~/claude-logs/block-projdir-mismatch.jsonl*`을 `Group-Object decision,reason`으로 집계해, `deny`마다 정말 어긋난 세션인지(project ≠ 대상 레포 계열), `new-hook-not-in-session`·`some-missing` 건수와 처방 마찰을 본다
-- **다음 세션 시작점**: 이 절은 완료 — 1주 뒤 기록 대조만 남았다. ⚠️ git 커밋·푸시가 `[block-projdir-mismatch]`로 막히면 우회하지 말고 레포 폴더(또는 그 워크트리)에서 새 세션을 연다. 한계(체크아웃 X에서 시작해 더 새 훅이 있는 체크아웃 Y로 옮긴 세션 · 다른 프로젝트 세션의 히어독 본문 속 커밋 명령 글자 오탐)는 설정 레포 `docs/claude-md-reference.md` 「block-projdir-mismatch.ps1」 절
+- ✅ 1주 뒤 기록 대조(2026-12-11 — 2026-10-12 ~ 12-11 기록 3,031줄) — allow 3,016(no-refs 1,903 · ok 1,110 · new-hook-not-in-session 3 — 10-20 한 세션) · deny 15(전부 all-missing) · some-missing 0. deny 15건 모두 세션 폴더가 스크래치이고 대상이 BookTimer 메인 · 워크트리라 정당한 거부, 오탐 0. 마찰: 거부가 난 세션 5개 — 한 세션(12-09)이 7번 막혀 새 세션으로 넘겼다(위 ⏸ 조기 경고의 재개 판단 근거)
+- **다음 세션 시작점**: 이 절은 완료 — 이어서 할 일 없음(⏸ 조기 경고는 재개 조건이 올 때만). ⚠️ git 커밋·푸시가 `[block-projdir-mismatch]`로 막히면 우회하지 말고 레포 폴더(또는 그 워크트리)에서 새 세션을 연다. 한계(체크아웃 X에서 시작해 더 새 훅이 있는 체크아웃 Y로 옮긴 세션 · 다른 프로젝트 세션의 히어독 본문 속 커밋 명령 글자 오탐)는 설정 레포 `docs/claude-md-reference.md` 「block-projdir-mismatch.ps1」 절
 
 ### ✅ 운영 users 스키마 수렴 — V98 · User `@DynamicUpdate` (2026-10-12, T-263)
 - ✅ (PR-A) V98 — `users.role`을 운영 네이티브 ENUM에서 `varchar(20) NOT NULL`로 수렴(새 DB 무변경) · 웹 푸시 죽은 열 5개 DROP(운영 값 0건 실측)
