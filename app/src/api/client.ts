@@ -3,6 +3,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { DUMMY_POSTS, dummyBlogOn } from './devFixtures';
+import { logFail } from './failLog';
 import type {
   AddRequest,
   AppAuthResponse,
@@ -102,11 +103,12 @@ export class ApiError extends Error {
   }
 }
 
-/** 요청이 서버에 닿지도 못함 — fetch가 던지는 영문 TypeError를 화면에 내지 않는다. */
+/** 요청이 서버에 닿지도 못함 — fetch가 던지는 영문 TypeError를 화면에 내지 않는다. 원 예외는 cause에(화면 · 실패 줄엔 안 낸다) */
 export class NetworkError extends Error {
-  constructor() {
+  constructor(cause?: unknown) {
     super('인터넷에 연결되지 않았어요 — 연결한 뒤 다시 해 주세요');
     this.name = 'NetworkError';
+    this.cause = cause;
   }
 }
 
@@ -127,6 +129,7 @@ export const NOTE_TIMEOUT_MS = 10_000;
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, anonymous, timeoutMs } = options;
+  const method = options.method ?? (body === undefined ? 'GET' : 'POST');
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const saved = anonymous ? null : await session.token();
@@ -138,25 +141,36 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   let text: string;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
-      method: options.method ?? (body === undefined ? 'GET' : 'POST'),
+      method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: abort?.signal,
     });
     // 오류 본문은 평문 문구다. 성공 본문은 비어 있을 수 있다. 본문도 상한 안에 받는다(RN fetch는 본문까지 받은 뒤 resolve)
     text = await response.text();
-  } catch {
-    throw new NetworkError();
+  } catch (e) {
+    logFail({ kind: abort?.signal.aborted ? 'timeout' : 'network', method, path, cause: e }); // abort는 위 타이머만 부른다
+    throw new NetworkError(e);
   } finally {
     if (timer) clearTimeout(timer);
   }
 
   if (response.status === 401 && !anonymous) {
+    logFail({ kind: 'auth', method, path, response }); // 지우기 앞 — 지우기가 던져도 줄은 남는다
     await session.clear();
     throw new UnauthorizedError();
   }
-  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, text));
-  return (text === '' ? undefined : JSON.parse(text)) as T;
+  if (!response.ok) {
+    logFail({ kind: 'http', method, path, response });
+    throw new ApiError(response.status, errorMessage(response.status, text));
+  }
+  if (text === '') return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch (e) {
+    logFail({ kind: 'parse', method, path, response, cause: e }); // 예: 토큰 없는 요청이 /login 302 → 200 HTML
+    throw e; // 같은 SyntaxError — 화면 동작은 그대로
+  }
 }
 
 /** 서버 평문 문구가 있으면 그대로. 전역 핸들러의 HTML 오류 페이지면 버리고 상태 코드로 대신한다. */
