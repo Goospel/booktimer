@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Contract test for prod-log.sh (로그·관측성 1차 PR-B — REQ-600 ~ 602 · REQ-627).
+# Contract test for prod-log.sh (로그·관측성 1차 PR-B — REQ-600 ~ 602 · REQ-627 · 1차-b REQ-619).
 # 실 AWS · 운영 서버를 부르지 않는다 — PATH 앞의 가짜 aws · docker만 쓴다(운영 로그가 CI 공개 로그에 실릴 길이 없다).
 #
 # 가짜 aws의 send-command는 받은 params.json에서 원격 명령을 꺼내 /opt/booktimer · /var/tmp를 임시 폴더로 바꿔
@@ -329,6 +329,62 @@ run
 need "exit 1" rc_is 1
 need "send-command 실패 안내" has se "send-command 실패"
 need "상태를 묻지 않았다" hasnt calls "get-command-invocation"
+end
+
+# ── REQ-619 (1차-b PR-H) ────────────────────────────────────────────────────
+ARCH=20261211T010203Z-app-blue-retired.log.gz
+arch_fixture() {
+  mkdir -p "$W/opt/logs"
+  gzip -c "$W/fixture.log" > "$W/opt/logs/$ARCH"
+  gzip -c /dev/null > "$W/opt/logs/20261210T000000Z-app-green-failed.log.gz"
+}
+
+begin "REQ-619 · --archive는 보관본 목록(이름 · 크기)만 내고 내용은 내지 않는다"
+arch_fixture
+run --archive
+need "exit 0" rc_is 0
+need "보관본 이름" has so "$ARCH"
+need "실패 보관본 이름" has so "20261210T000000Z-app-green-failed.log.gz"
+need "내용은 없다" hasnt so "경고 1"
+need "두 개" has se "END matched=2 "
+end
+
+begin "REQ-619 · --archive <이름>은 그 보관본을 기본 필터로 거른다(한글이 왕복한다)"
+arch_fixture
+run --archive "$ARCH"
+need "exit 0" rc_is 0
+need "한글 끝 줄" has so "일반 책 뉴스 마지막 한글 줄"
+need "INFO 줄은 없다" hasnt so "보통 줄"
+need "matched는 tail 전" has se "END matched=251 shown=200 "
+end
+
+begin "REQ-619 · 경로가 섞인 이름은 exit 2이고 aws를 부르지 않는다(같은 사례의 올바른 이름은 exit 0)"
+arch_fixture
+run --archive ../.env
+need "exit 2" rc_is 2
+need "보내지 않는다" no_send
+run --archive "$ARCH"
+need "올바른 이름은 exit 0" rc_is 0
+end
+
+begin "REQ-619 · --archive를 --since · --caddy · --coverage와 함께 주면 exit 2이고 보내지 않는다(같은 사례의 --archive 단독은 exit 0)"
+arch_fixture
+for extra in "--since 10m" "--coverage" "--caddy"; do
+  run --archive $extra
+  need "--archive $extra → exit 2" rc_is 2
+done
+need "보내지 않는다" no_send
+run --archive
+need "단독은 exit 0" rc_is 0
+end
+
+begin "엣지 · 없는 logs 폴더 · 없는 보관본 이름은 0건이 아니라 exit 1"
+run --archive
+need "폴더 없음 → exit 1" rc_is 1
+need "원천 실패를 알린다" has se "log source failed"
+arch_fixture
+run --archive 20261201T000000Z-app-blue-retired.log.gz
+need "없는 이름 → exit 1" rc_is 1
 end
 
 echo

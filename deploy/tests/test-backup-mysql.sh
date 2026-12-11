@@ -89,6 +89,25 @@ assert_not "  /tmp(tmpfs일 수 있다)가 아니다" "$src" 'TMP="/tmp/'
 compose="$(cat deploy/compose.prod.yaml)"
 assert_re  "운영 MySQL binlog 끔(--disable-log-bin)" "$compose" '^[[:space:]]*- --disable-log-bin[[:space:]]*$'
 
+# ── Case 7: 매일 백업이 배포 로그 보관본을 7일 지나면 지운다(REQ-618) ──
+# 경계를 시각으로 못 박는다: 6일 23시간은 남고 7일 1시간은 지운다(-mtime +7이면 8일까지 남고, +5면 6일 23시간도 지운다). 다른 파일은 안 건드린다.
+D="$STUB/case7"; mkdir -p "$D/logs"; cp "$S" "$D/"
+now="$(date +%s)"
+touch -d "@$((now - 7*86400 - 3600))" "$D/logs/old.log.gz"
+touch -d "@$((now - 7*86400 + 3600))" "$D/logs/young.log.gz"
+touch -d "@$((now - 30*86400))"       "$D/logs/keep.txt"
+PATH="$STUB:$PATH" BACKUP_DRYRUN=1 bash "$D/backup-mysql.sh" >/dev/null 2>&1
+left="$(ls "$D/logs")"
+assert_not "REQ-618 · 7일 1시간 된 보관본은 지운다"      "$left" "old.log.gz"
+assert_has "  6일 23시간 된 보관본은 남긴다(양성 대조)"   "$left" "young.log.gz"
+assert_has "  .log.gz가 아닌 파일은 안 건드린다"          "$left" "keep.txt"
+
+# ── Case 8: 7일은 세 곳이 같이 움직인다 — 배포 · 매일 정리 줄과 처리방침 5절(REQ-618 · 650, 정적) ──
+L='find logs -name '"'"'*.log.gz'"'"' -mtime +6 -delete'
+assert_exit "REQ-618 · 매일 정리 줄은 하나(개수)" "$(grep -cF -- "$L" "$S")" "1"
+assert_exit "  배포 정리 줄도 하나(개수)"        "$(grep -cF -- "$L" deploy/deploy-on-ec2.sh)" "1"
+assert_has  "  처리방침 5절이 같은 기간을 말한다" "$(cat src/main/resources/templates/privacy.html)" "<strong>7일이 지나면</strong>"
+
 echo
 if [ "$FAILED" = 0 ]; then echo "ALL PASS"; else echo "SOME FAILED"; fi
 exit "$FAILED"
