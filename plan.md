@@ -330,7 +330,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     ① 운영 설정(`compose.prod.yaml` · `render-env.sh`)에 `ANTHROPIC_LOG`가 들어오면 빨개지는 deploy 테스트 — 문서 규칙을 자동 검사로 올리는 것.
     ② `ClaudeKeyProbe`의 헤더 글자 선검사를 두 어댑터 `hasRealKey`에도 공유 — 나쁜 키면 클라이언트를 안 만들어 요청 자체가 없다.
     대신 결과가 UNAVAILABLE → DISABLED(「AI 꺼짐」 화면)로 바뀌어 설계 판단이 든다. 재개 조건: 키 붙여넣기 사고가 실제로 나거나 `ANTHROPIC_LOG`를 쓸 일이 생길 때.
-- **🔜 로그·관측성 1차 — 검증이 로그를 읽게 · 운영 로그를 증거로 (설계 승인 2026-12-09 · 최소안)**: 발단 = 「테스트할 때 화면만 보는 것 같다 — 로그를 보는 게 상태 파악에 더 정확하다」.
+- **✅ 로그·관측성 1차 — 검증이 로그를 읽게 · 운영 로그를 증거로 (설계 승인 2026-12-09 · 최소안)**: 발단 = 「테스트할 때 화면만 보는 것 같다 — 로그를 보는 게 상태 파악에 더 정확하다」.
   로컬 `bootRun` 로그는 콘솔에만 찍혀 다시 못 읽고, API 5xx는 한 줄도 안 남고, 토스 · SNS · 메일 실패는 원인을 버리고, 운영 로그를 꺼낼 일반 도구가 없고, 검증 절차에 로그 판정이 없었다.
   결정(사용자): 범위 = 최소안(PR-A~E + W-1, 1차-b는 PR-B 수치를 본 뒤 항목별로) · 처리방침에 서버 로그와 보관 기간을 적는다(문구는 별 PR) · 운영 로그 **줄 내용**을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만(개수 · 고정 꼴 줄은 된다) · Caddy 옛 줄은 비우지 않고 30일 기다린다.
   - [x] **PR-A 로컬 로그 게이트**: `bootRun` 로그를 `build/logs/app.log`에도 남기고, `.claude/scripts/local-log-gate.sh mark`/`check`가 확인 구간의 WARN · ERROR 줄을 판정한다. 포트를 듣는 PID의 줄이 파일에 없거나 서버 · 파일 · 표시가 없으면 「판정 불가」(exit 3 — 통과 아님). 계약 시험 `test-local-log-gate.sh`(CI 단계) · CLAUDE.md 「🖥️ 프론트 검증」 서버 로그 판정 단계 · 앱 확인 줄 Metro 로그 판정 단계.
@@ -346,6 +346,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     - [x] U-401 — 2026-12-09 배포 출력에 `[deploy] Caddyfile 검증 통과` · `Caddyfile 반영 (caddy reload)`(첫 시도는 Maven Central 429로 이미지 빌드 실패 → 재실행 성공).
     - 옛 줄(배포 전 토큰이 든 줄)은 비우지 않는다 — 사용자 결정 Q5 (나): 수신거부 토큰(최장 30일)이 만료될 때까지 그 구간을 꺼내지 않는다.
   - ⏸ PR-F 앱 개발 빌드 fetch 실패 한 줄 — 앱 심사가 끝난 뒤(심사 중 앱 코드는 뒤 순서)
+  - **다음 세션 시작점(2026-12-11)**: 최소안(PR-A~E · W-1)과 별건 둘(favicon · Caddy 헤더)은 머지 · 배포 · 운영 확인(U-401 · U-403 · U-407 · U-408)까지 끝났다. 남은 것은 ⏸ PR-F(앱 심사 뒤)와 1차-b — 아직 고르지 않았다. 판단 근거는 U-407(재배포 뒤 14시간 20분 동안 실행 중 WARN · ERROR 0줄). 고르지 않은 후속 후보: 같은 SSM 계열 `prod-db-query.sh` · `prod-unlink-log.sh`에도 T-282 WSL 가드를 넣기
   - [x] 별건: `/favicon.ico`가 로컬 · 운영 모두 404 — SSR 페이지에 아이콘 선언이 없어 브라우저 첫 방문마다 서버 WARN(`NoResourceFoundException`)이 찍힌다(PR-A U-410 실측 2026-12-09 — 로그 게이트가 처음 잡은 줄) → 2026-12-09 `static/favicon.ico`(기존 웹 아이콘 `icons/icon-192.png`를 16 · 32 · 48px ICO로)를 루트에 둬 모든 페이지를 덮음 · `PwaStaticAccessTest`가 미인증 200 · `image/*`를 잠근다
   - [x] 별건: Caddy가 클라이언트의 `X-Forwarded-Prefix` · `-Port` · `-Ssl`을 그대로 앱에 넘긴다(2026-12-10 실측) — `ForwardedHeaderFilter`가 Prefix를 contextPath로 삼아, 요청 ID 상태 줄을 `/actuator`로 숨기거나 경로를 위조할 수 있었다(PR-D 리뷰 1회차). 앱 쪽 방어는 PR-D, 프록시 쪽은 Caddyfile `header_up -X-Forwarded-Prefix · -Port · -Ssl` + `deploy/tests/test-caddy-forwarded.sh` 단언 셋(Red → Green)
 
