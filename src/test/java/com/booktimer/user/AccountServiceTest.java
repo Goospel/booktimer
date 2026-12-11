@@ -10,6 +10,7 @@ import com.booktimer.session.ReadingSessionRepository;
 import com.booktimer.story.StoryRepository;
 import com.booktimer.timer.ReadingGoalChangeRepository;
 import com.booktimer.timer.ReadingTimerRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,8 +18,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,7 +43,7 @@ import static org.mockito.Mockito.when;
  * 비밀번호 검증은 {@link PasswordEncoder#matches}로, 새 비밀번호 해싱은 {@code encode}로 위임한다.
  * 탈퇴는 FK 순서상 세션 → 타이머 → 유저 순으로 지운다(연관 cascade 없음).
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class AccountServiceTest {
 
     private static final String EMAIL = "reader@booktimer.com";
@@ -469,5 +476,62 @@ class AccountServiceTest {
 
         verify(userRepository, never()).isLoginIdTaken(any());
         verify(userRepository, never()).save(any());
+    }
+
+    // --- 탈퇴 한 줄 (REQ-615) ---
+
+    @AfterEach
+    void clearTxSync() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.clearSynchronization();
+    }
+
+    private static List<String> purgedLines(CapturedOutput output) {
+        return output.getAll().lines().filter(l -> l.contains("account purged")).toList();
+    }
+
+    @Test
+    @DisplayName("REQ-615 · 커밋 뒤에만 탈퇴 줄을 남긴다 — 롤백이면 없고 같은 시험의 커밋은 남는다(userId · via, 이메일 없음)")
+    void purgeLogsOnlyAfterCommit(CapturedOutput output) {
+        User user = userWithHash();
+        ReflectionTestUtils.setField(user, "id", 7L);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("pw", STORED_HASH)).thenReturn(true);
+        TransactionSynchronizationManager.initSynchronization();
+
+        service.deleteAccount(EMAIL, "pw");
+        List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
+        assertThat(purgedLines(output)).as("커밋 전").isEmpty();
+        syncs.forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+        assertThat(purgedLines(output)).as("롤백").isEmpty();
+        syncs.forEach(TransactionSynchronization::afterCommit);
+        assertThat(purgedLines(output)).singleElement().asString()
+                .contains("account purged userId=7 via=password").doesNotContain(EMAIL);
+    }
+
+    @Test
+    @DisplayName("REQ-615 · 트랜잭션 밖이면 바로 남기고, 탈퇴 경로마다 via가 다르다(password · handle · toss · apple · kakao · toss-unlink · google-prehijack)")
+    void purgeLineNamesThePath(CapturedOutput output) {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(userWithHash()), Optional.of(socialWithHandle())); // 첫 번째 = 비밀번호, 두 번째 = 핸들
+        when(passwordEncoder.matches("pw", STORED_HASH)).thenReturn(true);
+        service.deleteAccount(EMAIL, "pw");
+        service.deleteSocialAccount(EMAIL, "googler");
+
+        service.deleteTossVerifiedAccount(tossUser("uk-1"), "uk-1");
+
+        User apple = User.ofOAuth(EMAIL, "애플", "Asia/Seoul", Role.USER, AuthProvider.APPLE);
+        apple.linkAppleSub("a-sub");
+        service.deleteAppleVerifiedAccount(apple, "a-sub");
+
+        User kakao = User.ofOAuth(EMAIL, "카카오", "Asia/Seoul", Role.USER, AuthProvider.KAKAO);
+        kakao.linkKakaoSub("k-sub");
+        service.deleteProviderVerifiedAccount(kakao, AuthProvider.KAKAO, new VerifiedIdentity("k-sub", null, null));
+
+        when(userRepository.findByTossUserKey("uk-2")).thenReturn(Optional.of(tossUser("uk-2"))); // 토스 말고 수단이 없다 → PURGED
+        service.unlinkToss("uk-2");
+
+        service.purgeUnverifiedLocalAccount(userWithHash());
+
+        List<String> vias = purgedLines(output).stream().map(l -> l.replaceAll(".*via=(\\S+).*", "$1")).toList();
+        assertThat(vias).containsExactly("password", "handle", "toss", "apple", "kakao", "toss-unlink", "google-prehijack");
     }
 }
