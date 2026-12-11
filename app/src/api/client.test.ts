@@ -10,14 +10,17 @@ import { account, ApiError, appleSignIn, blog, failText, idTokenSignIn, library,
 
 const fetchMock = jest.fn();
 global.fetch = fetchMock as unknown as typeof fetch;
+// jest의 __DEV__는 true — 실패 갈래가 찍는 [api] fail 줄(로그·관측성 1차 PR-F)을 여기서 받는다
+const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
 
-function reply(status: number, body: string) {
-  return { ok: status >= 200 && status < 300, status, text: async () => body } as Response;
+function reply(status: number, body: string, rid?: string) {
+  return { ok: status >= 200 && status < 300, status, headers: new Headers(rid === undefined ? {} : { 'X-Request-Id': rid }), text: async () => body } as Response;
 }
 
 beforeEach(() => {
   mockStore.clear();
   fetchMock.mockReset();
+  logSpy.mockClear();
 });
 
 describe('REQ-30 · request', () => {
@@ -393,5 +396,91 @@ describe('REQ-356 · 요청 상한', () => {
     await margins.add({ bookId: 1, quote: null, text: 'a' });
     await margins.edit(7, { quote: null, text: 'a', revision: 0 });
     expect(fetchMock.mock.calls.map((c) => c[1].signal)).toEqual([undefined, undefined]);
+  });
+
+  test('REQ-645 · 상한에 끊기면 timeout 한 줄 — 머리 전 · 본문 중 둘 다(응답을 안 읽어 status · rid는 -)', async () => {
+    hang();
+    await cutAt(() => margins.get(7), 10_000);
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => ({
+      status: 200,
+      ok: true,
+      text: () => new Promise((_ok, fail) => init.signal?.addEventListener('abort', () => fail(new Error('aborted')))),
+    }));
+    await cutAt(() => request('/api/x', { timeoutMs: 10_000 }), 10_000);
+    expect(logSpy.mock.calls).toEqual([
+      ['[api] fail kind=timeout GET /api/app/margins/{id} status=- rid=- cause=Error'],
+      ['[api] fail kind=timeout GET /api/x status=- rid=- cause=Error'],
+    ]);
+  });
+});
+
+// 로그·관측성 1차 PR-F — request()의 실패 갈래마다 Metro에 고정 꼴 한 줄(줄 꼴 자체는 failLog.test)
+describe('REQ-645 · 실패 한 줄(로그·관측성 PR-F)', () => {
+  const RID = '0123456789abcdef';
+
+  test('REQ-645 · 연결 실패는 network 한 줄 — 상한이 걸린 요청도 abort 전이면 network · 토큰 · 쿼리 값은 없다', async () => {
+    await session.save({ token: 'tok-SECRET', userId: 17, webAccount: false });
+    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+    await expect(request('/api/books/search?q=%EB%B9%84%EB%B0%80')).rejects.toBeInstanceOf(NetworkError);
+    await expect(margins.get(7)).rejects.toBeInstanceOf(NetworkError); // 실시계 — 10초 타이머는 finally가 지운다
+    expect(logSpy.mock.calls).toEqual([
+      ['[api] fail kind=network GET /api/books/search status=- rid=- cause=TypeError'],
+      ['[api] fail kind=network GET /api/app/margins/{id} status=- rid=- cause=TypeError'],
+    ]);
+  });
+
+  test('REQ-645 · 로그인 아닌 401은 auth · 로그인 요청 401과 409는 http — 요청 ID는 싣고 서버 문구는 싣지 않는다', async () => {
+    await session.save({ token: 'tok', userId: 17, webAccount: false });
+    fetchMock
+      .mockResolvedValueOnce(reply(409, '낡은 판이에요 SECRET-BODY', RID))
+      .mockResolvedValueOnce(reply(401, 'Apple 신원 확인 실패(서버 문구)'))
+      .mockResolvedValueOnce(reply(401, '', RID));
+    await expect(margins.edit(7, { quote: null, text: 'a', revision: 0 })).rejects.toBeInstanceOf(ApiError);
+    await expect(request('/api/app/auth/apple', { body: {}, anonymous: true })).rejects.toBeInstanceOf(ApiError);
+    await expect(library.shelf()).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(logSpy.mock.calls).toEqual([
+      [`[api] fail kind=http PUT /api/app/margins/{id} status=409 rid=${RID} cause=-`],
+      ['[api] fail kind=http POST /api/app/auth/apple status=401 rid=- cause=-'],
+      [`[api] fail kind=auth GET /api/books status=401 rid=${RID} cause=-`],
+    ]);
+  });
+
+  test('REQ-645 · 성공 본문 JSON이 깨지면 parse 한 줄 · 같은 SyntaxError를 그대로 던진다', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, '<!DOCTYPE html><html>로그인</html>', RID));
+    await expect(library.shelf()).rejects.toBeInstanceOf(SyntaxError);
+    expect(logSpy.mock.calls).toEqual([[`[api] fail kind=parse GET /api/books status=200 rid=${RID} cause=SyntaxError`]]);
+  });
+
+  // 회귀 가드 — 양성 대조는 위 network · http · parse 시험
+  test('REQ-645 · 성공(빈 본문 포함)은 0줄', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, '{}', RID)).mockResolvedValueOnce(reply(204, ''));
+    await library.shelf();
+    await request('/api/x', { method: 'DELETE' });
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  // client가 판정에 __DEV__를 그대로 넘기는지(true로 굳히지 않았는지) — 짝은 위 network 시험
+  test('REQ-644 · 출시 번들(__DEV__ false)은 실패해도 0줄 · 던지는 오류는 그대로', async () => {
+    const g = globalThis as { __DEV__?: boolean };
+    const dev = g.__DEV__;
+    g.__DEV__ = false;
+    try {
+      fetchMock.mockRejectedValueOnce(new TypeError('Network request failed')).mockResolvedValueOnce(reply(500, '', RID));
+      await expect(request('/api/x')).rejects.toBeInstanceOf(NetworkError);
+      await expect(request('/api/x')).rejects.toBeInstanceOf(ApiError);
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      g.__DEV__ = dev;
+    }
+  });
+
+  test('REQ-646 · 연결 실패의 원 예외는 NetworkError.cause에 남고 메시지 · failText는 그대로', async () => {
+    const orig = new TypeError('Network request failed');
+    fetchMock.mockRejectedValueOnce(orig);
+    const e = await request<never>('/api/x').catch((x: NetworkError) => x);
+    expect(e).toBeInstanceOf(NetworkError);
+    expect(e.cause).toBe(orig);
+    expect(e.message).toBe(new NetworkError().message);
+    expect(failText(e, 'fb')).toBe(new NetworkError().message);
   });
 });
