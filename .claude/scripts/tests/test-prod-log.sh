@@ -363,6 +363,12 @@ arch_fixture
 run --archive ../.env
 need "exit 2" rc_is 2
 need "보내지 않는다" no_send
+run --archive "x/20261211T010203Z-app-blue-retired.log.gz"
+need "앞에 경로 → exit 2(정규식 ^)" rc_is 2
+need "앞에 경로 → 보내지 않는다" no_send
+run --archive "20261211T010203Z-app-blue-retired.log.gz;id"
+need "뒤에 꼬리 → exit 2(정규식 \$)" rc_is 2
+need "뒤에 꼬리 → 보내지 않는다" no_send
 run --archive "$ARCH"
 need "올바른 이름은 exit 0" rc_is 0
 end

@@ -129,7 +129,7 @@ assert_has  "  새 green을 지운다" "$out" "rm -sf app-green"
 # ── Case 11: 컨테이너 로그는 gzip 파일로만 간다 — 이 스크립트 출력은 공개 Actions 로그에 실린다(REQ-617, 정적) ──
 LOGS_LINES="$(grep -vE '^[[:space:]]*#' "$S" | grep -E '(^|[[:space:](;&|])(dc|docker compose -f "\$COMPOSE_FILE") logs ')"
 assert_eq   "REQ-617 · 컨테이너 로그를 읽는 코드 줄은 하나(0이면 아래가 공허)" "$(printf '%s\n' "$LOGS_LINES" | grep -c .)" "1"
-assert_has  "  그 줄은 gzip 파일로만 쓴다" "$LOGS_LINES" '| gzip > "$f"'
+assert_has  "  그 줄은 gzip 파일로만 쓴다(파이프 전체 — 중간에 tee 등이 끼면 깨진다)" "$LOGS_LINES" 'logs --no-color "$1" 2>/dev/null | gzip > "$f" )'
 
 echo
 if [ "$FAILED" = 0 ]; then echo "ALL PASS"; else echo "SOME FAILED"; fi
