@@ -155,6 +155,7 @@ class RequestIdFilterTest {
         FILTER_LOG.setLevel(Level.DEBUG);
         runStatus("GET", "/a404", 404);
         runStatus("GET", "/a200", 200);
+        runStatus("GET", "/a302", 302); // 3xx(로그인 리다이렉트 · PRG)는 남기지 않는다 — 아래 경계
         runStatus("GET", "/a503", 503);
         assertThat(statusLines(output)).satisfiesExactly(
                 l -> assertThat(l).contains("DEBUG").contains("http 404 GET /a404 "),
