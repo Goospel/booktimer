@@ -102,5 +102,7 @@ class QuestionLogTest {
                 ROUND.questions()));
         assertThatThrownBy(() -> JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build()
                 .readValue(json, OldLog.class)).hasMessageContaining("bodyTail");
+        // 위 기본 매퍼 가정이 운영 매퍼에도 참인지 — QuestionLog.parse가 모르는 필드를 넘긴다(되돌린 서버가 읽는 길)
+        assertThat(QuestionLog.parse(json.replace("\"bodyTail\"", "\"laterField\"")).rounds()).hasSize(1);
     }
 }
