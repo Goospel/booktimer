@@ -1,4 +1,4 @@
-// 홈 계기 정지 그림(앱 UI 개편 U3a-2 — 언어 1.7-6 · 7 · 10 · 11 · 1.10). 시안 G-home.dc.html 자체 점검(407~428행)을 앱 lib로 옮긴 견본이다.
+// 홈 계기 정지 그림(앱 UI 개편 U3a-2 — 언어 1.7-6 · 7 · 10 · 1.10). 시안 G-home.dc.html 자체 점검(407~428행)을 앱 lib로 옮긴 견본이다.
 import { dialSegments, rollSlots, smallTextParts, tapeWindow, tickHaptic } from './gauge';
 import { textChunks } from './goalProgress';
 import { pickOne } from './haptics';

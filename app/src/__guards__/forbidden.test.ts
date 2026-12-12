@@ -1589,7 +1589,12 @@ const SWITCH_WIRES: { id: string; rel: string; needle: string; n: number; mutant
   // 리뷰 2회차 — 화면에 바로 닿는 연결(돌연변이가 초록이던 자리)
   { id: 'REQ-561 switchTo면 끌기로 감싼다', rel: TAB_SCREEN, needle: 'return p.switchTo ? (', n: 1, mutant: 'return false ? (' },
   { id: 'REQ-561 감싸는 것은 SwitchPan', rel: TAB_SCREEN, needle: '<SwitchPan>', n: 1, mutant: '<>' },
-  { id: 'REQ-569 큰 제목 줄이 aside를 그린다', rel: TAB_SCREEN, needle: '{p.aside}', n: 2, mutant: '' }, // 숨긴 제목(홈) · 보이는 제목 두 갈래
+  { id: 'REQ-569 머리가 aside를 그린다', rel: TAB_SCREEN, needle: '{p.aside}', n: 1, mutant: '' },
+  // 홈 머리 글 빼기(2026-12-12) — 화면에서 숨기되 VoiceOver 머리(「공부로 전환」 동작 · REQ-568 초점)는 남긴다
+  { id: '홈은 제목을 숨긴다', rel: HOME, needle: 'title="홈" hideTitle', n: 2, mutant: 'title="홈"' },
+  { id: '숨긴 제목은 글색만 투명', rel: TAB_SCREEN, needle: "style={p.hideTitle ? { color: 'transparent' } : undefined}", n: 1, mutant: '' },
+  { id: 'REQ-568 숨긴 제목도 머리를 그린다', rel: TAB_SCREEN, needle: '{heading}', n: 1, mutant: '' },
+  { id: '숨긴 제목은 누름을 막지 않는다', rel: TAB_SCREEN, needle: "<View pointerEvents=\"none\" style={{ position: 'absolute', top: space[2] + lift", n: 1, mutant: "<View style={{ position: 'absolute', top: space[2] + lift" },
   { id: 'REQ-568 선택된 탭 제목에만 초점(I4)', rel: TAB_SCREEN, needle: 'if (shown && !was.current && focused && title.current)', n: 1, mutant: 'if (shown && !was.current && title.current)' },
   { id: 'REQ-563 세로가 먼저면 스크롤 몫', rel: SWITCH, needle: 'failOffsetY: [-SWITCH_SLOP, SWITCH_SLOP]', n: 1, mutant: '' },
   { id: 'REQ-562 덮개 켜짐을 움직임에 맞춘다', rel: SWITCH, needle: 'scheduleOnRN(setMoving, now)', n: 1, mutant: 'scheduleOnRN(setMoving, false)' },

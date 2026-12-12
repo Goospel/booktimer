@@ -3,7 +3,7 @@
 // 책이 하나도 없으면 하우징 대신 소개 · 채움 키 「여백에 글쓰기」 · 담기 키 둘(측정 중이면 하우징이 위). 채움 키는 화면당 하나(REQ-450).
 // 목표 줄 · 목표 시트 · 「다른 책」은 없다(서재 맨 위 — J66). 진입 직후 화면을 덮는 것은 0이다. 밀린 시간(부채)은 읽지도 그리지도 않는다(REQ-91).
 // U3b: 판독값 자리 굴림 · 테이프 1초 · 바늘 앉음 · 다이얼 딸깍은 부품이, 다이얼 새 칸 selection · 달성 Success · 하우징 안 달성 알림(4초)은 이 화면이 낸다(tickHaptic · goalNoticeStep).
-// 그려진 뒤에 생기는 다이얼 · 연속 칸은 opacity로 나타난다(Appear — 3.3 ⑤). 작은 글 대기 ↔ 측정 중 교대는 U3c 몫.
+// 그려진 뒤에 생기는 다이얼은 opacity로 나타난다(Appear — 3.3 ⑤). 작은 글 대기 ↔ 측정 중 교대는 U3c 몫.
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';

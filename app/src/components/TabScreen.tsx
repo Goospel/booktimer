@@ -2,7 +2,7 @@
 // 위 오버레이(누름 0): 위 가장자리 71 페이드 + 내비 가림 115 + 가운데 내비 제목 17 600 — 둘의 opacity = 스크롤 30~46 선형(곡선 없음 ·
 // 높이는 움직이지 않는다 — REQ-434). 탭 바 · 액세서리 몫 아래 여백은 시스템 안쪽 여백(contentInsetAdjustmentBehavior)이 진다 — 앱은 + 16만(U-271).
 // 공부(U4): fill = 내용이 보이는 칸(그 화면의 안쪽 여백을 뺀 높이)을 채운다(측정 중 하우징 — REQ-464) · width · gutter = iPad 두 칸 묶음(REQ-457).
-// 공부 전환(설계 2026-12-04): switchTo = 밀어 바꾸기를 단다(홈 'study' · 공부 층 'reading') · aside = 큰 제목 줄 오른쪽(홈의 첫 사용 안내).
+// 공부 전환(설계 2026-12-04): switchTo = 밀어 바꾸기를 단다(홈 'study' · 공부 층 'reading') · aside = 머리 오른쪽(홈의 첫 사용 안내 — hideTitle 갈래만 그린다).
 // 공부 열림을 직접 듣는다 — 보이는 쪽만 맨 위로(scrollsToTop) · 보이는 쪽이 된 순간 큰 제목에 VoiceOver 초점(REQ-575 · 568).
 import { useIsFocused } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -14,7 +14,7 @@ import { studySwitch } from '../lib/studySwitch';
 import { fade, fadeBottom } from '../theme/surfaces';
 import { color, layout, space, type } from '../theme/tokens';
 import { SwitchPan, useStudyOpen } from './StudySwitch';
-import { readColumn, Txt, useStacked } from './ui';
+import { readColumn, Txt } from './ui';
 
 /** 페이드 문자열(surfaces.fade)은 상태 바 47 기준으로 짜였다 — 다른 기기는 그 차이만큼 겹을 내리고 위를 바탕으로 채운다 */
 const STATUS = 47;
@@ -60,7 +60,6 @@ export function TabScreen(p: Props) {
 function Frame(p: Props) {
   const [visible, setVisible] = useState(0);
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const stacked = useStacked();
   // 공부 층은 NativeTabs 밖이라 루트 값 = 그 화면의 안쪽 여백(상태 바 · 홈 표시줄)
   const { top, bottom } = useSafeAreaInsets();
   const shift = top - STATUS;
@@ -116,14 +115,9 @@ function Frame(p: Props) {
               <View pointerEvents="none" style={{ position: 'absolute', top: space[2] + lift, left: p.gutter ?? layout.gutter }}>
                 {heading}
               </View>
-              {p.aside}
+              {/* aside(홈 첫 사용 안내)는 제목이 있던 때처럼 오른쪽 */}
+              <View style={{ alignItems: 'flex-end' }}>{p.aside}</View>
             </>
-          ) : p.aside ? (
-            // AX(큰 글자)면 aside가 아래 줄(시안 84 gap 12)
-            <View style={stacked ? undefined : { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space[3] }}>
-              {heading}
-              {p.aside}
-            </View>
           ) : (
             heading
           )}
@@ -140,16 +134,16 @@ function Frame(p: Props) {
         <View style={{ position: 'absolute', top: shift, left: 0, right: 0, height: 71, backgroundImage: fade(scheme, 'top') }} />
         {p.hideTitle ? null : <Animated.View style={[{ position: 'absolute', top: shift, left: 0, right: 0, height: 115, backgroundImage: fade(scheme, 'nav') }, nav]} />}
         {p.hideTitle ? null : (
-        <Animated.View
-          style={[{ position: 'absolute', top, left: 80, right: 80, height: layout.hit, alignItems: 'center', justifyContent: 'center' }, nav]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {/* 큰 제목과 같은 글 — VoiceOver는 큰 제목(머리 역할)만 읽는다 */}
-          <Txt v="row" w={600} numberOfLines={1} maxFontSizeMultiplier={type.display.maxScale}>
-            {p.title}
-          </Txt>
-        </Animated.View>
+          <Animated.View
+            style={[{ position: 'absolute', top, left: 80, right: 80, height: layout.hit, alignItems: 'center', justifyContent: 'center' }, nav]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {/* 큰 제목과 같은 글 — VoiceOver는 큰 제목(머리 역할)만 읽는다 */}
+            <Txt v="row" w={600} numberOfLines={1} maxFontSizeMultiplier={type.display.maxScale}>
+              {p.title}
+            </Txt>
+          </Animated.View>
         )}
         {/* 공부 층 아래 가림(독서 탭 셋은 시스템 탭 바가 진다): 높이 = 아래 안전 자리 + 16 · 그 안전 자리만큼 투명 → 바탕(시안 G-study 63 · G-switch 74) */}
         {layer ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: bottom + space[4], backgroundImage: fadeBottom(scheme, bottom) }} /> : null}
