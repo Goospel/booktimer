@@ -532,6 +532,7 @@ class AccountServiceTest {
         service.purgeUnverifiedLocalAccount(userWithHash());
 
         List<String> vias = purgedLines(output).stream().map(l -> l.replaceAll(".*via=(\\S+).*", "$1")).toList();
+        assertThat(purgedLines(output)).allMatch(l -> l.matches(".*account purged userId=(\\d+|null) via=[a-z-]+"));
         assertThat(vias).containsExactly("password", "handle", "toss", "apple", "kakao", "toss-unlink", "google-prehijack");
     }
 }
