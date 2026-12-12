@@ -40,6 +40,11 @@ assert_lines() { # $1=label $2=haystack(여러 줄) $3=기대 줄 수
 
 [ -f "$CADDYFILE" ] || { echo "FAIL: $CADDYFILE 없음 — 레포 루트에서 실행할 것"; exit 1; }
 
+# 운영 파일을 통째로 validate — 아래는 조각을 뽑아 다시 붙이므로 「스니펫이 import보다 앞」 같은 순서 오류와
+# 뽑는 블록 밖의 오타를 못 본다(그대로 머지되면 배포 2.5 validate에서 모든 배포가 멈춘다). stdin으로 넣어 경로 변환을 피한다.
+VALIDATE_OUT="$(docker run --rm -i "$IMG" sh -c 'cat > /tmp/Caddyfile && caddy validate --config /tmp/Caddyfile --adapter caddyfile' < "$CADDYFILE" 2>&1)" \
+    || { echo "FAIL: 운영 Caddyfile validate 실패"; printf '%s\n' "$VALIDATE_OUT" | tail -3; exit 1; }
+
 # 운영 사이트의 log 블록을 **그대로** 뽑는다(한 탭 들여쓴 `log {`부터 한 탭 `}`까지).
 # 뽑기가 비거나 필터가 없으면 바로 실패 — 뽑기 고장이 「가림 통과」로 둔갑하지 않게.
 LOG_BLOCK="$(awk '/^\tlog [{]/{f=1} f{print} f&&/^\t[}]/{exit}' "$CADDYFILE")"
