@@ -42,7 +42,7 @@ public class AsyncConfig {
         executor.setMaxPoolSize(5);
         executor.setQueueCapacity(100);
         executor.setThreadNamePrefix("email-");
-        executor.setTaskDecorator(AsyncConfig::withCallerRequestId); // initialize() 앞이어야 실행기에 박힌다
+        executor.setTaskDecorator(AsyncConfig::withCallerRequestId); // Spring 7은 execute 때마다 이 값을 읽어 initialize() 앞뒤와 무관하다(돌연변이 M2 실측)
         executor.initialize();
         return executor;
     }

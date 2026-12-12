@@ -356,7 +356,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     - 설계 §5.1 · §16 · 리뷰 선택 · 원장 U-450
   - [ ] PR-G 탈퇴 한 줄(REQ-615) — 커밋된 뒤에만 `account purged userId=<id> via=<경로>`(이메일 · 핸들 없음)
     - 설계 §5.2 · reviewer 필수(비밀번호 확인 탈퇴 경로) · 머지는 H 배포 뒤 · 원장 U-451
-  - [ ] PR-J 메일 스레드 요청 ID · 로컬 4xx 상태 줄(REQ-613 · 614) — `email-` 스레드 줄에 `[요청ID]`(MDC는 requestId 한 키만 잇는다), 로컬 bootRun만 4xx DEBUG 줄
+  - [x] PR-J 메일 스레드 요청 ID · 로컬 4xx 상태 줄(REQ-613 · 614) — `email-` 스레드 줄에 `[요청ID]`(MDC는 requestId 한 키만 잇는다), 로컬 bootRun만 4xx DEBUG 줄 → ✅ 2026-12-12 PR 올림 · 원장 2/2(로컬 bootRun 8081): U-409 비밀번호 재설정 POST의 `X-Request-Id`로 grep → `[email-1] [<그 ID>] … [email:logging] 발송 생략` 1줄 · U-452 `/css/__req614__.css` 404 → `DEBUG … http 404 GET /css/__req614__.css` 1줄(게이트 WARN 1줄 = 일부러 없는 파일을 부른 `NoResourceFoundException`) · 설계 §5.3의 「데코레이터는 `initialize()` 앞이어야」는 Spring 7에서 틀렸다(execute 때마다 필드를 읽는다 — 바이트코드 · 돌연변이 생존으로 확인, 주석만 고침)
     - 설계 §5.3 · §16 · 리뷰 선택 · 원장 U-409 · U-452
   - [ ] PR-H 배포 때 앱 로그 보관(7일) · `prod-log.sh --archive` · 처리방침 2절 · 5절 · CI 시험 셋(REQ-617~619 · 650 · 651)
     - 설계 §5.4 · §6 · §16 · reviewer 필수(±150줄 · 배포 · 백업) · 처리방침 최종 문구는 머지 전 사용자에게 보인다 · 원장 U-404 · U-417 · U-453 · U-454 · U-455
