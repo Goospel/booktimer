@@ -152,6 +152,23 @@ class AppMarginApiControllerTest {
     }
 
     @Test
+    @DisplayName("REQ-682 · 쪽지 GET 응답의 라운드에 bodyTail이 실리고 at은 ISO-8601 UTC 글자다")
+    void roundCarriesBodyTailAndIsoAt() throws Exception {
+        User me = register("mtail");
+        String token = apiTokenService.issue(me);
+        Long id = create(token, note(null, null, "그날의 공기가 기억난다."));
+        Story s = storyRepository.findById(id).orElseThrow();
+        s.recordRound("{\"rounds\":[{\"step\":\"ASK\",\"at\":\"2026-11-23T01:02:03Z\",\"focus\":null,\"bodyChars\":13,"
+                + "\"bodyTail\":\"그날의 공기가 기억난다.\",\"questions\":[{\"text\":\"어떤 공기였나요?\",\"anchor\":null}]}]}",
+                10, Instant.parse("2026-11-23T01:02:03Z"));
+        storyRepository.saveAndFlush(s);
+
+        call(get("/api/app/margins/" + id), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions.rounds[0].bodyTail").value("그날의 공기가 기억난다."))
+                .andExpect(jsonPath("$.questions.rounds[0].at").value("2026-11-23T01:02:03Z")); // 앱 옮긴 라운드 컷(REQ-686)이 기대는 꼴
+    }
+
+    @Test
     @DisplayName("REQ-211 · 낡은 판으로 고치면 409, 생각 그대로")
     void staleRevisionIs409() throws Exception {
         User me = register("mstale");
