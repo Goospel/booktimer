@@ -3,6 +3,7 @@
 #
 # 지키는 불변식: 접근 로그 줄에 이메일 링크 토큰 · OAuth code/state 쿼리 값과 같은 출처 Referer(토큰 URL을
 # 그대로 싣는다)가 남지 않는다. Authorization은 Caddy 기본 가림이 계속 먹고, 다른 쿼리 · 헤더는 남는다.
+# 클라이언트가 보낸 X-Request-Id 값은 남지 않고, 상류 응답의 X-Request-Id는 남는다(REQ-621).
 # 문법만 보는 검사로는 「필터가 실제로 그 값을 지우는가」를 못 본다 — 운영 log 블록을 그대로 실 Caddy에 심어 줄을 읽는다.
 #
 # 실행: 레포 루트에서 `bash deploy/tests/test-caddy-log.sh` (Docker 필요)
@@ -48,6 +49,7 @@ UP_CFG='{
 	auto_https off
 }
 :80 {
+	header X-Request-Id rid-test-1234
 	respond "ok" 200
 }'
 
@@ -70,6 +72,7 @@ probe() {
            --header='Referer: https://booktimer.app/password/reset?token=SECRET-REF-456' \
            --header='Authorization: Bearer SECRET-AUTH-789' \
            --header='X-Probe: visible-hdr' \
+           --header='X-Request-Id: SECRET-FORGED' \
            '${URL}' 2>/dev/null"
 }
 
@@ -120,6 +123,10 @@ assert_not "$T2" "$LINE" "SECRET-AUTH-789"
 T3="REQ-620 · 다른 쿼리와 헤더는 남는다(양성 대조)"
 assert_has "$T3" "$LINE" "keep=visible-1"
 assert_has "$T3" "$LINE" "visible-hdr"
+T4="REQ-621 · 상류 응답의 X-Request-Id는 줄에 남는다(양성 대조 — 요청 ID로 접근 줄을 찾는 길)"
+assert_has "$T4" "$LINE" "rid-test-1234"
+T5="REQ-621 · 클라이언트가 보낸 X-Request-Id 요청 헤더 값은 줄에 없다(위조 ID가 grep에 섞이지 않게)"
+assert_not "$T5" "$LINE" "SECRET-FORGED"
 
 echo
 if [ "$FAILED" = 0 ]; then echo "ok — caddy access log redaction (${CHECKS} checks)"; else echo "SOME FAILED"; fi

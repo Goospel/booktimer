@@ -27,14 +27,14 @@
 | 파일 | 역할 |
 |---|---|
 | `deploy/compose.prod.yaml` | 운영 스택 전체 (루트 `compose.yaml`은 로컬 개발용) |
-| `deploy/caddy/Caddyfile` | TLS·라우팅·301·forwarded 헤더 신뢰 경계 (테스트: `deploy/tests/test-caddy-forwarded.sh`) · 접근 로그 가림 — 쿼리 `token`·`code`·`state` 값과 `Referer` 헤더 (테스트: `deploy/tests/test-caddy-log.sh`). ⚠️ **디렉터리(`deploy/caddy/`)째 마운트한다** — 파일 하나를 마운트하면 배포의 rename 교체가 컨테이너에 반영되지 않아 설정 변경이 조용히 죽는다(T-167) |
+| `deploy/caddy/Caddyfile` | TLS·라우팅·301·forwarded 헤더 신뢰 경계 (테스트: `deploy/tests/test-caddy-forwarded.sh`) · 접근 로그 가림 — 쿼리 `token`·`code`·`state` 값과 `Referer` 헤더 · 클라이언트가 보낸 `X-Request-Id` (테스트: `deploy/tests/test-caddy-log.sh`). ⚠️ **디렉터리(`deploy/caddy/`)째 마운트한다** — 파일 하나를 마운트하면 배포의 rename 교체가 컨테이너에 반영되지 않아 설정 변경이 조용히 죽는다(T-167) |
 | `deploy/deploy-on-ec2.sh` | blue-green 전환 · 내리는 앱 컨테이너 로그를 `logs/`에 보관(7일) (테스트: `deploy/tests/test-deploy-bluegreen.sh` — CI) |
 | `deploy/render-env.sh` | SSM → `.env`. **SSM 이름 ↔ 앱 환경변수 매핑의 단일 출처** |
 | `deploy/bootstrap-ec2.sh` | 최초 1회 셋업 (docker·스왑·로그로테이션·cron) — 멱등 |
 | `deploy/backup-mysql.sh` | 일일 백업 · 7일 지난 배포 로그 보관본 정리 (테스트: `test-backup-mysql.sh` · `test-backup-restore.sh`) |
 | `deploy/health-probe.sh` | uptime 감시가 부르는 판정기 (테스트: `test-health-probe.sh`) |
 | `.claude/scripts/prod-db-query.sh` | 운영 DB 읽기 전용 조회(PC → Run Command). 기본 대상 = 위 `mi-` 노드 |
-| `.claude/scripts/prod-log.sh` | 운영 앱 로그 꺼내기(PC → Run Command · 기본 = WARN·ERROR·예외 첫 줄 · --tail 0 개수만 · --coverage 로그 범위 · `--archive` 배포 보관본). 시험 test-prod-log.sh(CI) |
+| `.claude/scripts/prod-log.sh` | 운영 앱 로그 꺼내기(PC → Run Command · 기본 = WARN·ERROR·예외 첫 줄 · --tail 0 개수만 · --coverage 로그 범위 · `--archive` 배포 보관본 · `--caddy` 접근 줄(IP · UA 가림)). 시험 test-prod-log.sh(CI) |
 
 ## ③ 배포 경로와 자격
 
@@ -83,6 +83,7 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
   - `bash .claude/scripts/prod-log.sh --coverage` — 서비스마다 컨테이너 생성 시각 · 가장 오래된 줄 시각 · 로그 바이트(내용 없음).
   - `bash .claude/scripts/prod-log.sh --archive` — 보관본 목록(이름 · 크기 · 시각, 내용 없음).
   - `bash .claude/scripts/prod-log.sh --archive <이름> --tail 0` — 그 보관본의 기본 필터 개수(줄 내용은 사용자 확인 뒤).
+  - `bash .claude/scripts/prod-log.sh --caddy --since 10m --grep '<요청ID>' --tail 0` — Caddy 접근 줄(원격에서 IP · User-Agent를 `-`로 가림 · 쿼리 `token` · `code` · `state` 값도 가림(오류 줄 대비), `--grep` 필수). 처음 쓰기 전에 `--coverage`의 caddy `oldest=`가 2026-12-10 이후인지 본다 — W-1 배포(2026-12-09) 앞 줄에는 토큰이 남아 있을 수 있다.
   - 「응답이 잘렸다」(Run Command 24,000자)면 `--since` · `--grep` · `--tail`로 좁힌다.
 - **하지 말 것**(스크립트 머리 주석 규칙 그대로):
   - `--grep`에 이메일 · 토큰 · 비밀을 넣지 않는다 — base64로 싸도 원격 명령이 Run Command 기록에 30일 남는다.
@@ -90,6 +91,7 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
   - 줄 내용(이용자 개인정보가 실릴 수 있다)을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만 — 처리방침의 국외 이전 고지 범위 밖이다(설계 2026-12-09 Q4가 풀릴 때까지). `--tail 0`(개수만) · `--coverage` · 개인정보 칸이 없는 고정 꼴 줄(`일반 책 뉴스` · `toss-auth fail` · `Started BooktimerApplication`)은 된다.
   - `--archive <이름>`의 줄 내용도 사용자 확인 뒤에만 Claude 대화로 꺼낸다(개수 `--tail 0` · `--archive` 목록 · 고정 꼴 줄은 된다).
   - 실패 배포 보관본(`…-failed.log.gz`)은 기동 실패 출력이라 설정 값이 찍혔을 수 있다 — 줄 내용은 확인 뒤.
+  - `--caddy`의 줄 내용도 사용자 확인 뒤에만 Claude 대화로 꺼낸다(개수 `--tail 0`은 된다). IP · UA 가림은 블랙리스트라 가린 줄도 내용이다.
 
 ## ⑤ 재등록 — 노드가 Offline에서 안 돌아올 때
 
