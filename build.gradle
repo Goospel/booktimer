@@ -105,6 +105,7 @@ tasks.named('bootRun') {
 	systemProperty 'spring.profiles.active', 'local'
 	// 확인 뒤 서버 로그를 다시 읽는다(REQ-604 · .claude/scripts/local-log-gate.sh). build/는 gitignore, Boot 기본 10MB 회전.
 	systemProperty 'logging.file.name', 'build/logs/app.log'
+	systemProperty 'logging.level.com.booktimer.web.RequestIdFilter', 'DEBUG'   // 로컬은 4xx 상태 줄도(REQ-614) — 운영 · 시험은 INFO라 없다
 }
 
 // Spring Boot는 실행가능 부트 jar 외에 일반(plain) jar도 만든다.
