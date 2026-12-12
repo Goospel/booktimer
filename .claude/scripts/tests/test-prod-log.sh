@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Contract test for prod-log.sh (로그·관측성 1차 PR-B — REQ-600 ~ 602 · REQ-627 · 1차-b REQ-619).
+# Contract test for prod-log.sh (로그·관측성 1차 PR-B — REQ-600 ~ 602 · REQ-627 · 1차-b REQ-619 · 622).
 # 실 AWS · 운영 서버를 부르지 않는다 — PATH 앞의 가짜 aws · docker만 쓴다(운영 로그가 CI 공개 로그에 실릴 길이 없다).
 #
 # 가짜 aws의 send-command는 받은 params.json에서 원격 명령을 꺼내 /opt/booktimer · /var/tmp를 임시 폴더로 바꿔
@@ -391,6 +391,56 @@ need "원천 실패를 알린다" has se "log source failed"
 arch_fixture
 run --archive 20261201T000000Z-app-blue-retired.log.gz
 need "없는 이름 → exit 1" rc_is 1
+end
+
+# ── REQ-622 (1차-b PR-I) ────────────────────────────────────────────────────
+# 실 Caddy 줄 꼴(test-caddy-log.sh가 CI run 48740747923에서 찍은 줄 — console · 콜론 뒤 공백 · resp_headers 끝) + 어려운 UA(] · \")
+caddy_fixture() {
+  cat > "$W/fixture-alt.log" <<'EOF'
+caddy-1  | 2026/12/11 07:58:50.574 INFO http.log.access.log0 handled request {"request": {"remote_ip": "203.0.113.7", "remote_port": "59306", "client_ip": "203.0.113.7", "proto": "HTTP/1.1", "method": "GET", "host": "booktimer.app", "uri": "/robots.txt", "headers": {"X-Forwarded-For": ["198.51.100.9"], "User-Agent": ["Mozilla/5.0 (X) [FBAN/FBIOS;FBAV/1] \"q\" SECRET-UA"], "Accept": ["*/*"]}}, "status": 200, "resp_headers": {"X-Request-Id": ["0123456789abcdef"], "Server": ["Caddy"]}}
+caddy-1  | 2026/12/11 07:58:51.000 INFO http.log.access.log0 handled request {"request": {"remote_ip": "2001:db8::1", "client_ip": "2001:db8::1", "uri": "/other", "headers": {"User-Agent": ["Wget"]}}, "status": 404, "resp_headers": {"X-Request-Id": ["fedcba9876543210"]}}
+EOF
+}
+
+begin "REQ-622 · --caddy는 --grep 없으면 exit 2이고 보내지 않는다(같은 사례의 --grep을 준 것은 exit 0)"
+caddy_fixture
+run --caddy
+need "exit 2" rc_is 2
+need "보내지 않는다" no_send
+run --caddy --grep 0123456789abcdef
+need "--grep을 주면 exit 0" rc_is 0
+end
+
+begin "REQ-622 · --caddy는 caddy 서비스를 읽고 IP · User-Agent · 프록시 헤더 값을 가린다(요청 ID는 남는다)"
+caddy_fixture
+run --caddy --since 10m --grep 0123456789abcdef
+need "exit 0" rc_is 0
+need "caddy 서비스를 읽는다" has docker-calls "logs --no-color --since 10m caddy"
+need "IP 없음" hasnt so "203.0.113.7"
+need "XFF 없음" hasnt so "198.51.100.9"
+need "UA 없음" hasnt so "SECRET-UA"
+need "IP 칸은 -" has so '"remote_ip":"-"'
+need "UA 칸은 -" has so '"User-Agent":["-"]'
+need "요청 ID는 남는다(양성 대조)" has so "0123456789abcdef"
+need "한 줄만" has se "END matched=1 "
+end
+
+begin "REQ-622 · --caddy를 --archive · --coverage와 함께 주면 exit 2이고 보내지 않는다(같은 사례의 --caddy --grep 단독은 exit 0)"
+caddy_fixture
+run --caddy --grep x --coverage
+need "--coverage → exit 2" rc_is 2
+run --caddy --grep x --archive
+need "--archive → exit 2" rc_is 2
+need "보내지 않는다" no_send
+run --caddy --grep x
+need "단독은 exit 0(양성 대조 — 구현 전엔 모르는 인자로 exit 2)" rc_is 0
+end
+
+begin "엣지 · --caddy 원천(docker)이 실패하면 0건이 아니라 exit 1(리뷰 B1 꼴 — sed가 실패를 묻지 않는다)"
+caddy_fixture; : > "$W/docker-fail"
+run --caddy --grep x
+need "exit 1" rc_is 1
+need "원천 실패를 알린다" has se "log source failed"
 end
 
 echo
