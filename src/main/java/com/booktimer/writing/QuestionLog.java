@@ -23,8 +23,21 @@ public record QuestionLog(List<Round> rounds) {
      *
      * @param focus     FOLLOW가 답하던 질문(없으면 {@code null})
      * @param bodyChars 그때 글의 글자 수
+     * @param bodyTail  그때 글의 끝 {@link #TAIL_MAX}자 — 앱이 고친 글에서 이 라운드의 경계를 다시 찾는 닻(AI에게는 안 간다). 옛 기록은 {@code null}
      */
-    public record Round(Step step, Instant at, String focus, int bodyChars, List<Question> questions) {
+    public record Round(Step step, Instant at, String focus, int bodyChars, String bodyTail, List<Question> questions) {
+    }
+
+    /** 경계 닻 길이(UTF-16 단위) — 앱 {@code noteParts}가 같은 값을 가정한다. */
+    public static final int TAIL_MAX = 16;
+
+    /** 글 끝 {@link #TAIL_MAX}자. 잘린 자리가 대리 쌍 가운데면 낮은 반쪽 하나를 건너뛴다(이모지를 반으로 자르지 않는다). */
+    public static String tailOf(String body) {
+        int from = Math.max(0, body.length() - TAIL_MAX);
+        if (from > 0 && Character.isLowSurrogate(body.charAt(from))) {
+            from++;
+        }
+        return body.substring(from);
     }
 
     public QuestionLog {

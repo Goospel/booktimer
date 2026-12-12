@@ -160,7 +160,7 @@ public class WritingAiService {
         // ⑩ 다시 읽어 AI 열만 — 그사이 저장된 본문을 보존한다(REQ-19 · 47). 읽기·쓰기가 한 트랜잭션인 것이 요점(그쪽 javadoc).
         budget.add(now, cost);
         QuestionLog next = writingService.recordAiRound(user, storyId,
-                new QuestionLog.Round(step, now, cleanFocus, body.length(), guarded.get().questions()), cost);
+                new QuestionLog.Round(step, now, cleanFocus, body.length(), QuestionLog.tailOf(body), guarded.get().questions()), cost);
         return new AiView(next, now, usageService.remaining(user, now, Kind.WRITE));
     }
 

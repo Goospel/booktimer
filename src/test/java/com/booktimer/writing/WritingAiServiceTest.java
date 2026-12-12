@@ -170,7 +170,7 @@ class WritingAiServiceTest {
     private void rounds(Story d, int n) {
         QuestionLog log = QuestionLog.parse(d.getAiLog());
         for (int i = 1; i <= n; i++) {
-            log = log.append(new QuestionLog.Round(Step.ASK, CONSENT_AT, null, 0,
+            log = log.append(new QuestionLog.Round(Step.ASK, CONSENT_AT, null, 0, "",
                     List.of(new Question("r" + i + "-a?", null), new Question("r" + i + "-b?", null))));
         }
         d.recordRound(log.toJson(), 0, CONSENT_AT);
@@ -283,7 +283,7 @@ class WritingAiServiceTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 운영처럼 트랜잭션 없이 — 결과 저장이 낡은 사본을 덮는지 재려면 실제 커밋이 필요하다
-    @DisplayName("REQ-19 · AI 호출 중 저장된 본문을 결과 저장이 덮지 않는다")
+    @DisplayName("REQ-19 · REQ-680 · AI 호출 중 저장된 본문을 결과 저장이 덮지 않는다 — bodyTail은 보낸 본문 것")
     void resultDoesNotOverwriteConcurrentSave() {
         String sub = "000777.writing.ai.race." + SEQ.incrementAndGet();
         User u = appleUsers.register(sub);
@@ -306,6 +306,7 @@ class WritingAiServiceTest {
             assertThat(after.getText()).isEqualTo("AI를 기다리는 동안 이어 쓴 본문");
             assertThat(after.getRevision()).isEqualTo(1);
             assertThat(QuestionLog.parse(after.getAiLog()).rounds()).hasSize(1); // 양성 대조 — AI 열은 저장됐다
+            assertThat(QuestionLog.parse(after.getAiLog()).rounds().get(0).bodyTail()).isEqualTo("처음 쓴 본문입니다"); // 그사이 저장된 글이 아니다
         } finally {
             accountService.deleteAppleVerifiedAccount(userRepository.findById(me.getId()).orElseThrow(), sub);
             if (!hadDaily) {
@@ -546,7 +547,7 @@ class WritingAiServiceTest {
     }
 
     @Test
-    @DisplayName("REQ-46 · 라운드 기록에 step·focus·bodyChars·questions가 남고 bodyChars는 보낸 본문 길이다")
+    @DisplayName("REQ-46 · REQ-680 · 라운드 기록에 step·focus·bodyChars·bodyTail·questions가 남고 bodyChars·bodyTail은 보낸 본문 것이다")
     void roundRecordsFields() {
         User u = user(true);
         String body = "회사를 그만두던 날 나는 처음으로 내 껍질을 보았다. 그날의 공기가 기억난다.";
@@ -560,6 +561,7 @@ class WritingAiServiceTest {
         assertThat(r.step()).isEqualTo(Step.FOLLOW);
         assertThat(r.focus()).isEqualTo("어떤 장면이 겹쳤나요?");
         assertThat(r.bodyChars()).isEqualTo(sentBody.getValue().length()).isEqualTo(body.length());
+        assertThat(r.bodyTail()).isEqualTo("다. 그날의 공기가 기억난다."); // 손으로 센 끝 16자
         assertThat(r.questions()).extracting(Question::text).containsExactly("그날 공기는 어땠나요?");
         assertThat(r.at()).isNotNull();
     }
