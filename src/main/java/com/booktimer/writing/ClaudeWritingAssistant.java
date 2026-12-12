@@ -183,7 +183,8 @@ public class ClaudeWritingAssistant {
             return new WritingAiResult<>(null, Failure.UNAVAILABLE, null);
         } catch (AnthropicIoException e) {
             // 응답 없이 끝났다(시간 초과·연결 끊김) — 서버는 처리했을 수 있어 호출부가 보수 추정치를 센다(REQ-22).
-            log.warn("Claude writing {} 응답 없음: {}", step, e.toString());
+            // 클래스 이름만 — OkHttp 메시지가 키를 실을 수 있다(#1437 공부 어댑터와 같은 이유).
+            log.warn("Claude writing {} 응답 없음: {}", step, e.getClass().getSimpleName());
             return new WritingAiResult<>(null, Failure.NO_RESPONSE, null);
         } catch (Exception e) {
             // 키·본문은 로그에 남기지 않는다 — 클래스 이름만(파싱 예외 메시지는 응답 원문을 싣는다).
