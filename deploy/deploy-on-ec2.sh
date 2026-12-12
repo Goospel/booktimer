@@ -10,8 +10,11 @@
 #
 # 실패 원칙: 새 컨테이너가 헬스체크를 통과하지 못하면 **옛 컨테이너를 절대 건드리지 않고** 종료한다.
 # (옛 것을 먼저 내리면 배포 실패 = 서비스 전면 중단이 된다.)
+# 로그 보관(REQ-617 · 618): 내리는 앱 컨테이너(성공 = 옛 색 · 실패 = 새 색)의 로그를 지우기 전에 logs/<UTC>-<서비스>-<retired|failed>.log.gz
+# (권한 600)로 남기고 7일 지나면 지운다(여기와 backup-mysql.sh의 매일 정리). 꺼내기는 .claude/scripts/prod-log.sh --archive.
+# 보관이 실패해도 배포 판정은 바뀌지 않는다. logs/는 S3에 없는 폴더라 서버 sync에 --delete를 붙이면 사라진다.
 #
-# 테스트: deploy/tests/test-deploy-bluegreen.sh (DEPLOY_DRYRUN=1로 docker 호출 전부 우회)
+# 테스트: deploy/tests/test-deploy-bluegreen.sh (DEPLOY_DRYRUN=1로 docker 호출 전부 우회 · CI)
 set -euo pipefail
 
 COMPOSE_FILE="${COMPOSE_FILE:-compose.prod.yaml}"
@@ -27,6 +30,19 @@ dc() {  # docker compose 래퍼 — dry-run이면 실행 대신 명령만 출력
 running_services() {
     if [ "$DRYRUN" = 1 ]; then printf '%s\n' ${DEPLOY_FAKE_RUNNING:-}; return 0; fi
     docker compose -f "$COMPOSE_FILE" ps --services --filter status=running
+}
+
+archive_logs() {  # $1 = 서비스, $2 = retired|failed — 내리는 컨테이너 로그를 지우기 전에 logs/에 gzip으로 남긴다(REQ-617)
+    # ⚠️ 로그 내용을 stdout · stderr로 내지 않는다 — deploy.yml이 이 스크립트 출력을 공개 Actions 로그에 싣는다. 파일 이름만.
+    if [ "$DRYRUN" = 1 ]; then echo "archive $1 $2"; [ "${DEPLOY_FAKE_ARCHIVE:-ok}" = ok ]; return $?; fi
+    # 7일 지난 보관본 — 처리방침 5절 「7일이 지나면」. 매일 정리(backup-mysql.sh)와 같은 줄이다(REQ-618 · test-backup-mysql.sh Case 8).
+    find logs -name '*.log.gz' -mtime +6 -delete 2>/dev/null || true
+    [ -n "$(docker compose -f "$COMPOSE_FILE" ps -a -q "$1" 2>/dev/null)" ] || return 0   # 콜드 스타트 — 내릴 컨테이너가 없다
+    local f
+    f="logs/$(date -u +%Y%m%dT%H%M%SZ)-$1-$2.log.gz"
+    ( umask 077; mkdir -p logs && docker compose -f "$COMPOSE_FILE" logs --no-color "$1" 2>/dev/null | gzip > "$f" ) \
+        || { rm -f "$f"; return 1; }
+    echo "[deploy] 로그 보관: $f"
 }
 
 health_ok() {  # $1 = 서비스명. 전체 /actuator/health가 아니라 readiness 그룹을 본다 —
@@ -121,6 +137,7 @@ fi
 # ── 5) 실패: 새 것만 버리고 옛 것은 그대로 살려둔다 ──
 if [ "$ok" != 1 ]; then
     echo "[deploy] $NEW 기동 검증 실패 — $OLD 를 유지한 채 롤백합니다" >&2
+    archive_logs "$NEW" failed || echo "[deploy] 로그 보관 실패 — 롤백은 계속한다" >&2   # 왜 죽었는지가 이 로그에 있다(REQ-617 · 618)
     dc rm -sf "$NEW" || true
     exit 1
 fi
@@ -131,6 +148,7 @@ fi
 # 1건 정도는 남을 수 있다 — Caddyfile 주석 참고.
 echo "[deploy] $NEW healthy — $OLD 를 내립니다"
 dc stop -t 30 "$OLD" || true
+archive_logs "$OLD" retired || echo "[deploy] 로그 보관 실패 — 배포는 계속한다" >&2   # stop 뒤(종료 줄까지) · rm 앞(지우면 없다) — REQ-617 · 618
 dc rm -f "$OLD" || true       # 콜드 스타트라 상대가 없을 수도 있다(정상)
 if [ "$DRYRUN" = 1 ]; then echo "docker image prune -f"; else docker image prune -f; fi
 echo "[deploy] 완료 ($NEW 서비스 중)"

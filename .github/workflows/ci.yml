@@ -41,6 +41,14 @@ jobs:
       # 운영 로그 꺼내기 계약(한글 · CRLF · 24,000자 잘림 · /var/tmp+trap · 입력 검사). 가짜 aws · docker만 부른다 — 운영 로그가 이 공개 로그에 실릴 길은 없다.
       - name: Verify prod-log script contract
         run: bash .claude/scripts/tests/test-prod-log.sh
+      # 무중단 배포 dry-run(전환 방향 · 헬스 실패 롤백 · 배포 때 로그 보관 순서 · 보관 실패 무관). docker를 부르지 않는다.
+      - name: Verify blue-green deploy dry-run
+        run: bash deploy/tests/test-deploy-bluegreen.sh
+      # 운영 DB 읽기 · 토스 연결 끊기 줄 도구 계약(읽기 전용 가드 · WSL 가드 T-282). 가짜 aws만 부른다(#1491이 미룬 CI 연결).
+      - name: Verify prod-db-query contract
+        run: bash .claude/scripts/tests/test-prod-db-query.sh
+      - name: Verify prod-unlink-log contract
+        run: bash .claude/scripts/tests/test-prod-unlink-log.sh
       # MySQL 운영 계약 — 필기 사진(BLOB)이 생긴 뒤로 덤프 플래그가 조용히 빠지면 복원할 때에야 드러나고, binlog가 다시 켜지면 디스크가 조용히 찬다.
       # 로컬 수동이면 깨져도 모른다(render-env 선례).
       - name: Verify MySQL backup and binlog contract

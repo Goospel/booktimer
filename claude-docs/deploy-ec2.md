@@ -28,13 +28,13 @@
 |---|---|
 | `deploy/compose.prod.yaml` | 운영 스택 전체 (루트 `compose.yaml`은 로컬 개발용) |
 | `deploy/caddy/Caddyfile` | TLS·라우팅·301·forwarded 헤더 신뢰 경계 (테스트: `deploy/tests/test-caddy-forwarded.sh`) · 접근 로그 가림 — 쿼리 `token`·`code`·`state` 값과 `Referer` 헤더 (테스트: `deploy/tests/test-caddy-log.sh`). ⚠️ **디렉터리(`deploy/caddy/`)째 마운트한다** — 파일 하나를 마운트하면 배포의 rename 교체가 컨테이너에 반영되지 않아 설정 변경이 조용히 죽는다(T-167) |
-| `deploy/deploy-on-ec2.sh` | blue-green 전환 (테스트: `deploy/tests/test-deploy-bluegreen.sh` — CI 밖, 로컬 dry-run) |
+| `deploy/deploy-on-ec2.sh` | blue-green 전환 · 내리는 앱 컨테이너 로그를 `logs/`에 보관(7일) (테스트: `deploy/tests/test-deploy-bluegreen.sh` — CI) |
 | `deploy/render-env.sh` | SSM → `.env`. **SSM 이름 ↔ 앱 환경변수 매핑의 단일 출처** |
 | `deploy/bootstrap-ec2.sh` | 최초 1회 셋업 (docker·스왑·로그로테이션·cron) — 멱등 |
-| `deploy/backup-mysql.sh` | 일일 백업 (테스트: `test-backup-mysql.sh` · `test-backup-restore.sh`) |
+| `deploy/backup-mysql.sh` | 일일 백업 · 7일 지난 배포 로그 보관본 정리 (테스트: `test-backup-mysql.sh` · `test-backup-restore.sh`) |
 | `deploy/health-probe.sh` | uptime 감시가 부르는 판정기 (테스트: `test-health-probe.sh`) |
 | `.claude/scripts/prod-db-query.sh` | 운영 DB 읽기 전용 조회(PC → Run Command). 기본 대상 = 위 `mi-` 노드 |
-| `.claude/scripts/prod-log.sh` | 운영 앱 로그 꺼내기(PC → Run Command · 기본 = WARN·ERROR·예외 첫 줄 · --tail 0 개수만 · --coverage 로그 범위). 시험 test-prod-log.sh(CI) |
+| `.claude/scripts/prod-log.sh` | 운영 앱 로그 꺼내기(PC → Run Command · 기본 = WARN·ERROR·예외 첫 줄 · --tail 0 개수만 · --coverage 로그 범위 · `--archive` 배포 보관본). 시험 test-prod-log.sh(CI) |
 
 ## ③ 배포 경로와 자격
 
@@ -76,16 +76,20 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
 
 ### 운영 로그 — 어디에 있고 어떻게 꺼내나
 
-- **어디**: 앱 = 컨테이너 json-file(10m×3 — `bootstrap-ec2.sh`) · 배포 때 컨테이너와 함께 사라진다(실패 배포 포함). Caddy = caddy 컨테이너 json-file · 크기로만 돈다(배포마다 다시 만들지 않는다).
+- **어디**: 앱 = 컨테이너 json-file(10m×3 — `bootstrap-ec2.sh`) · 배포가 컨테이너를 내릴 때(성공 = 옛 색 · 실패 = 새 색) `/opt/booktimer/logs/<UTC>-<서비스>-<retired|failed>.log.gz`로 남기고 7일 지나면 지운다(배포 때 · 매일 백업 cron). Caddy = caddy 컨테이너 json-file · 크기로만 돈다(배포마다 다시 만들지 않는다).
 - **어떻게**(`.claude/scripts/prod-log.sh` — 원격에서 gzip+base64로 싸서 한글 · CRLF가 깨지지 않는다):
   - `bash .claude/scripts/prod-log.sh --since 15m --tail 0` — 줄 없이 개수만(stderr `END matched=N shown=0 scanned=M`).
   - `bash .claude/scripts/prod-log.sh --since 24h --grep '일반 책 뉴스' --tail 3` — 개인정보 칸이 없는 고정 꼴 줄.
   - `bash .claude/scripts/prod-log.sh --coverage` — 서비스마다 컨테이너 생성 시각 · 가장 오래된 줄 시각 · 로그 바이트(내용 없음).
+  - `bash .claude/scripts/prod-log.sh --archive` — 보관본 목록(이름 · 크기 · 시각, 내용 없음).
+  - `bash .claude/scripts/prod-log.sh --archive <이름> --tail 0` — 그 보관본의 기본 필터 개수(줄 내용은 사용자 확인 뒤).
   - 「응답이 잘렸다」(Run Command 24,000자)면 `--since` · `--grep` · `--tail`로 좁힌다.
 - **하지 말 것**(스크립트 머리 주석 규칙 그대로):
   - `--grep`에 이메일 · 토큰 · 비밀을 넣지 않는다 — base64로 싸도 원격 명령이 Run Command 기록에 30일 남는다.
   - Actions에서 부르지 않는다 — 공개 레포라 로그가 공개된다. 꺼낸 출력의 줄 내용을 PR · 이슈 · 커밋에 붙이지 않는다(`END` 개수 · `--coverage` 시각 · 바이트는 원장에 적어도 된다).
   - 줄 내용(이용자 개인정보가 실릴 수 있다)을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만 — 처리방침의 국외 이전 고지 범위 밖이다(설계 2026-12-09 Q4가 풀릴 때까지). `--tail 0`(개수만) · `--coverage` · 개인정보 칸이 없는 고정 꼴 줄(`일반 책 뉴스` · `toss-auth fail` · `Started BooktimerApplication`)은 된다.
+  - `--archive <이름>`의 줄 내용도 사용자 확인 뒤에만 Claude 대화로 꺼낸다(개수 `--tail 0` · `--archive` 목록 · 고정 꼴 줄은 된다).
+  - 실패 배포 보관본(`…-failed.log.gz`)은 기동 실패 출력이라 설정 값이 찍혔을 수 있다 — 줄 내용은 확인 뒤.
 
 ## ⑤ 재등록 — 노드가 Offline에서 안 돌아올 때
 
@@ -188,7 +192,7 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
   이득이 작다고 판단해 채택하지 않았다.
 - **백업은 논리 덤프뿐**: 복구 입도는 최대 24시간(⑥). 세션 데이터는 백업에 없다.
 - **번들을 제자리에서 키울 수 없다**: 스냅샷 → 큰 번들로 새로 만들기 → 고정 IP를 옮겨 단다(DNS 그대로) → 노드 재등록(⑤).
-- **앱 로그 수명 = 컨테이너 수명**: 배포마다 옛 컨테이너와 함께 사라진다(실패 배포 포함).
+- **앱 로그는 배포 때 보관한다**: 내리는 컨테이너(실패 배포는 새 컨테이너) 로그를 logs/에 gzip으로 남기고 7일 지나면 지운다 — 꺼내기는 prod-log.sh --archive.
 - **Caddy 로그는 크기로만 돈다**: 며칠치가 남았는지는 prod-log.sh --coverage.
 
 ## ⑨ 이력

@@ -250,6 +250,8 @@ class PrivacyControllerTest {
     private static final String PRIVACY_IMMEDIATE_REVISION_2 = "2026-11-18";
     /** 서버 접속 기록 고지의 즉시 시행 개정일(KST) — 처리방침에만 「개정 —」 줄 하나로 있다. 머지일이 바뀌면 privacy 개정 이력과 함께 고친다. */
     private static final String PRIVACY_IMMEDIATE_REVISION_3 = "2026-12-11";
+    /** 배포 보관 7일 고지의 즉시 시행 개정일(KST) — 처리방침에만 「개정 —」 줄 하나로 있다. 머지일이 바뀌면 privacy 개정 이력과 함께 고친다. */
+    private static final String PRIVACY_IMMEDIATE_REVISION_4 = "2026-12-12";
     private static final Pattern KOREAN_DATE = Pattern.compile("\\d+월 \\d+일");
 
     /**
@@ -279,12 +281,13 @@ class PrivacyControllerTest {
             assertThat(html.split(IMMEDIATE_REVISION + " 개정 —", -1)).as(path + " 즉시 시행 개정 줄은 하나").hasSize(2);
             assertThat(html.split(PRIVACY_IMMEDIATE_REVISION_2 + " 개정 —", -1)).as(path + " 문서 PR 개정 줄").hasSize(path.equals("/privacy") ? 2 : 1);
             assertThat(html.split(PRIVACY_IMMEDIATE_REVISION_3 + " 개정 —", -1)).as(path + " 서버 접속 기록 개정 줄").hasSize(path.equals("/privacy") ? 2 : 1);
+            assertThat(html.split(PRIVACY_IMMEDIATE_REVISION_4 + " 개정 —", -1)).as(path + " 배포 보관 개정 줄").hasSize(path.equals("/privacy") ? 2 : 1);
             Matcher d = DATE.matcher(html);
             while (d.find()) {
                 LocalDate date = LocalDate.parse(d.group());
                 if (date.isAfter(prk)) assertThat(date).as(path + " 공지일 뒤 날짜")
                         .isIn(path.equals("/privacy") ? List.of(effective, e2, k2, immediate, LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_2),
-                                                                LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_3))
+                                                                LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_3), LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_4))
                                                       : List.of(effective, e2, k2, immediate));
             }
         }
@@ -593,17 +596,23 @@ class PrivacyControllerTest {
     /**
      * 로그·관측성 1차 사용자 결정(2026-12-09 「처리방침에 서버 로그와 보관 기간을 적는다」). 기록 항목은 deploy/caddy/Caddyfile의 log 블록 ·
      * RequestIdFilter, 보관은 deploy/bootstrap-ec2.sh daemon.json(max-size 10m · max-file 3) — 설정이 바뀌면 5절 문단을 같이 고친다.
+     * 배포 보관본은 deploy/deploy-on-ec2.sh archive_logs와 deploy/backup-mysql.sh의 `find … -mtime +6`(7일) — test-backup-mysql.sh Case 8이 두 줄과 「7일이 지나면」을 함께 잠근다.
      */
     @Test
-    @DisplayName("GET /privacy: 2절 · 3절 · 5절이 서버 접속 기록(IP · 시각 · 주소)과 용량 기준 보관(약 30MB · 꺼낸 기록 최대 30일)을 고지하고, 13절에 그 개정 줄이 있다")
+    @DisplayName("REQ-650 · GET /privacy: 2절 · 3절 · 5절이 서버 접속 기록(IP · 시각 · 주소 · 요청 번호)과 보관(약 30MB · 배포 보관본 7일 · 꺼낸 기록 최대 30일)을 고지하고, 13절에 그 개정 줄이 있다")
     void getPrivacy_disclosesServerAccessLogs() throws Exception {
         String html = squash(render("/privacy"));
         assertThat(between(html, "<h2>2.", "<h2>3.")).contains("<strong>서비스 이용 중 자동으로 생기는 기록</strong>")
-                .contains("접속 IP 주소").contains("비밀번호·로그인 정보·글 본문은 남기지 않습니다");
+                .contains("접속 IP 주소").contains("요청마다 붙는 요청 번호").contains("로그인·회원 탈퇴 때는 계정 번호가")
+                .contains("승인 작업은 로그인 아이디").contains("비밀번호·로그인 정보·글 본문은 남기지 않습니다");
         assertThat(between(html, "<h2>3.", "<h2>4.")).contains("서비스 장애·오류의 원인 확인과 부정 이용 방지(서버 접속 기록)");
-        assertThat(between(html, "<h2>5.", "<h2>6.")).contains("<strong>서버 접속 기록</strong>").contains("약 30MB").contains("최대 30일");
+        assertThat(between(html, "<h2>5.", "<h2>6.")).contains("<strong>서버 접속 기록</strong>").contains("약 30MB").contains("최대 30일")
+                .contains("<strong>7일이 지나면</strong> 배포 때나 매일 새벽 정리에서").contains("늦어도 8일 안에")
+                .contains("서버 접속 기록은 회원 탈퇴와 관계없이 위 기간이 지나야")
+                .doesNotContain("앱 오류 기록은 그때 지워집니다");
         assertThat(between(html, "<h2>13. 처리방침의 변경</h2>", "</section>"))
-                .contains(PRIVACY_IMMEDIATE_REVISION_3 + " 개정 — 2절 · 3절 · 5절 서버 접속 기록(즉시)");
+                .contains(PRIVACY_IMMEDIATE_REVISION_3 + " 개정 — 2절 · 3절 · 5절 서버 접속 기록(즉시)")
+                .contains(PRIVACY_IMMEDIATE_REVISION_4 + " 개정 — 2절 · 5절 서버 접속 기록(요청 번호 · 기록에 계정 번호·로그인 아이디가 남는 경우 · 배포 때 앱 기록 7일 보관)(즉시)");
     }
 
     /** 음성 판정 전용 — 지금도 초록이다. v1 설계의 예시 날짜를 문안에 베껴 넣는 회귀만 잡는다(REQ-74 수동 확인의 자동화). */
