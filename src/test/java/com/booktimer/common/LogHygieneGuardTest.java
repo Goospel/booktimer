@@ -31,7 +31,7 @@ class LogHygieneGuardTest {
     private static final Pattern MESSAGE_CALL = Pattern.compile(
             "[.](toString|getMessage|getLocalizedMessage|getResponseBodyAsString|getResponseBody)[(][)]|String[.]valueOf[(]");
 
-    /** 2026-12-12 origin/main 6152ef30 기준 23파일 35문장. 올리지 않는다 — 줄었으면 출력된 값으로 줄인다. */
+    /** 2026-12-12 origin/main 6152ef30(23파일 36문장)에 이 PR의 ClaudeWritingAssistant 응답 없음 갈래 수정을 반영해 23파일 35문장. 올리지 않는다 — 줄었으면 출력된 값으로 줄인다. */
     private static final Map<String, Integer> BASELINE = Map.ofEntries(
             Map.entry("com/booktimer/ai/AiBudgetService.java", 1),
             Map.entry("com/booktimer/auth/AppleIdentityVerifier.java", 2),
