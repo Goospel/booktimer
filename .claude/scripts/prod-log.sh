@@ -87,7 +87,7 @@ if [ "$ARCHIVE" = 1 ]; then
 fi
 # IP · User-Agent · 프록시 헤더 값을 원격에서 「-」로 바꾼다(Q4 — 꺼낸 줄은 Run Command 기록에 30일 남는다).
 # shortcut: 알려진 칸만 가린다 — 새 헤더가 IP를 실어 오면 여기에 더한다. 클라이언트 힌트(Sec-Ch-Ua*)는 브라우저 종류라 둔다.
-REDACT='s/"(remote_ip|client_ip)": ?"[^"]*"/"\1":"-"/g; s/"(User-Agent|X-Forwarded-For|X-Real-Ip|Forwarded)": ?\[("([^"\\]|\\.)*",? ?)*\]/"\1":["-"]/g; s/([?&](token|code|state)=)[^&" ]*/\1REDACTED/g'   # 끝 식: Caddy 오류 줄은 site log filter를 안 거쳐 쿼리 토큰이 남는다
+REDACT='s/"(remote_ip|client_ip)": ?"[^"]*"/"\1":"-"/g; s/"(User-Agent|X-Forwarded-For|X-Real-Ip|Forwarded)": ?\[("([^"\\]|\\.)*",? ?)*\]/"\1":["-"]/g; s/([?&](token|code|state)=)[^&" ]*/\1REDACTED/g'   # 끝 식: 벨트 — Caddy 오류 · 응답 중단 줄도 전역 log default가 가리지만(REQ-660 · 661) 그 배포 앞 줄과 다음 회귀에 대비해 둔다
 if [ "$CADDY" = 1 ]; then
   CUT=4000   # grep은 자르기 전에 한다(일치엔 영향 없음). status · resp_headers(요청 ID)가 2000자 뒤에 올 수 있어 보이는 꼴만 넓힌다
   RB64="$(printf '%s' "$REDACT" | base64 -w0)"

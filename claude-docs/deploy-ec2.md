@@ -27,7 +27,7 @@
 | 파일 | 역할 |
 |---|---|
 | `deploy/compose.prod.yaml` | 운영 스택 전체 (루트 `compose.yaml`은 로컬 개발용) |
-| `deploy/caddy/Caddyfile` | TLS·라우팅·301·forwarded 헤더 신뢰 경계 (테스트: `deploy/tests/test-caddy-forwarded.sh`) · 접근 로그 가림 — 쿼리 `token`·`code`·`state` 값과 `Referer` 헤더 · 클라이언트가 보낸 `X-Request-Id` (테스트: `deploy/tests/test-caddy-log.sh`). ⚠️ **디렉터리(`deploy/caddy/`)째 마운트한다** — 파일 하나를 마운트하면 배포의 rename 교체가 컨테이너에 반영되지 않아 설정 변경이 조용히 죽는다(T-167) |
+| `deploy/caddy/Caddyfile` | TLS·라우팅·301·forwarded 헤더 신뢰 경계 (테스트: `deploy/tests/test-caddy-forwarded.sh`) · 로그 가림 — 쿼리 `token`·`code`·`state` 값과 `Referer` 헤더 · 클라이언트가 보낸 `X-Request-Id`를 접근 줄과 기본 로거 줄(Caddy가 낸 5xx 오류 줄 · 응답 중단 줄)에서 함께 지운다. 칸은 맨 위 스니펫 `(redact_request)` 한 곳, 전역 `log default`의 이름은 바꾸지 않는다 (테스트: `deploy/tests/test-caddy-log.sh`). ⚠️ **디렉터리(`deploy/caddy/`)째 마운트한다** — 파일 하나를 마운트하면 배포의 rename 교체가 컨테이너에 반영되지 않아 설정 변경이 조용히 죽는다(T-167) |
 | `deploy/deploy-on-ec2.sh` | blue-green 전환 · 내리는 앱 컨테이너 로그를 `logs/`에 보관(7일) (테스트: `deploy/tests/test-deploy-bluegreen.sh` — CI) |
 | `deploy/render-env.sh` | SSM → `.env`. **SSM 이름 ↔ 앱 환경변수 매핑의 단일 출처** |
 | `deploy/bootstrap-ec2.sh` | 최초 1회 셋업 (docker·스왑·로그로테이션·cron) — 멱등 |
