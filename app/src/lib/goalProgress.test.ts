@@ -160,6 +160,22 @@ test('1.7-11 · 서재 연속 막대 — 지난 날 = 보인 연속 − 오늘 �
   expect(streakBars(P({ streak: 30, filled: true }), false)).toEqual({ past: 12, today: 'filled' });
 });
 
+test('1.7-11 · 연속 막대를 실제 goalProgress 값으로 — 서버 연속(끝난 몫으로 오늘을 채웠으면 오늘부터 센다)에서 거꾸로 낸다(리뷰 I-1)', () => {
+  // 홈 머리 연속 표식을 지우며(2026-12-12) gauge.test에서 옮겼다 — 서버 연속과 보일 연속을 따로 넣으면 나올 수 없는 상태를 시험하므로 견본은 goalProgress가 낸 값으로만
+  const HOUR = 3600;
+  const NOW = new Date(2026, 10, 19, 20, 0).getTime();
+  const bars = (ended: number, server: number, running: number | null) =>
+    streakBars(goalProgress({ todayRead: ended, goal: HOUR, activeStartedAt: running === null ? null : NOW - running * 1000, now: NOW, nextMidnight: nextMidnightOf(NOW), goalStreak: server }), running !== null);
+  expect(bars(1920, 12, null)).toEqual({ past: 12, today: 'empty' });
+  expect(bars(1900, 12, 20)).toEqual({ past: 12, today: 'live' });
+  expect(bars(3000, 12, 600)).toEqual({ past: 12, today: 'filled' }); // 측정 중에 처음 채움 — 서버는 어제까지 12 · 보일 연속 13
+  expect(bars(3000, 3, 600).past).toBe(3); // 양성 대조 — 서버가 아직 오늘을 안 셌다
+  expect(bars(HOUR, 3, null)).toEqual({ past: 2, today: 'filled' }); // 끝난 세션으로 채움 — 서버가 오늘부터 3
+  expect(bars(HOUR, 3, 60)).toEqual({ past: 2, today: 'filled' }); // 채운 뒤 다시 측정 — +1 없음
+  expect(bars(HOUR, 1, null)).toEqual({ past: 0, today: 'filled' }); // 첫날 채움
+  expect(bars(HOUR, 13, null).past).toBe(12); // 채운 날 13 → 지난 12(상한과 겹치는 경계)
+});
+
 test('REQ-90 · progressOf — 진행 중 몫은 독서 측정 중일 때만 얹는다(홈 · 서재 같은 입력)', () => {
   const d = (o: Partial<Dashboard>) =>
     ({ todayReadSeconds: 20 * MIN, todayGoalSeconds: 30 * MIN, hasActiveSession: true, activeStartedAt: new Date(at(20)).toISOString(), graph: { goalStreak: 4 }, ...o }) as unknown as Dashboard;
