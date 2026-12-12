@@ -69,6 +69,7 @@ case "$1" in
     case " $* " in
       *" logs "*)
         [ -e "$W/docker-fail" ] && { echo "no such service: app-blue" >&2; exit 1; }
+        [ -e "$W/docker-stderr" ] && echo '{"remote_ip": "203.0.113.99"}' >&2   # 성공 때도 표준오류로 줄을 낸다
         if [ -e "$W/fixture-alt.log" ]; then cat "$W/fixture-alt.log"; else cat "$W/fixture.log"; fi ;;
       *" ps "*) case "${!#}" in app-blue) echo cid-blue ;; caddy) echo cid-caddy ;; esac ;;  # app-green은 없다
     esac ;;
@@ -103,7 +104,7 @@ head -c 200 /dev/zero > "$W/dlogs/cid-caddy.log"
 # ── 도우미 ──────────────────────────────────────────────────────────────────
 CASE=""; BAD=""; RC=""
 reset() {
-  rm -rf "$W/opt" "$W/vartmp" "$W/calls" "$W/docker-calls" "$W/params.json" "$W/out" "$W/err" "$W/rc" "$W/status" "$W/sts-fail" "$W/fakeerr" "$W/send-fail" "$W/docker-fail" "$W/fixture-alt.log"
+  rm -rf "$W/opt" "$W/vartmp" "$W/calls" "$W/docker-calls" "$W/params.json" "$W/out" "$W/err" "$W/rc" "$W/status" "$W/sts-fail" "$W/fakeerr" "$W/send-fail" "$W/docker-fail" "$W/docker-stderr" "$W/fixture-alt.log"
   mkdir -p "$W/opt" "$W/vartmp"; : > "$W/calls"; : > "$W/docker-calls"
   unset FAKE_OUT FAKE_CRLF
 }
@@ -124,6 +125,7 @@ hasnt() { ! grep -qF -- "$2" "$W/$1" 2>/dev/null; }
 nlines() { [ "$(wc -l < "$W/$1" | tr -d ' ')" = "$2" ]; }
 empty_dir() { [ -d "$W/$1" ] && [ -z "$(ls -A "$W/$1")" ]; }
 no_send() { ! grep -q 'send-command' "$W/calls"; }
+maxlen_le() { [ "$(awk '{ if (length > m) m = length } END { print m + 0 }' "$W/$1")" -le "$2" ]; }
 
 # ── REQ-600 ─────────────────────────────────────────────────────────────────
 begin "REQ-600 · 기본 필터로 꺼내 한글 줄을 그대로 낸다"
@@ -397,9 +399,15 @@ end
 # 실 Caddy 줄 꼴(test-caddy-log.sh가 CI run 48740747923에서 찍은 줄 — console · 콜론 뒤 공백 · resp_headers 끝) + 어려운 UA(] · \")
 caddy_fixture() {
   cat > "$W/fixture-alt.log" <<'EOF'
-caddy-1  | 2026/12/11 07:58:50.574 INFO http.log.access.log0 handled request {"request": {"remote_ip": "203.0.113.7", "remote_port": "59306", "client_ip": "203.0.113.7", "proto": "HTTP/1.1", "method": "GET", "host": "booktimer.app", "uri": "/robots.txt", "headers": {"X-Forwarded-For": ["198.51.100.9"], "User-Agent": ["Mozilla/5.0 (X) [FBAN/FBIOS;FBAV/1] \"q\" SECRET-UA"], "Accept": ["*/*"]}}, "status": 200, "resp_headers": {"X-Request-Id": ["0123456789abcdef"], "Server": ["Caddy"]}}
+caddy-1  | 2026/12/11 07:58:50.574 INFO http.log.access.log0 handled request {"request": {"remote_ip": "203.0.113.7", "remote_port": "59306", "client_ip": "203.0.113.7", "proto": "HTTP/1.1", "method": "GET", "host": "booktimer.app", "uri": "/robots.txt", "headers": {"X-Forwarded-For": ["198.51.100.9"], "X-Real-Ip": ["198.51.100.10"], "Forwarded": ["for=198.51.100.11"], "User-Agent": ["Mozilla/5.0 (X) [FBAN/FBIOS;FBAV/1] \"q\" SECRET-UA"], "Accept": ["*/*"]}}, "status": 200, "resp_headers": {"X-Request-Id": ["0123456789abcdef"], "Server": ["Caddy"]}}
 caddy-1  | 2026/12/11 07:58:51.000 INFO http.log.access.log0 handled request {"request": {"remote_ip": "2001:db8::1", "client_ip": "2001:db8::1", "uri": "/other", "headers": {"User-Agent": ["Wget"]}}, "status": 404, "resp_headers": {"X-Request-Id": ["fedcba9876543210"]}}
+{"level":"error","ts":1765439932.0,"logger":"http.log.error.log0","msg":"dial tcp: connection refused","request":{"remote_ip":"203.0.113.8","method":"GET","uri":"/login?token=SECRET-TOK-ERR&x=1"},"status":502}
 EOF
+  # 긴 Accept — 요청 ID(resp_headers)가 2000자 뒤(줄 ≈ 2.3천 자)와 4000자 뒤(≈ 5천 자)에 온다
+  local a2 a4
+  a2="$(printf 'text/html;q=0.9,%.0s' $(seq 1 130))"; a4="$(printf 'text/html;q=0.9,%.0s' $(seq 1 300))"
+  printf 'caddy-1  | 2026/12/11 07:58:53.000 INFO http.log.access.log0 handled request {"request": {"remote_ip": "203.0.113.9", "uri": "/long", "headers": {"Accept": ["%s"]}}, "status": 200, "resp_headers": {"X-Request-Id": ["%s"]}}\n' \
+    "$a2" aaaa1111bbbb2222 "$a4" cccc3333dddd4444 >> "$W/fixture-alt.log"
 }
 
 begin "REQ-622 · --caddy는 --grep 없으면 exit 2이고 보내지 않는다(같은 사례의 --grep을 준 것은 exit 0)"
@@ -418,6 +426,8 @@ need "exit 0" rc_is 0
 need "caddy 서비스를 읽는다" has docker-calls "logs --no-color --since 10m caddy"
 need "IP 없음" hasnt so "203.0.113.7"
 need "XFF 없음" hasnt so "198.51.100.9"
+need "X-Real-Ip 없음" hasnt so "198.51.100.10"
+need "Forwarded 없음" hasnt so "198.51.100.11"
 need "UA 없음" hasnt so "SECRET-UA"
 need "IP 칸은 -" has so '"remote_ip":"-"'
 need "UA 칸은 -" has so '"User-Agent":["-"]'
@@ -441,6 +451,33 @@ caddy_fixture; : > "$W/docker-fail"
 run --caddy --grep x
 need "exit 1" rc_is 1
 need "원천 실패를 알린다" has se "log source failed"
+end
+
+begin "엣지 · --caddy는 2000자 뒤의 요청 ID를 보이고, 4000자 넘는 줄은 4000자에서 자른다"
+caddy_fixture
+run --caddy --grep aaaa1111bbbb2222
+need "exit 0" rc_is 0
+need "2000자 뒤 요청 ID가 보인다" has so "aaaa1111bbbb2222"
+run --caddy --grep cccc3333dddd4444
+need "4000자 넘는 줄도 맞는다(grep은 자르기 전)" has se "END matched=1 shown=1 "
+need "보이는 줄 ≤ 4000자" maxlen_le so 4000
+end
+
+begin "엣지 · --caddy는 docker 표준오류 줄도 가린다(따로 새면 가림을 거치지 않는다)"
+caddy_fixture; : > "$W/docker-stderr"
+run --caddy --grep 'remote_ip'
+need "exit 0" rc_is 0
+need "표준오류 줄 IP 없음" hasnt so "203.0.113.99"
+need "가린 줄은 나온다(양성 대조)" has so '"remote_ip":"-"'
+end
+
+begin "엣지 · --caddy는 쿼리 token · code · state 값을 가린다(Caddy 오류 줄은 site log filter를 안 거친다)"
+caddy_fixture
+run --caddy --grep 'http[.]log[.]error'
+need "exit 0" rc_is 0
+need "토큰 값 없음" hasnt so "SECRET-TOK-ERR"
+need "token=REDACTED" has so "token=REDACTED"
+need "다른 쿼리는 남는다" has so "&x=1"
 end
 
 echo

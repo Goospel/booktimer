@@ -14,7 +14,7 @@
 #   이름 없이 주면 목록(`ls -l` — 이름 · 크기 · 시각, 최근 50, 내용 없음 · `--grep` · `--tail`은 쓰지 않는다), 목록의 이름을 그대로 주면
 #   그 파일을 기본 필터 · `--grep` · `--tail`로 거른다. `--since` · `--coverage`와 함께 쓰지 않는다(exit 2). 없는 이름 · 폴더는 exit 1.
 # `--caddy`는 caddy 서비스 접근 줄을 읽는다 — `--grep` 필수(없으면 exit 2)이고 요청 ID로 준다(IP · UA는 가려져서 맞지 않는다).
-#   원격에서 IP · User-Agent · 프록시 헤더 값을 `-`로 바꾸고 줄은 4000자에서 자른다. `--archive` · `--coverage`와 함께 쓰지 않는다(exit 2).
+#   원격에서 IP · User-Agent · 프록시 헤더 값을 `-`로 바꾸고(쿼리 token · code · state도 가린다 — 오류 줄 대비) 줄은 4000자에서 자른다. `--archive` · `--coverage`와 함께 쓰지 않는다(exit 2).
 # 원격 출력은 「gzip+base64 한 줄 + END 끝 줄」이라 한글 · CRLF가 깨지지 않고(T-186), 끝 줄이 없으면 Run Command가
 #   표준출력 24,000자에서 자른 것이다 → exit 1. 원격 임시 파일은 /var/tmp에 mktemp + trap EXIT(2GB 서버의 tmpfs를 쓰지 않는다).
 #
@@ -87,7 +87,7 @@ if [ "$ARCHIVE" = 1 ]; then
 fi
 # IP · User-Agent · 프록시 헤더 값을 원격에서 「-」로 바꾼다(Q4 — 꺼낸 줄은 Run Command 기록에 30일 남는다).
 # shortcut: 알려진 칸만 가린다 — 새 헤더가 IP를 실어 오면 여기에 더한다. 클라이언트 힌트(Sec-Ch-Ua*)는 브라우저 종류라 둔다.
-REDACT='s/"(remote_ip|client_ip)": ?"[^"]*"/"\1":"-"/g; s/"(User-Agent|X-Forwarded-For|X-Real-Ip|Forwarded)": ?\[("([^"\\]|\\.)*",? ?)*\]/"\1":["-"]/g'
+REDACT='s/"(remote_ip|client_ip)": ?"[^"]*"/"\1":"-"/g; s/"(User-Agent|X-Forwarded-For|X-Real-Ip|Forwarded)": ?\[("([^"\\]|\\.)*",? ?)*\]/"\1":["-"]/g; s/([?&](token|code|state)=)[^&" ]*/\1REDACTED/g'   # 끝 식: Caddy 오류 줄은 site log filter를 안 거쳐 쿼리 토큰이 남는다
 if [ "$CADDY" = 1 ]; then
   CUT=4000   # grep은 자르기 전에 한다(일치엔 영향 없음). status · resp_headers(요청 ID)가 2000자 뒤에 올 수 있어 보이는 꼴만 넓힌다
   RB64="$(printf '%s' "$REDACT" | base64 -w0)"

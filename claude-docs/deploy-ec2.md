@@ -83,15 +83,15 @@ GitHub을 믿는 역할을 새로 만들 땐 같은 꼴로 만든다 — 옛 형
   - `bash .claude/scripts/prod-log.sh --coverage` — 서비스마다 컨테이너 생성 시각 · 가장 오래된 줄 시각 · 로그 바이트(내용 없음).
   - `bash .claude/scripts/prod-log.sh --archive` — 보관본 목록(이름 · 크기 · 시각, 내용 없음).
   - `bash .claude/scripts/prod-log.sh --archive <이름> --tail 0` — 그 보관본의 기본 필터 개수(줄 내용은 사용자 확인 뒤).
-  - `bash .claude/scripts/prod-log.sh --caddy --since 10m --grep '<요청ID>' --tail 0` — Caddy 접근 줄(원격에서 IP · User-Agent를 `-`로 가림, `--grep` 필수). 처음 쓰기 전에 `--coverage`의 caddy `oldest=`가 2026-12-10 이후인지 본다 — W-1 배포(2026-12-09) 앞 줄에는 토큰이 남아 있을 수 있다.
+  - `bash .claude/scripts/prod-log.sh --caddy --since 10m --grep '<요청ID>' --tail 0` — Caddy 접근 줄(원격에서 IP · User-Agent를 `-`로 가림 · 쿼리 `token` · `code` · `state` 값도 가림(오류 줄 대비), `--grep` 필수). 처음 쓰기 전에 `--coverage`의 caddy `oldest=`가 2026-12-10 이후인지 본다 — W-1 배포(2026-12-09) 앞 줄에는 토큰이 남아 있을 수 있다.
   - 「응답이 잘렸다」(Run Command 24,000자)면 `--since` · `--grep` · `--tail`로 좁힌다.
 - **하지 말 것**(스크립트 머리 주석 규칙 그대로):
   - `--grep`에 이메일 · 토큰 · 비밀을 넣지 않는다 — base64로 싸도 원격 명령이 Run Command 기록에 30일 남는다.
   - Actions에서 부르지 않는다 — 공개 레포라 로그가 공개된다. 꺼낸 출력의 줄 내용을 PR · 이슈 · 커밋에 붙이지 않는다(`END` 개수 · `--coverage` 시각 · 바이트는 원장에 적어도 된다).
   - 줄 내용(이용자 개인정보가 실릴 수 있다)을 Claude 대화로 꺼내는 것은 사용자 확인 뒤에만 — 처리방침의 국외 이전 고지 범위 밖이다(설계 2026-12-09 Q4가 풀릴 때까지). `--tail 0`(개수만) · `--coverage` · 개인정보 칸이 없는 고정 꼴 줄(`일반 책 뉴스` · `toss-auth fail` · `Started BooktimerApplication`)은 된다.
   - `--archive <이름>`의 줄 내용도 사용자 확인 뒤에만 Claude 대화로 꺼낸다(개수 `--tail 0` · `--archive` 목록 · 고정 꼴 줄은 된다).
-  - `--caddy`의 줄 내용도 사용자 확인 뒤에만 Claude 대화로 꺼낸다(개수 `--tail 0`은 된다). IP · UA 가림은 블랙리스트라 가린 줄도 내용이다.
   - 실패 배포 보관본(`…-failed.log.gz`)은 기동 실패 출력이라 설정 값이 찍혔을 수 있다 — 줄 내용은 확인 뒤.
+  - `--caddy`의 줄 내용도 사용자 확인 뒤에만 Claude 대화로 꺼낸다(개수 `--tail 0`은 된다). IP · UA 가림은 블랙리스트라 가린 줄도 내용이다.
 
 ## ⑤ 재등록 — 노드가 Offline에서 안 돌아올 때
 
