@@ -1,18 +1,7 @@
-// 홈 계기 정지 그림의 판정(언어 1.7-6 · 7 · 10 · 11 · 1.10 — 시안 G-home.dc.html 395~401 · 427행). 화면 · 부품은 이 결과를 그대로 그린다.
-// 그리는 조건은 goalParts 하나를 따른다 — 안 읽은 날(측정 전 · 1분 미만)엔 today · streak가 없다(REQ-453).
-import { dateLabel } from './format';
-import { type GoalProgress, goalParts, streakBars as barsOf, textChunks } from './goalProgress';
+// 홈 계기 정지 그림의 판정(언어 1.7-6 · 7 · 10 · 1.10 — 연속 표식 1.7-11은 2026-12-12에 홈에서 뺐다 · 시안 G-home.dc.html 395~401 · 427행). 화면 · 부품은 이 결과를 그대로 그린다.
+// 그리는 조건은 goalParts 하나를 따른다 — 안 읽은 날(측정 전 · 1분 미만)엔 today가 없다(REQ-453).
+import { textChunks } from './goalProgress';
 import type { Moment } from './haptics';
-
-type GoalArgs = { progress: GoalProgress; goal: number; measuring: boolean };
-
-const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
-
-/** 홈 머리 날짜 — 「11월 19일 목요일」(dateLabel 꼴 + 요일 · 기기 시간대, REQ-455) */
-export function headerDateLabel(now: number): string {
-  const d = new Date(now);
-  return `${dateLabel(d)} ${WEEKDAY[d.getDay()]}요일`;
-}
 
 /** 다이얼 칸 수(고정 — 언어 1.7-6). 한 칸 = 하루 목표 ÷ 6 */
 const DIAL = 6;
@@ -24,15 +13,6 @@ export function dialSegments(todaySeconds: number, goal: number, measuring: bool
   if (goal <= 0 || (!measuring && todaySeconds < 60)) return null;
   const filled = Math.min(Math.floor((todaySeconds * DIAL) / goal), DIAL); // 곱하고 나눈다 — 목표 ÷ 6의 소수 자리를 피한다
   return Array.from({ length: DIAL }, (_, i) => ({ fill: i < filled ? 'ink' : 'empty', signal: measuring && i === filled }));
-}
-
-/**
- * 홈 연속 표식 — 막대는 서재와 같은 함수(goalProgress.streakBars — 지난 = 보일 연속 − 오늘 채움 · 12개까지)에 숫자 글만 더한다. goalParts().streak가 없으면 null
- * 서버 goalStreak은 끝난 몫으로 오늘을 채웠으면 오늘부터 센다 — 보일 연속에서 거꾸로 내야 막대 수 = 글자 숫자다(리뷰 I-1 · 두 화면이 한 식을 쓰게 합쳤다)
- */
-export function streakBars(p: GoalArgs) {
-  const text = goalParts(p).streak;
-  return text ? { ...barsOf(p.progress, p.measuring), text } : null;
 }
 
 /** 1초 = 8pt · 1분 = 480pt(언어 1.7-7) */
