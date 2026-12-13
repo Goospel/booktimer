@@ -7,6 +7,7 @@ import com.booktimer.blog.QuoteBoxService;
 import com.booktimer.blog.QuoteBoxService.LinkRequest;
 import com.booktimer.book.Book;
 import com.booktimer.security.CurrentUserService;
+import com.booktimer.story.NoteTurns;
 import com.booktimer.story.Story;
 import com.booktimer.story.StoryService;
 import com.booktimer.user.User;
@@ -101,8 +102,9 @@ public class AppMarginApiController {
     public ResponseEntity<MarginView> create(@RequestBody CreateMargin request, Principal principal) {
         User user = currentUserService.resolve(principal);
         Story note = request.link() == null
-                ? storyService.createNote(user, request.bookId(), request.quote(), request.text())
-                : quoteBoxService.hang(user, request.bookId(), request.quote(), request.text(), request.link());
+                ? storyService.createNote(user, request.bookId(), request.quote(), request.text(),
+                        turnsOf(request.turns(), request.unsent()))
+                :quoteBoxService.hang(user, request.bookId(), request.quote(), request.text(), request.link());
         return ResponseEntity.status(HttpStatus.CREATED).body(view(user, note));
     }
 
@@ -111,7 +113,12 @@ public class AppMarginApiController {
     public MarginView edit(@PathVariable Long id, @RequestBody EditMargin request, Principal principal) {
         User user = currentUserService.resolve(principal);
         return view(user, storyService.editNote(user, id, request.quote(), request.text(), request.revision(),
-                request.exported()), false);
+                request.exported(), turnsOf(request.turns(), request.unsent())), false);
+    }
+
+    /** 구조 쓰기는 {@code turns}가 있어야 한다 — {@code turns}가 없는 요청(옛 앱 · 웹)은 {@code unsent}도 무시한다. */
+    private static NoteTurns turnsOf(List<NoteTurns.Turn> turns, String unsent) {
+        return turns == null ? null : new NoteTurns(turns, unsent);
     }
 
     /**
@@ -168,11 +175,12 @@ public class AppMarginApiController {
     /** @param withQuotes 거짓이면 {@code quotes} null — 자동저장 PUT은 박스를 다시 그리지 않는다(RK-02 · B2a REQ-268) */
     private MarginView view(User user, Story s, boolean withQuotes) {
         Book book = s.getBook();
+        NoteTurns turns = s.turns();
         return new MarginView(s.getId(), book == null ? null : book.getId(), book == null ? null : book.getTitle(),
                 s.getQuote(), s.getQuoteSource(), s.getText(), s.getRevision(), QuestionLog.parse(s.getAiLog()),
                 s.getAiUpdatedAt(), aiService.remainingToday(user), writingService.aiConsent(user),
                 s.getExportedAt() != null, s.getCreatedAt(), s.getUpdatedAt(),
-                withQuotes ? quoteBoxService.views(QuoteBox.Owner.NOTE, s.getId(), user) : null);
+                withQuotes ? quoteBoxService.views(QuoteBox.Owner.NOTE, s.getId(), user) : null, turns.turns(), turns.unsent());
     }
 
     /** IAE 문구가 그대로 400 본문(text/plain — 반사 XSS 방지, charset 명시는 한글 깨짐 방지). */
@@ -193,14 +201,20 @@ public class AppMarginApiController {
     /**
      * @param bookId 독서 서재 책 id — 없으면 책 없는 쪽지(C9) · 공부 서재 id는 404
      * @param link   블로그 문장 걸기(B1b) — 옛 JS는 보내지 않는다(없으면 지금과 같은 쪽지)
+     * @param turns  여백 채팅 차례(있으면 {@code text}는 무시하고 이은 글을 저장 · 새 쪽지라 질문 참조는 지워진다) — 옛 앱은 보내지 않는다
+     * @param unsent 아직 안 보낸 입력칸 글 — {@code turns}가 없으면 무시한다
      */
-    public record CreateMargin(Long bookId, String quote, String text, LinkRequest link) {}
+    public record CreateMargin(Long bookId, String quote, String text, LinkRequest link, List<NoteTurns.Turn> turns,
+                               String unsent) {}
 
     /**
      * @param revision 클라가 마지막으로 받은 판 — 서버 값과 다르면 409
      * @param exported 공유 시트가 「보냄」을 돌려줄 때만 true(C8). 래퍼 Boolean — 빠진 요청이 실패하지 않게
+     * @param turns    여백 채팅 차례 — 있으면 {@code text}는 무시하고 이은 글을 저장한다. 없으면 옛 고치기(글이 바뀌면 차례 구조를 버린다 — REQ-704)
+     * @param unsent   아직 안 보낸 입력칸 글 — {@code turns}가 없으면 무시한다
      */
-    public record EditMargin(String quote, String text, int revision, Boolean exported) {}
+    public record EditMargin(String quote, String text, int revision, Boolean exported, List<NoteTurns.Turn> turns,
+                             String unsent) {}
 
     /**
      * 목록 한 줄 — 생각 본문 없이 미리보기만(쪽지가 1만 자까지라 목록이 무거워지지 않게).
@@ -227,9 +241,11 @@ public class AppMarginApiController {
      * @param exported         한 번이라도 내보냈나(C8)
      * @param quotes           이 쪽지에 건 블로그 문장 박스 — label 순(B1b · REQ-207). PUT(자동저장) 응답은 null = 바뀌지 않음 —
      *                         박스를 다시 그리지 않는다(RK-02 · B2a REQ-268). GET · 만들기 · 붙이기 · 빼기 응답만 싣는다
+     * @param turns            여백 채팅 차례 — 질문 글자 없이 {@code questions}의 번호만 가리킨다. 옛 쪽지는 글 전체 한 차례(빈 글이면 [])
+     * @param unsent           아직 안 보낸 입력칸 글 — 옛 쪽지는 ""
      */
     public record MarginView(Long id, Long bookId, String bookTitle, String quote, String quoteSource, String text,
                              int revision, QuestionLog questions, Instant aiUpdatedAt, int aiRemainingToday,
                              boolean aiConsent, boolean exported, Instant createdAt, Instant updatedAt,
-                             List<QuoteBoxView> quotes) {}
+                             List<QuoteBoxView> quotes, List<NoteTurns.Turn> turns, String unsent) {}
 }

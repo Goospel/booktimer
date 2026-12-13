@@ -11,6 +11,7 @@ import com.booktimer.search.UserSearchResult;
 import com.booktimer.security.RateLimitAction;
 import com.booktimer.security.RateLimitService;
 import com.booktimer.user.User;
+import com.booktimer.writing.QuestionLog;
 import com.booktimer.writing.WritingDraftRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -101,11 +102,19 @@ public class StoryService {
     /**
      * 앱 쪽지 만들기({@code POST /api/app/margins}) — 첫 저장 때만 행이 생긴다(빈 행 0 — J6). {@code bookId}가 없으면 책 없는 쪽지(C9).
      *
+     * @param turns 차례 문서(여백 채팅) — 있으면 {@code text}는 무시하고 이은 글을 저장한다 · null이면 옛 만들기
      * @throws ResponseStatusException  429 시간당 상한 · 404 남의 · 없는 · 공부 서재 책
-     * @throws IllegalArgumentException 길이 · 빈 쪽지 · 책 없는 옮긴 문장(→ 400)
+     * @throws IllegalArgumentException 길이 · 빈 쪽지 · 책 없는 옮긴 문장 · 차례 문서 바이트(→ 400)
      */
-    public Story createNote(User author, Long bookId, String quote, String text) {
-        return createNote(author, bookId, quote, text, false);
+    public Story createNote(User author, Long bookId, String quote, String text, NoteTurns turns) {
+        if (turns == null) {
+            return createNote(author, bookId, quote, text, false);
+        }
+        // 새 쪽지엔 라운드가 없다 — 참조는 모두 지워진다(오프라인에서 보낸 차례 — REQ-723). text는 이은 글(REQ-701)
+        NoteTurns n = turns.normalized().withValidRefs(List.of());
+        Story note = createNote(author, bookId, quote, n.text(), false);
+        note.startTurns(n);
+        return note;
     }
 
     /**
@@ -134,11 +143,16 @@ public class StoryService {
      * 앱 쪽지 고치기({@code PUT /api/app/margins/{id}}) — 소유 판정(404)이 검증(400) · 판 대조(409)보다 먼저다.
      *
      * @param exported {@code true}면 처음 한 번만 내보낸 시각을 박는다(C8 · REQ-227)
+     * @param turns    차례 문서(여백 채팅) — null이면 옛 고치기(출시본 · 웹 — {@code Story.edit} REQ-704)
      */
-    public Story editNote(User actor, Long storyId, String quote, String text, int revision, Boolean exported) {
+    public Story editNote(User actor, Long storyId, String quote, String text, int revision, Boolean exported, NoteTurns turns) {
         Story story = note(actor, storyId);
         try {
-            story.edit(quote, text, revision, quoteBoxRepository.existsByOwnerTypeAndOwnerId(QuoteBox.Owner.NOTE, storyId));
+            // 참조는 그 쪽지 기록에 있는 질문만(REQ-703) — 라운드마다 질문 수
+            NoteTurns checked = turns == null ? null : turns.withValidRefs(QuestionLog.parse(story.getAiLog()).rounds().stream()
+                    .map(r -> r.questions().size()).toList());
+            story.edit(quote, text, checked, revision,
+                    quoteBoxRepository.existsByOwnerTypeAndOwnerId(QuoteBox.Owner.NOTE, storyId));
         } catch (Story.StaleMarginException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "다른 기기에서 이 쪽지가 바뀌었어요 — 그쪽을 불러와 주세요");
         }

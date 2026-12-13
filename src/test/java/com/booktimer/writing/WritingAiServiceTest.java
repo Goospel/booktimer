@@ -16,6 +16,7 @@ import com.booktimer.blog.QuoteBoxService;
 import com.booktimer.book.Book;
 import com.booktimer.book.BookRepository;
 import com.booktimer.book.BookStatus;
+import com.booktimer.story.NoteTurns;
 import com.booktimer.story.Story;
 import com.booktimer.story.StoryRepository;
 import com.booktimer.story.StoryService;
@@ -171,7 +172,7 @@ class WritingAiServiceTest {
         QuestionLog log = QuestionLog.parse(d.getAiLog());
         for (int i = 1; i <= n; i++) {
             log = log.append(new QuestionLog.Round(Step.ASK, CONSENT_AT, null, 0,
-                    List.of(new Question("r" + i + "-a?", null), new Question("r" + i + "-b?", null))));
+                    List.of(new Question("r" + i + "-a?", null), new Question("r" + i + "-b?", null)), null));
         }
         d.recordRound(log.toJson(), 0, CONSENT_AT);
         storyRepository.saveAndFlush(d);
@@ -296,7 +297,7 @@ class WritingAiServiceTest {
         try {
             Story d = note(me, true, "처음 쓴 본문입니다");
             given(assistant.ask(anyString())).willAnswer(inv -> {
-                storyService.editNote(me, d.getId(), null, "AI를 기다리는 동안 이어 쓴 본문", 0, null); // 다른 요청의 PUT
+                storyService.editNote(me, d.getId(), null, "AI를 기다리는 동안 이어 쓴 본문", 0, null, null); // 다른 요청의 PUT
                 return answer("어떤 투쟁이었나요?");
             });
 
@@ -562,6 +563,54 @@ class WritingAiServiceTest {
         assertThat(r.bodyChars()).isEqualTo(sentBody.getValue().length()).isEqualTo(body.length());
         assertThat(r.questions()).extracting(Question::text).containsExactly("그날 공기는 어땠나요?");
         assertThat(r.at()).isNotNull();
+    }
+
+    // ── 여백 채팅 — 라운드의 자리 · AI 입력(설계 2026-12-13-margin-owl-chat REQ-706 · 711) ─────────────────
+
+    private static NoteTurns.Turn turn(String text, Integer round, Integer question) {
+        return new NoteTurns.Turn(text, round, question);
+    }
+
+    @Test
+    @DisplayName("REQ-706 · 라운드에 부를 때의 차례 수가 적힌다(빈 차례 포함 · 옛 쪽지는 글이 있으면 1 · 빈 글은 0)")
+    void roundRecordsTurnCount() {
+        User u = user(true);
+        given(assistant.follow(anyString(), anyList(), any(), anyString())).willReturn(answer("왜 그랬나요?"));
+        given(assistant.ask(anyString())).willReturn(answer("무엇이 떠올랐나요?"));
+
+        Story legacy = note(u, true, "옛 쪽지의 글은 차례 문서 없이 한 덩어리로 남아 있습니다. 서른 자를 넘깁니다.");
+        assertThat(aiService.run(u, legacy.getId(), Step.FOLLOW, legacy.getRevision(), null).questions().rounds().get(0).after())
+                .isEqualTo(1);
+
+        Story quoteOnly = note(u, true, null);
+        assertThat(aiService.run(u, quoteOnly.getId(), Step.ASK, quoteOnly.getRevision(), null).questions().rounds().get(0).after())
+                .isZero();
+
+        Story chat = note(u, true, "곧 차례로 바뀔 글");
+        storyService.editNote(u, chat.getId(), null, null, 0, null, new NoteTurns(List.of(
+                turn("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.", null, null), turn("", null, null),
+                turn("세탁소 골목이 아직 그대로였다.", null, null)), ""));
+        assertThat(aiService.run(u, chat.getId(), Step.FOLLOW, 1, null).questions().rounds().get(0).after()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("REQ-711 · FOLLOW의 사용자 글은 이은 글이고 질문 글자가 없다(질문을 이어 붙인 견본은 잡힌다)")
+    void followBodyIsJoinedTextWithoutQuestion() {
+        User u = user(true);
+        Story d = note(u, true, "곧 차례로 바뀔 글");
+        rounds(d, 1); // 질문 "r1-a?" · "r1-b?"
+        storyService.editNote(u, d.getId(), null, null, 0, null, new NoteTurns(List.of(
+                turn("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.", null, null),
+                turn("초등학교 뒤 세탁소 골목이 떠올랐다.", 0, 0)), "아직 안 보낸 글"));
+        ArgumentCaptor<String> sentBody = ArgumentCaptor.forClass(String.class);
+        given(assistant.follow(anyString(), anyList(), any(), sentBody.capture())).willReturn(answer("그 골목엔 누가 있었나요?"));
+
+        aiService.run(u, d.getId(), Step.FOLLOW, 1, "r1-a?");
+
+        String joined = "출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.\n\n초등학교 뒤 세탁소 골목이 떠올랐다.\n\n아직 안 보낸 글";
+        java.util.function.Predicate<String> userWordsOnly = b -> b.equals(joined) && !b.contains("r1-a?");
+        assertThat(userWordsOnly).accepts(sentBody.getValue())
+                .rejects("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.\n\nr1-a?\n\n초등학교 뒤 세탁소 골목이 떠올랐다.\n\n아직 안 보낸 글");
     }
 
     // ── REQ-47 사용자 글은 읽기 전용 ──────────────────────────────────────────

@@ -430,6 +430,25 @@ class FlywayMigrationTest {
                 """, String.class, key.split("[.]")[0], key.split("[.]")[1])).as(key).containsExactlyElementsOf(cols));
     }
 
+    /**
+     * V110 — 여백 채팅의 차례 문서(설계 2026-12-13-margin-owl-chat §5.1). 운영 상한은 서버 바이트 검사(65,535 — MySQL TEXT)가
+     * 맡고, 열은 그 아래 큰 문서를 담아야 한다. NULL = 옛 쪽지.
+     */
+    @Test
+    @DisplayName("REQ-702 · V110 turns_json이 6만 바이트를 담는다(validate 모드) · 기본값은 NULL")
+    void v110_story_turns_json() {
+        User author = userRepository.saveAndFlush(userWithHandle("v110-turns@example.com", "v110turns"));
+        Long id = storyRepository.saveAndFlush(Story.of(author, "차례 문서 열 검증", null, null)).getId();
+        assertThat(jdbcTemplate.queryForObject("SELECT turns_json FROM story WHERE id = ?", String.class, id)).isNull();
+        String big = "{\"turns\":[{\"text\":\"" + "a".repeat(60_000) + "\",\"round\":null,\"question\":null}],\"unsent\":\"\"}";
+
+        jdbcTemplate.update("UPDATE story SET turns_json = ? WHERE id = ?", big, id);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT turns_json FROM story WHERE id = ?", String.class, id)).isEqualTo(big);
+        jdbcTemplate.update("DELETE FROM story WHERE id = ?", id);
+        userRepository.deleteById(author.getId());
+    }
+
     // ── 토스 미니앱(V61) — users.toss_user_key 유니크 + api_token·toss_link_code 스키마↔엔티티 일치 ──
 
     @Test

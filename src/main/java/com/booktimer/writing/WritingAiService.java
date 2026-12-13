@@ -101,7 +101,8 @@ public class WritingAiService {
         if (history.rounds().size() >= ROUNDS_MAX) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이 글에서 받을 수 있는 질문을 모두 받았어요 — 이제 내 글로 이어 가 보세요");
         }
-        String body = note.getText();
+        String body = note.getText(); // 차례를 이은 글 — 질문 글자는 [앞서 받은 질문]에만(REQ-711)
+        int turnsNow = note.turns().size(); // 이 라운드가 채팅에서 놓일 자리(REQ-706 — 빈 차례 포함 · 옛 쪽지는 글이 있으면 1)
         Book book = note.getBook();
         // 지금 쪽지의 건 블로그 문장(label 순) — 다른 쪽지의 박스 · 운영자가 가린 박스는 읽지 않는다(REQ-208 · 처리방침 6-3 :306 · REQ-337)
         List<String> linked = quoteBoxRepository.findByOwnerTypeAndOwnerIdOrderByLabel(QuoteBox.Owner.NOTE, note.getId()).stream()
@@ -160,7 +161,7 @@ public class WritingAiService {
         // ⑩ 다시 읽어 AI 열만 — 그사이 저장된 본문을 보존한다(REQ-19 · 47). 읽기·쓰기가 한 트랜잭션인 것이 요점(그쪽 javadoc).
         budget.add(now, cost);
         QuestionLog next = writingService.recordAiRound(user, storyId,
-                new QuestionLog.Round(step, now, cleanFocus, body.length(), guarded.get().questions()), cost);
+                new QuestionLog.Round(step, now, cleanFocus, body.length(), guarded.get().questions(), turnsNow), cost);
         return new AiView(next, now, usageService.remaining(user, now, Kind.WRITE));
     }
 

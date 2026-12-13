@@ -91,6 +91,96 @@ class StoryTest {
         assertThat(s.getRevision()).isEqualTo(1);
     }
 
+    // ── 여백 채팅 — 차례 문서(설계 2026-12-13-margin-owl-chat · REQ-702 · 704 · 705 · 707) ──────────────
+
+    private static NoteTurns chat(String unsent, String... texts) {
+        return new NoteTurns(java.util.Arrays.stream(texts).map(t -> new NoteTurns.Turn(t, null, null)).toList(), unsent);
+    }
+
+    @Test
+    @DisplayName("REQ-701 · 차례로 고치면 text는 이은 글이고 몸의 text는 무시한다 · turns()가 그 문서를 돌려준다")
+    void edit_withTurnsJoinsText() {
+        User me = author();
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+
+        s.edit(null, "무시될 글", chat(" 아직 ", " 처음 생각 ", "답"), 0, false);
+
+        assertThat(s.getText()).isEqualTo("처음 생각\n\n답\n\n아직");
+        assertThat(s.turns()).isEqualTo(chat("아직", "처음 생각", "답"));
+        assertThat(s.getRevision()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("REQ-704 · 옛 앱이 글을 고치면 차례 구조를 버리고 글은 남긴다")
+    void edit_legacyTextChangeDropsTurns() {
+        User me = author();
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        s.edit(null, null, chat("", "처음 생각", "답"), 0, false);
+
+        s.edit(null, "처음 생각\n\n답 고침", 1); // 출시본 1.3.4 — turns 없이 이은 글을 고쳐 보낸다
+
+        assertThat(s.getText()).isEqualTo("처음 생각\n\n답 고침");
+        assertThat(s.turns()).isEqualTo(NoteTurns.legacy("처음 생각\n\n답 고침"));
+    }
+
+    @Test
+    @DisplayName("REQ-704 · 옛 앱이 옮긴 문장만 고치면 차례 구조를 지킨다")
+    void edit_legacyQuoteOnlyChangeKeepsTurns() {
+        User me = author();
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        s.edit(null, null, chat("남은 글", "처음 생각", "답"), 0, false);
+
+        s.edit("새로 옮긴 문장", "처음 생각\n\n답\n\n남은 글", 1);
+
+        assertThat(s.getQuote()).isEqualTo("새로 옮긴 문장");
+        assertThat(s.turns()).isEqualTo(chat("남은 글", "처음 생각", "답"));
+    }
+
+    @Test
+    @DisplayName("REQ-705 · 옛 쪽지의 turns()는 글 전체 한 차례 · 빈 글은 0개(읽기만 — 문서를 쓰지 않는다)")
+    void turns_legacyNote() {
+        User me = author();
+        Book book = publicBookOf(me);
+
+        assertThat(Story.of(me, "옛 쪽지 글", book, null).turns()).isEqualTo(chat("", "옛 쪽지 글"));
+        assertThat(Story.of(me, "", book, null, "옮긴 문장만").turns()).isEqualTo(chat(""));
+    }
+
+    @Test
+    @DisplayName("REQ-707 · 차례가 모두 비면 지금과 같은 400 문구 · 판 그대로")
+    void edit_allEmptyTurnsIsEmptyNote() {
+        User me = author();
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+
+        assertThatThrownBy(() -> s.edit(null, "몸의 글은 무시된다", chat(" ", "", "\n"), 0, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("옮긴 문장이나 생각을 하나는 적어 주세요");
+        assertThat(s.getRevision()).isZero();
+        assertThat(s.getText()).isEqualTo("처음");
+    }
+
+    @Test
+    @DisplayName("REQ-702 · 제어 문자로 JSON이 65,536바이트면 400(65,535바이트는 된다)")
+    void edit_turnsJsonByteCap() {
+        User me = author();
+        java.util.List<NoteTurns.Turn> turns = new java.util.ArrayList<>(
+                java.util.List.of(new NoteTurns.Turn("\u0001".repeat(10_000), null, null))); // JSON에서 한 글자가 6바이트
+        while (new NoteTurns(turns, "").toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 65_536 - 120) {
+            turns.add(new NoteTurns.Turn("", null, null)); // 빈 차례는 글자 수 0 · 목록엔 남는다
+        }
+        int pad = 65_536 - new NoteTurns(turns, "").toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        NoteTurns over = new NoteTurns(turns, "a".repeat(pad));
+        NoteTurns fits = new NoteTurns(turns, "a".repeat(pad - 1));
+        assertThat(over.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSize(65_536);
+        assertThat(over.text().length()).as("글자 상한 안에서 바이트만 넘는다").isLessThanOrEqualTo(Story.TEXT_MAX);
+
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        assertThatThrownBy(() -> s.edit(null, null, over, 0, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("쪽지가 너무 길어요 — 새 쪽지로 이어 가 주세요");
+        assertThat(s.getRevision()).isZero();
+        s.edit(null, null, fits, 0, false);
+        assertThat(s.turns().unsent()).hasSize(pad - 1);
+    }
+
     @Test
     @DisplayName("of: null·공백만 문장은 거부한다")
     void of_rejectsBlankText() {
