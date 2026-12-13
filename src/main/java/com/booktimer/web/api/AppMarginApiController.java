@@ -104,7 +104,7 @@ public class AppMarginApiController {
         Story note = request.link() == null
                 ? storyService.createNote(user, request.bookId(), request.quote(), request.text(),
                         turnsOf(request.turns(), request.unsent()))
-                :quoteBoxService.hang(user, request.bookId(), request.quote(), request.text(), request.link());
+                : quoteBoxService.hang(user, request.bookId(), request.quote(), request.text(), request.link());
         return ResponseEntity.status(HttpStatus.CREATED).body(view(user, note));
     }
 

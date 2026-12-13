@@ -330,6 +330,25 @@ class AppMarginApiControllerTest {
     }
 
     @Test
+    @DisplayName("REQ-700 · turns 없이 unsent만 온 PUT은 unsent를 무시하고 몸의 글을 저장한다(옛 앱 보호)")
+    void putUnsentWithoutTurnsKeepsBodyText() throws Exception {
+        String token = apiTokenService.issue(register("munsent"));
+        Long id = create(token, note(null, null, "처음"));
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("quote", null);
+        b.put("text", "긴 글 그대로");
+        b.put("revision", 0);
+        b.put("unsent", "x");
+
+        json(put("/api/app/margins/" + id), token, JSON.writeValueAsString(b))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("긴 글 그대로"))
+                .andExpect(jsonPath("$.turns", hasSize(1)))
+                .andExpect(jsonPath("$.turns[0].text").value("긴 글 그대로"))
+                .andExpect(jsonPath("$.unsent").value(""));
+    }
+
+    @Test
     @DisplayName("REQ-700 · POST로 차례가 든 새 쪽지를 만든다(라운드가 없으니 참조는 지워진다)")
     void postWithTurns() throws Exception {
         String token = apiTokenService.issue(register("mturnpost"));
