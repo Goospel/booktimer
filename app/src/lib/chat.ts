@@ -2,28 +2,16 @@
 // 차례 = 보내기 한 번 · unsent = 아직 안 보낸 입력칸 글. 차례에는 질문 글자가 없고 질문 기록의 번호만 있다(R-12 · REQ-221).
 import type { Question, QuestionLog, Round, Step, Turn } from '../api/types';
 import { FOLLOW_MIN_BODY, hasMaterial, ROUNDS_MAX } from './aiStep';
-import { javaStrip } from './marginSave';
+import { javaStrip } from './javaStrip';
+import { type ChatDoc, joinText } from './turns';
 
-export interface ChatDoc {
-  turns: Turn[];
-  unsent: string;
-}
+export { type ChatDoc, chatDoc, joinText, keptTurns, sameTurns } from './turns';
+
 /** 입력칸이 무엇을 쓰나 — 번호 = 지난 차례 */
 export type Target = 'unsent' | 'quote' | number;
 export type ChatItem = { kind: 'turn'; index: number; label: string } | { kind: 'owl'; round: number };
 
 const blank = (s: string) => javaStrip(s) === '';
-
-/** 기기 칸 → 차례 문서. turns가 없으면 옛 칸 — body가 옛 글 전체라 차례 하나(빈 글이면 0개 · 서버 NoteTurns.legacy와 같다). */
-export function chatDoc(slot: { body: string; turns?: Turn[] }): ChatDoc {
-  if (slot.turns === undefined) return { turns: slot.body === '' ? [] : [{ text: slot.body, round: null, question: null }], unsent: '' };
-  return { turns: slot.turns, unsent: slot.body };
-}
-
-/** 쪽지 전체 글 — 서버 NoteTurns.text()와 같은 규칙: 조각마다 strip · 빈 조각 건너뜀 · 빈 줄 하나로 잇는다(REQ-713). */
-export function joinText(d: ChatDoc): string {
-  return [...d.turns.map((x) => x.text), d.unsent].map(javaStrip).filter((s) => s !== '').join('\n\n');
-}
 
 /** 입력칸 글 — unsent · 그 차례 글 · 옮긴 문장. */
 export function typedOf(d: ChatDoc, t: Target, quote: string): string {
@@ -131,24 +119,4 @@ export function nextAi(p: { rounds: number; consent: boolean; offline: boolean; 
 export function composerMax(d: ChatDoc, target: 'unsent' | number, limit: number): number {
   const rest = joinText(withTyped(d, target, ''));
   return Math.max(limit - rest.length - (rest === '' ? 0 : 2), typedOf(d, target, '').length);
-}
-
-/** 엄격한 차례 비교 — 둘 다 없으면 참 · 하나만 없으면 거짓 · 길이 · 글 · 참조가 모두 같아야 참(REQ-722). */
-export function sameTurns(a?: Turn[], b?: Turn[]): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return a.length === b.length && a.every((x, k) => x.text === b[k].text && x.round === b[k].round && x.question === b[k].question);
-}
-
-/**
- * PUT 응답 차례 대조(REQ-722) — 서버가 앞뒤 공백만 걷었거나 기록에 없는 참조를 null로 지운 것이면 보낸 차례를 그대로 둔다
- * (dirty가 되풀이되지 않게). 그 밖에 다르면 서버 차례.
- */
-export function keptTurns(sent: Turn[], server: Turn[]): Turn[] {
-  const same =
-    sent.length === server.length &&
-    sent.every((x, k) => {
-      const s = server[k];
-      return s.text === javaStrip(x.text) && ((s.round === x.round && s.question === x.question) || (s.round === null && s.question === null));
-    });
-  return same ? sent : server;
 }

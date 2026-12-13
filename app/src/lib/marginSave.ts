@@ -2,22 +2,15 @@
 // 「공개 책이에요」 확인 단계는 없다 — 여백은 나만 본다(D1 · REQ-223). 저장은 자동이라 [남기기]도 없다(F1 §8-3).
 import { NetworkError } from '../api/client';
 import type { BookOption, CreateMargin, Dashboard, EditMargin, MarginSummary, MarginView, Turn } from '../api/types';
-import { chatDoc, joinText, keptTurns } from './chat';
 import { isGone, type SaveOutcome, type Slot, shouldDiscard } from './draftSync';
 import { bookSourceLine, buildNoteExport } from './exportText';
 import { dateLabel } from './format';
+import { javaStrip } from './javaStrip';
+import { chatDoc, joinText, keptTurns } from './turns';
+
+export { javaStrip } from './javaStrip';
 
 const has = (s: string | null | undefined) => (s ?? '').trim() !== '';
-
-// Java Character.isWhitespace 집합 — 서버 Story.edit의 String.strip()이 걷는 글자. JS trim()과 다르다:
-// 줄바꿈 없는 공백(U+00A0 · U+2007 · U+202F)과 BOM(U+FEFF)은 남기고, U+001C~U+001F는 걷는다(A1 리뷰 11 — 검증자 JDK 25 실측).
-const JAVA_WS = '[\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000]';
-const JAVA_STRIP = new RegExp(`^${JAVA_WS}+|${JAVA_WS}+$`, 'g');
-
-/** 서버 String.strip()과 같은 결과. */
-export function javaStrip(s: string): string {
-  return s.replace(JAVA_STRIP, '');
-}
 
 /** 자동저장 응답의 생각 — 서버가 앞뒤 공백만 걷은 것이면 보낸 글을 그대로 둔다(「서버와 달라요」 · 영구 dirty를 띄우지 않는다). */
 export function keptBody(sent: string, server: string): string {

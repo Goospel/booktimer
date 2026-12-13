@@ -29,6 +29,7 @@ const FOLLOW = [q('그 골목은 어땠나요?', '세탁소 골목'), q('왜 큰
 test('REQ-712 · 옛 칸은 body가 차례 하나가 되고 첫 편집 뒤에도 옛 글이 turns에 남는다', () => {
   expect(chatDoc({ body: '옛 글 전체\n\n둘째 문단' })).toEqual(doc('', t('옛 글 전체\n\n둘째 문단')));
   expect(chatDoc({ body: '' })).toEqual(doc('')); // 빈 옛 칸 = 차례 0개(서버 NoteTurns.legacy와 같다)
+  expect(chatDoc({ body: ' \n\t ' })).toEqual(doc('')); // 공백뿐인 옛 칸도 0개 — 서버는 strip한 글로 판정한다
   expect(chatDoc({ body: '입력칸 글', turns: [t('보낸 차례')] })).toEqual(doc('입력칸 글', t('보낸 차례'))); // 새 꼴 칸: body = unsent
 
   // 첫 편집: 화면은 칸에 늘 { body: unsent, turns }를 함께 쓴다 — 입력칸 글이 옛 글을 덮지 않는다

@@ -2,7 +2,7 @@
 // 서버가 원본이고, 칸은 서버가 확인하기 전까지의 안전망이다. 저장 요청은 글마다 한 번에 하나(응답 뒤 그사이 바뀌었으면 칸이 dirty로 남는다).
 import { ApiError, failText, margins, NetworkError } from '../api/client';
 import type { CreateMargin, SaveDraft, Turn } from '../api/types';
-import { sameTurns } from './chat';
+import { sameTurns } from './turns';
 
 export interface Slot {
   title: string;

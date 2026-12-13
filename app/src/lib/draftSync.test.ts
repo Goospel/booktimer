@@ -430,5 +430,10 @@ describe('REQ-722 · 칸의 차례 저장 · 대조', () => {
     const a = await startNewNote(kv2, 1, { bookId: 3, quote: '옮긴 문장', text: '처음 생각\n\n쓰는 중', turns, unsent: '쓰는 중', dirty: true });
     await adoptNewNote(kv2, 1, a, 80);
     expect(JSON.parse(kv2.map.get(slotKey(1, 80, 'margin'))!)).toEqual({ title: '옮긴 문장', body: '쓰는 중', turns, focus: null, base: 0, dirty: true });
+
+    // 차례는 있고 unsent가 없는 칸 → body = '' (text로 채우면 이은 글이 입력칸에 들어가 글이 겹친다)
+    const b = await startNewNote(kv2, 1, { bookId: 3, quote: null, text: '처음 생각', turns, dirty: true });
+    await adoptNewNote(kv2, 1, b, 81);
+    expect(JSON.parse(kv2.map.get(slotKey(1, 81, 'margin'))!).body).toBe('');
   });
 });
