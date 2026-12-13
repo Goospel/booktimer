@@ -174,3 +174,10 @@ export function composerMax(d: ChatDoc, target: 'unsent' | number, limit: number
   const rest = joinText(withTyped(d, target, ''));
   return Math.max(limit - rest.length - (rest === '' ? 0 : 2), typedOf(d, target, '').length);
 }
+
+/** 펼친 입력칸 높이(REQ-735 · U-490) = 내용 높이를 44 ~ 156으로 자른 값 · 고치는 중이면 undefined(flex: 1 — REQ-749).
+ * 내용 높이는 onContentSizeChange 값 그대로 — iOS는 위아래 여백(textContainerInset)을 이미 담는다(RCTUITextView contentSize). */
+export function composerHeight(content: number | null, editing: boolean): number | undefined {
+  if (editing) return undefined;
+  return Math.min(Math.max(content ?? 0, 44), 156);
+}

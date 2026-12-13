@@ -8,6 +8,7 @@ import { Pressable, TextInput, type TextInputInstance, useWindowDimensions, View
 import { color, layout, radius, space, stageStyle } from '../theme/tokens';
 import { Icon } from './Icon';
 import { Button, Swap, Txt, useBold, useStacked } from './ui';
+import { composerHeight } from '../lib/chat';
 import { SWAP } from '../lib/motion';
 
 type ComposerProps = {
@@ -83,6 +84,8 @@ export function Composer(p: ComposerProps) {
   const stacked = useStacked();
   const [focused, setFocused] = useState(false);
   const [heardLines, setHeardLines] = useState(0);
+  // 비제어 multiline은 iOS(새 아키텍처)에서 스스로 자라지 않는다(U-490 실기기) — 내용 높이를 받아 높이를 준다. 다시 마운트(key)면 처음 값으로 돌아간다
+  const [contentH, setContentH] = useState<number | null>(null);
   const heardMax = 44 * Math.min(useWindowDimensions().fontScale, 2); // 들은 말 두 줄(aux 15/22 · 큰 글자 상한 2)
   const { locked } = p; // 듣는 중 — 입력칸 잠금은 이 파일 한 곳(REQ-509)
   const editing = p.editing !== null;
@@ -149,6 +152,7 @@ export function Composer(p: ComposerProps) {
           textAlignVertical="top"
           defaultValue={p.initial}
           onChangeText={p.onType}
+          onContentSizeChange={(e) => setContentH(e.nativeEvent.contentSize.height)}
           onSelectionChange={(e) => p.onCaret(e.nativeEvent.selection.end)}
           onFocus={() => {
             setFocused(true);
@@ -157,7 +161,7 @@ export function Composer(p: ComposerProps) {
           onBlur={() => setFocused(false)}
           style={
             open
-              ? [stageStyle('body', { bold }), { color: color.ink, backgroundColor: color.bg2, borderRadius: radius.l, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 }, editing ? { flex: 1 } : { minHeight: layout.hit, maxHeight: 156 }]
+              ? [stageStyle('body', { bold }), { color: color.ink, backgroundColor: color.bg2, borderRadius: radius.l, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 }, { flex: editing ? 1 : undefined, height: composerHeight(contentH, editing) }]
               : [stageStyle('aux', { bold }), { color: color.ink, backgroundColor: color.bg2, borderRadius: PILL / 2, paddingHorizontal: space[4], paddingTop: 9, paddingBottom: 9, minHeight: PILL, maxHeight: PILL }]
           }
         />

@@ -661,6 +661,9 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   // 여백 채팅 PR-3 — 꺼진 단추 힌트는 askButton이 낸다(설계 §6 ②) · 화면은 askButton 한 곳으로 단추를 그린다
   { id: 'REQ-393 꺼진 단추 힌트', rel: join('lib', 'chat.ts'), needle: "hint: '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요'", n: 1, mutant: 'hint: null' },
   { id: 'REQ-393 · 733 · 734 질문 받기 단추 = askButton', rel: NOTE, needle: 'askButton(', n: 1, mutant: 'null && (' },
+  // 기기 확인 U-490 — 비제어 multiline은 iOS에서 스스로 자라지 않았다: 내용 높이를 받아(onContentSizeChange) composerHeight로 높이를 준다
+  { id: 'REQ-735 입력칸 내용 높이 받기', rel: join('components', 'Composer.tsx'), needle: 'onContentSizeChange={(e) => setContentH(e.nativeEvent.contentSize.height)}', n: 1, mutant: '' },
+  { id: 'REQ-735 입력칸 높이 = composerHeight', rel: join('components', 'Composer.tsx'), needle: 'height: composerHeight(contentH, editing)', n: 1, mutant: 'maxHeight: 156' },
   { id: 'REQ-749 고치는 중엔 대화 목록 숨김(마운트 유지)', rel: NOTE, needle: "display: editing ? 'none' : 'flex'", n: 1, mutant: "display: 'flex'" },
   { id: 'REQ-395 떠날 때 loaded(기기 칸으로 연 쪽지도 판정한다)', rel: NOTE, needle: 'loaded: route.noteId === null || serverRef.current !== null || fromDevice.current', n: 1, mutant: 'loaded: route.noteId === null || serverRef.current !== null' },
   { id: 'REQ-395 떠날 때 device', rel: NOTE, needle: 'device: fromDevice.current && serverRef.current === null', n: 1, mutant: 'device: false' },
