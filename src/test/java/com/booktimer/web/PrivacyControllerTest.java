@@ -188,6 +188,15 @@ class PrivacyControllerTest {
     /** 넓어진 AI · 블로그 시행일 — 한 곳({@code WritingService.AI_EXPANDED_EFFECTIVE})에서 읽는다(WritingNoticeDateTest가 두 문서와 대조). */
     private static final String E2 = com.booktimer.writing.WritingService.AI_EXPANDED_EFFECTIVE.toString();
 
+    /**
+     * R-12 개정(블로그 각주 — 올빼미의 질문) 공지일(KST) = PR-4 머지 예정일. 머지가 이 날을 넘기면 두 문서의 「개정 공지」 날짜와 이 값을
+     * 실제 머지일로 고치고, E3 − 이 값 &lt; 31이면 E3({@link LegalLiteralTest#FOOTNOTE_EFFECTIVE})와 두 문서의 E3 자리도 다시 센다.
+     */
+    static final String R12_NOTICE = "2026-12-13";
+
+    /** 블로그 각주 시행일 — 한 곳(LegalLiteralTest)에서 읽는다. */
+    private static final String E3 = LegalLiteralTest.FOOTNOTE_EFFECTIVE;
+
     /** 앱 글쓰기 질문이 보내는 항목 — v1 §5.1 {@code SentItem.privacyLabel} 다섯 개(PR-C의 REQ-43 가드가 코드 쪽에서 다시 잰다). */
     private static final List<String> SENT_ITEM_LABELS = List.of(
             "책의 제목·저자", "여백(옮긴 문장·메모·작성일)", "지금 쓰는 글", "지금 답하는 질문", "이 글에서 앞서 받은 질문");
@@ -264,19 +273,21 @@ class PrivacyControllerTest {
      * 그 날짜 자리(privacy 2절 · 개정 이력, terms 제3조 ② · 개정 이력)와 이 상수를 함께 고친다.
      */
     @Test
-    @DisplayName("R-17 · REQ-200 · 처리방침·약관: 개정 공지일이 PR-K · K2 둘로 같고 각 시행일(E · E2)까지 31일 이상이며, 첫 공지일 뒤의 날짜는 전부 E · E2 · K2 공지일이다(PR-M 즉시 시행 개정일 하나만 예외)")
+    @DisplayName("R-17 · REQ-200 · REQ-738 · 처리방침·약관: 개정 공지일이 PR-K · K2 · R-12 셋으로 같고 각 시행일(E · E2 · E3)까지 31일 이상이며, 첫 공지일 뒤의 날짜는 전부 시행일 · 공지일이다(즉시 시행 개정일만 예외)")
     void legalPages_noticeDateAndEffectiveDateAgree() throws Exception {
         LocalDate immediate = LocalDate.parse(IMMEDIATE_REVISION);
         LocalDate prk = LocalDate.parse(PRK_NOTICE);
         LocalDate k2 = LocalDate.parse(K2_NOTICE);
         LocalDate effective = LocalDate.parse(EFFECTIVE);
         LocalDate e2 = LocalDate.parse(E2);
+        LocalDate r12 = LocalDate.parse(R12_NOTICE);
+        LocalDate e3 = LocalDate.parse(E3);
         for (String path : List.of("/privacy", "/terms")) {
             String html = render(path);
             List<LocalDate> notices = new ArrayList<>();
             Matcher n = NOTICE.matcher(html);
             while (n.find()) notices.add(LocalDate.parse(n.group(1)));
-            assertThat(notices).as(path + " 개정 공지일").containsExactlyInAnyOrder(prk, k2);
+            assertThat(notices).as(path + " 개정 공지일").containsExactlyInAnyOrder(prk, k2, r12);
             assertThat(KOREAN_DATE.matcher(html).find()).as(path + " 「N월 N일」 꼴 날짜").isFalse();
             assertThat(html.split(IMMEDIATE_REVISION + " 개정 —", -1)).as(path + " 즉시 시행 개정 줄은 하나").hasSize(2);
             assertThat(html.split(PRIVACY_IMMEDIATE_REVISION_2 + " 개정 —", -1)).as(path + " 문서 PR 개정 줄").hasSize(path.equals("/privacy") ? 2 : 1);
@@ -287,12 +298,23 @@ class PrivacyControllerTest {
                 LocalDate date = LocalDate.parse(d.group());
                 if (date.isAfter(prk)) assertThat(date).as(path + " 공지일 뒤 날짜")
                         .isIn(path.equals("/privacy") ? List.of(effective, e2, k2, immediate, LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_2),
-                                                                LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_3), LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_4))
-                                                      : List.of(effective, e2, k2, immediate));
+                                                                LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_3), LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_4), r12, e3)
+                                                      : List.of(effective, e2, k2, immediate, r12, e3));
             }
         }
         assertThat(ChronoUnit.DAYS.between(prk, effective)).as("E − PR-K 공지일").isGreaterThanOrEqualTo(31);
         assertThat(ChronoUnit.DAYS.between(k2, e2)).as("E2 − K2 공지일").isGreaterThanOrEqualTo(31);
+        assertThat(ChronoUnit.DAYS.between(r12, e3)).as("E3 − R-12 공지일").isGreaterThanOrEqualTo(31);
+    }
+
+    @Test
+    @DisplayName("REQ-738 · 처리방침·약관: 개정 이력 맨 위(첫 legal-date 줄)가 R-12 개정 공지(블로그 각주 — 올빼미의 질문, E3 시행) 줄이다")
+    void legalPages_footnoteNoticeLines() throws Exception {
+        String firstDate = "<p class=\"legal-date\">";
+        assertThat(between(between(squash(render("/privacy")), "<h2>13. 처리방침의 변경</h2>", "</section>"), firstDate, "</p>"))
+                .isEqualTo(firstDate + R12_NOTICE + " 개정 공지 — 2절 · 4절 · 5절 · 6-3절 블로그 각주(올빼미의 질문)의 수집 · 공개 · 보관(" + E3 + " 시행)");
+        assertThat(between(squash(render("/terms")), firstDate, "</p>"))
+                .isEqualTo(firstDate + R12_NOTICE + " 개정 공지 — 제11조 · 제12조 블로그 각주(올빼미의 질문)의 공개 · AI 표시(" + E3 + " 시행)");
     }
 
     @Test
