@@ -575,10 +575,10 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 - **PR**(머지 순서: PR-1 → U-500 · U-501 → PR-2 → PR-3 · PR-4는 독립 · PR-5 → PR-6은 블로그 차수):
   | PR | 범위 | 상태 |
   |---|---|---|
-  | PR-1 | 서버 차례 저장 — V110 `story.turns_json` · `NoteTurns` · 앱 API `turns` · `unsent` · 라운드 `after` | ✅ PR 올림(머지 = 운영 배포 · 배포 뒤 U-500 · U-501) |
-  | PR-2 | 앱 차례 모델(`lib/chat.ts` · `draftSync` · `marginSave`) | 대기 |
+  | PR-1 | 서버 차례 저장 — V110 `story.turns_json` · `NoteTurns` · 앱 API `turns` · `unsent` · 라운드 `after` | ✅ 2026-12-13 머지 · 배포 — U-500 · U-501 ✅ |
+  | PR-2 | 앱 차례 모델(`lib/chat.ts` · `draftSync` · `marginSave`) — 화면은 아직 차례를 쓰지 않는다(보이는 변화 0) | ✅ 2026-12-13 PR 올림 |
   | PR-3 | 앱 채팅 화면(`Composer` · `OwlTurn` · `ChatTurns`) — 실기기 U-490 ~ 499 · 506 · 507 | 대기 |
-  | PR-4 | R-12 개정 · 약관 · 처리방침(시행 = 공지 + 31일) | 대기 |
+  | PR-4 | R-12 개정 · 약관 · 처리방침(시행 = 공지 + 31일) | ✅ 2026-12-13 머지 · 배포(2027-01-15 시행) — U-503 ✅ |
   | PR-5 · PR-6 | 서버 블로그 각주 · 앱 · 웹 각주 그리기 | 블로그 차수(A4 · A3 · WEB1) |
 
 **앱 UI 전체 개편 (2026-11-19 사용자 결정 · 구현 계획 승인 2026-11-20 — PR U0 ~ U9)**
