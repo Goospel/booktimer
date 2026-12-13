@@ -127,7 +127,7 @@ class LegalLiteralTest {
     }
 
     @Test
-    @DisplayName("REQ-85 · REQ-738 · 처리방침·약관의 그 절·조 안에 블로그 각주(올빼미의 질문)의 수집·공개·보관·AI 표시 문장과 시행일이 있고, 그 절·조 안에 그 절·조 안에 카카오·구글 식별자·Expo·같은 이메일·처음 로그인한 구글 계정·구글 워크스페이스 주소·구글로 다시 확인·아이패드 문장이 있고 옛 문장 「만 전달받아」가 없으며 지키는 줄 넷이 그대로다(뺀 픽스처·다른 조 픽스처·옛 문장 픽스처는 그 이름을 돌려준다)")
+    @DisplayName("REQ-85 · REQ-738 · 처리방침·약관의 그 절·조 안에 블로그 각주(올빼미의 질문)의 수집·공개·보관·AI 표시 문장과 시행일이 있고, 그 절·조 안에 카카오·구글 식별자·Expo·같은 이메일·처음 로그인한 구글 계정·구글 워크스페이스 주소·구글로 다시 확인·아이패드 문장이 있고 옛 문장 「만 전달받아」가 없으며 지키는 줄 넷이 그대로다(뺀 픽스처·다른 조 픽스처·옛 문장 픽스처는 그 이름을 돌려준다)")
     void legalLiteralsInTheirSections() throws IOException {
         String privacy = template("privacy.html");
         String terms = template("terms.html");
