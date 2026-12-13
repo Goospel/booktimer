@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.DynamicUpdate;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Set;
 
@@ -111,6 +112,13 @@ public class Story extends BaseTimeEntity {
     @Column(name = "ai_log", length = AI_LOG_MAX)
     private String aiLog;
 
+    /**
+     * 여백 채팅의 차례 문서({@link NoteTurns} JSON — V110) — 없으면 null(옛 쪽지). {@code ai_log}와 같은 꼴이다(@Lob은 H2 validate에서
+     * 깨진다 — V104 주석). 길이 값은 H2 DDL용이고 운영 상한은 바이트 검사({@link NoteTurns#JSON_MAX_BYTES})가 맡는다.
+     */
+    @Column(name = "turns_json", length = NoteTurns.JSON_MAX_BYTES)
+    private String turnsJson;
+
     @Column(name = "ai_updated_at")
     private Instant aiUpdatedAt;
 
@@ -206,11 +214,31 @@ public class Story extends BaseTimeEntity {
 
     /** @param linked 이 쪽지에 건 블로그 문장(박스)이 있다 — 있으면 옮긴 문장 · 생각이 다 비어도 받는다(REQ-207). */
     public void edit(String quote, String text, int expectedRevision, boolean linked) {
+        edit(quote, text, null, expectedRevision, linked);
+    }
+
+    /**
+     * 차례 문서로 고친다(여백 채팅 — 설계 2026-12-13-margin-owl-chat §5.2). {@code turns}가 있으면 {@code text}는 무시하고 이은 글
+     * ({@link NoteTurns#text()})을 저장한다. {@code turns}가 null이면 옛 고치기(출시본 · 웹) — 글이 바뀌면 차례 구조를 버린다(글은
+     * 그대로 — REQ-704), 같으면(옮긴 문장만 고침) 구조를 지킨다.
+     *
+     * @throws IllegalArgumentException 위 길이 · 빈 쪽지 · 출처에 더해 차례 문서가 {@value NoteTurns#JSON_MAX_BYTES}바이트를 넘으면(REQ-702)
+     */
+    public void edit(String quote, String text, NoteTurns turns, int expectedRevision, boolean linked) {
         if (expectedRevision != this.revision) {
             throw new StaleMarginException(expectedRevision, this.revision);
         }
         String nextQuote = normalizeQuote(quote, book != null || quoteSource != null);
-        String nextText = normalizeText(text);
+        String nextText;
+        String nextJson;
+        if (turns == null) {
+            nextText = normalizeText(text);
+            nextJson = nextText.equals(this.text) ? this.turnsJson : null;
+        } else {
+            NoteTurns n = turns.normalized();
+            nextText = normalizeText(n.text());
+            nextJson = turnsJsonOf(n);
+        }
         if (nextText.isEmpty() && nextQuote == null && aiLog == null && !linked) {
             throw new IllegalArgumentException("옮긴 문장이나 생각을 하나는 적어 주세요");
         }
@@ -219,7 +247,33 @@ public class Story extends BaseTimeEntity {
         }
         this.quote = nextQuote;
         this.text = nextText;
+        this.turnsJson = nextJson;
         this.revision++;
+    }
+
+    /**
+     * 새 쪽지의 차례 문서 — {@code of}가 {@code text}를 이 문서의 이은 글로 만든 직후에만 부른다({@code StoryService.createNote}).
+     * 문서는 정리된(normalized) 것이어야 한다 — 이은 글이 {@code text}와 같아야 {@link #turns()}가 읽는다.
+     */
+    void startTurns(NoteTurns normalized) {
+        this.turnsJson = turnsJsonOf(normalized);
+    }
+
+    /**
+     * 읽을 때의 차례 — 문서가 없거나 · 깨졌거나 · 이은 글이 {@code text}와 어긋나면(되돌린 서버가 글만 고친 경우) 옛 쪽지처럼 글 전체를
+     * 차례 하나로 본다(REQ-705). DB에 쓰지 않는다.
+     */
+    public NoteTurns turns() {
+        NoteTurns t = NoteTurns.parse(turnsJson);
+        return t != null && t.text().equals(text) ? t : NoteTurns.legacy(text);
+    }
+
+    private static String turnsJsonOf(NoteTurns normalized) {
+        String json = normalized.toJson();
+        if (json.getBytes(StandardCharsets.UTF_8).length > NoteTurns.JSON_MAX_BYTES) {
+            throw new IllegalArgumentException("쪽지가 너무 길어요 — 새 쪽지로 이어 가 주세요");
+        }
+        return json;
     }
 
     /** AI 한 라운드 저장 — AI 열만 바꾼다(생각·옮긴 문장·판은 그대로 — v1 REQ-47). */

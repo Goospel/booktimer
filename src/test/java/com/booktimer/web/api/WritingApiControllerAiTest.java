@@ -98,7 +98,7 @@ class WritingApiControllerAiTest {
     }
 
     @Test
-    @DisplayName("REQ-47 · REQ-221 · /ai 응답 JSON에 본문(text·body)·title·revision 키가 없다")
+    @DisplayName("REQ-47 · REQ-221 · REQ-710 · /ai 응답 JSON에 본문(text·body)·title·revision · 차례(turns · unsent) 키가 없다")
     void aiViewHasNoBody() throws Exception {
         given(assistant.ask(anyString())).willReturn(ok());
 
@@ -107,7 +107,7 @@ class WritingApiControllerAiTest {
         JsonNode json = JsonMapper.builder().build().readTree(res);
         List<String> keys = new ArrayList<>(json.propertyNames());
         assertThat(keys).containsExactlyInAnyOrder("questions", "aiUpdatedAt", "aiRemainingToday")
-                .doesNotContain("body", "text", "quote", "title", "revision");
+                .doesNotContain("body", "text", "quote", "title", "revision", "turns", "unsent");
         assertThat(json.path("questions").path("rounds").get(0).path("questions").get(0).path("text").asString())
                 .isEqualTo("어떤 투쟁이었나요?");
         assertThat(json.path("aiRemainingToday").asInt()).isEqualTo(Kind.WRITE.max() - 1);
