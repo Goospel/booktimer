@@ -74,9 +74,9 @@ class LegalLiteralTest {
             new Rule("terms 제3조 ④ · 구글로 다시 확인", false, s -> article3Item(s, 4), "구글로 다시 확인", true),
             new Rule("terms 제3조 ④ · 구글 워크스페이스 주소", false, s -> article3Item(s, 4), "구글 워크스페이스 주소", true),
             // REQ-738 — 블로그 각주(올빼미의 질문): 글쓴이가 고른 것만(Q4 기본 끔) 공개 · AI 표시 · 글과 함께 보관
-            new Rule("terms 제11조 ⑤ · 각주로 넣기로 고른 올빼미의 질문", false, s -> between(s, "<h2>제11조", "<h2>제12조"),
+            new Rule("terms 제11조 · 각주로 넣기로 고른 올빼미의 질문", false, s -> between(s, "<h2>제11조", "<h2>제12조"),
                     "(" + FOOTNOTE_EFFECTIVE + " 시행) 글쓴이가 올리기 전에 각주로 넣기로 고른 「올빼미의 질문」(그 글을 쓰며 받은 AI 질문)은 읽는 화면에도 보입니다", true),
-            new Rule("terms 제11조 ⑥ · 각주로 넣은 질문의 AI 표시", false, s -> between(s, "<h2>제11조", "<h2>제12조"),
+            new Rule("terms 제11조 · 각주로 넣은 질문의 AI 표시", false, s -> between(s, "<h2>제11조", "<h2>제12조"),
                     "(" + FOOTNOTE_EFFECTIVE + " 시행) 각주로 넣은 질문에는 AI가 만든 것이라는 표시가 붙으며", true),
             new Rule("terms 제12조 ① · 인용하거나 각주로 넣기로 고른 부분만", false, terms12(),
                     "블로그 글에 인용하거나 (" + FOOTNOTE_EFFECTIVE + " 시행) 각주로 넣기로 고른 부분만 공개됩니다", true),
@@ -87,6 +87,12 @@ class LegalLiteralTest {
             new Rule("privacy 4절 · 옛 문장 「인용한 부분만 공개」 없음", true, privacy4(), "블로그 글에 인용한 부분만 공개됩니다", false),
             new Rule("privacy 5절 · 각주로 넣은 질문은 글과 함께 파기", true, s -> between(s, "<h2>5.", "<h2>6."),
                     "다만 (" + FOOTNOTE_EFFECTIVE + " 시행) 블로그 글에 각주로 넣은 질문은 그 글의 일부로 남아, 그 글을 지우거나 회원 탈퇴할 때 파기합니다", true),
+            new Rule("privacy 6-3절 · 각주로 넣은 질문은 글과 함께 파기", true, s -> between(s, "<h2>6-3.", "<h2>6-4."),
+                    "(" + FOOTNOTE_EFFECTIVE + " 시행) 블로그 글에 각주로 넣은 질문은 그 글의 일부로 남아 그 글을 지우거나 회원 탈퇴할 때 파기합니다(5절)", true),
+            new Rule("privacy 2절 · 블로그 글에 넣은 각주", true, privacy2(),
+                    "(" + FOOTNOTE_EFFECTIVE + " 시행) 글에 넣은 각주(올빼미의 질문과 받은 날짜)", true),
+            new Rule("privacy 4절 · 각주 질문에 다른 쪽지 문장이 들 수 있음", true, privacy4(),
+                    "각주로 넣은 질문에는 같은 책의 다른 쪽지 문장이 따옴표째 들어 있을 수 있습니다", true),
             // 지키는 줄 — 11/23 시행 공지와 그 조각들은 이 PR이 한 글자도 바꾸지 않는다
             new Rule("지키는 줄 · privacy 6-3절 시행일", true, s -> between(s, "<h2>6-3.", "<h2>6-4."), "시행: 2026-11-23", true),
             new Rule("지키는 줄 · privacy 10-21 개정 공지", true, s -> s,
@@ -121,7 +127,7 @@ class LegalLiteralTest {
     }
 
     @Test
-    @DisplayName("REQ-85 · 처리방침·약관의 그 절·조 안에 카카오·구글 식별자·Expo·같은 이메일·처음 로그인한 구글 계정·구글 워크스페이스 주소·구글로 다시 확인·아이패드 문장이 있고 옛 문장 「만 전달받아」가 없으며 지키는 줄 넷이 그대로다(뺀 픽스처·다른 조 픽스처·옛 문장 픽스처는 그 이름을 돌려준다)")
+    @DisplayName("REQ-85 · REQ-738 · 처리방침·약관의 그 절·조 안에 블로그 각주(올빼미의 질문)의 수집·공개·보관·AI 표시 문장과 시행일이 있고, 그 절·조 안에 그 절·조 안에 카카오·구글 식별자·Expo·같은 이메일·처음 로그인한 구글 계정·구글 워크스페이스 주소·구글로 다시 확인·아이패드 문장이 있고 옛 문장 「만 전달받아」가 없으며 지키는 줄 넷이 그대로다(뺀 픽스처·다른 조 픽스처·옛 문장 픽스처는 그 이름을 돌려준다)")
     void legalLiteralsInTheirSections() throws IOException {
         String privacy = template("privacy.html");
         String terms = template("terms.html");

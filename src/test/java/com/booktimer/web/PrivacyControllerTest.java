@@ -273,7 +273,7 @@ class PrivacyControllerTest {
      * 그 날짜 자리(privacy 2절 · 개정 이력, terms 제3조 ② · 개정 이력)와 이 상수를 함께 고친다.
      */
     @Test
-    @DisplayName("R-17 · REQ-200 · 처리방침·약관: 개정 공지일이 PR-K · K2 둘로 같고 각 시행일(E · E2)까지 31일 이상이며, 첫 공지일 뒤의 날짜는 전부 E · E2 · K2 공지일이다(PR-M 즉시 시행 개정일 하나만 예외)")
+    @DisplayName("R-17 · REQ-200 · REQ-738 · 처리방침·약관: 개정 공지일이 PR-K · K2 · R-12 셋으로 같고 각 시행일(E · E2 · E3)까지 31일 이상이며, 첫 공지일 뒤의 날짜는 전부 시행일 · 공지일이다(즉시 시행 개정일만 예외)")
     void legalPages_noticeDateAndEffectiveDateAgree() throws Exception {
         LocalDate immediate = LocalDate.parse(IMMEDIATE_REVISION);
         LocalDate prk = LocalDate.parse(PRK_NOTICE);
@@ -308,12 +308,13 @@ class PrivacyControllerTest {
     }
 
     @Test
-    @DisplayName("REQ-738 · 처리방침·약관: 개정 이력 맨 위에 R-12 개정 공지(블로그 각주 — 올빼미의 질문, E3 시행) 줄이 있다")
+    @DisplayName("REQ-738 · 처리방침·약관: 개정 이력 맨 위(첫 legal-date 줄)가 R-12 개정 공지(블로그 각주 — 올빼미의 질문, E3 시행) 줄이다")
     void legalPages_footnoteNoticeLines() throws Exception {
-        assertThat(between(squash(render("/privacy")), "<h2>13. 처리방침의 변경</h2>", "</section>"))
-                .contains(R12_NOTICE + " 개정 공지 — 4절 · 5절 블로그 각주(올빼미의 질문)의 공개 · 보관(" + E3 + " 시행)");
-        assertThat(squash(render("/terms")))
-                .contains(R12_NOTICE + " 개정 공지 — 제11조 · 제12조 블로그 각주(올빼미의 질문)의 공개 · AI 표시(" + E3 + " 시행)");
+        String firstDate = "<p class=\"legal-date\">";
+        assertThat(between(between(squash(render("/privacy")), "<h2>13. 처리방침의 변경</h2>", "</section>"), firstDate, "</p>"))
+                .isEqualTo(firstDate + R12_NOTICE + " 개정 공지 — 2절 · 4절 · 5절 · 6-3절 블로그 각주(올빼미의 질문)의 수집 · 공개 · 보관(" + E3 + " 시행)");
+        assertThat(between(squash(render("/terms")), firstDate, "</p>"))
+                .isEqualTo(firstDate + R12_NOTICE + " 개정 공지 — 제11조 · 제12조 블로그 각주(올빼미의 질문)의 공개 · AI 표시(" + E3 + " 시행)");
     }
 
     @Test
