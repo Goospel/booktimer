@@ -28,20 +28,21 @@ test('REQ-39 · 동의 시트(ConsentSheet)는 제목과 항목 전부를 상수
   expect(sheetRendersAll(cut)[2]).toBe(true); // 양성 대조
 });
 
-// 질문을 그리는 두 파일만 본다 — 설정 탭 빌드 줄은 정당하게 selectable이다(사양 §3).
-const COMPONENTS = ['QuestionSheet', 'QuestionBand'].map((n) => ({
+// 질문을 그리는 파일만 본다 — 설정 탭 빌드 줄은 정당하게 selectable이다(사양 §3).
+// 여백 채팅 PR-3 — 띠 · 질문 시트가 없어지고 질문은 올빼미 차례(OwlTurn)만 그린다(REQ-727 — 함수 본문 단위는 forbidden.test)
+const COMPONENTS = ['OwlTurn'].map((n) => ({
   name: n,
   text: readFileSync(resolve(__dirname, '..', 'components', `${n}.tsx`), 'utf8'),
 }));
 const BADGE = /<AiBadge\b/;
 const COPY = /<\w+[^>]*\sselectable\b|\bClipboard\.\w|['"]expo-clipboard['"]/;
 
-test('REQ-39 · AI 결과를 그리는 컴포넌트(QuestionSheet·QuestionBand)는 AiBadge를 포함한다', () => {
+test('REQ-39 · AI 결과를 그리는 컴포넌트(OwlTurn)는 AiBadge를 포함한다', () => {
   for (const c of COMPONENTS) expect([c.name, BADGE.test(c.text)]).toEqual([c.name, true]);
   expect(BADGE.test(COMPONENTS[0].text.replace(/<AiBadge\b/g, '<Badge'))).toBe(false); // 양성 대조
 });
 
-test('REQ-47 · 질문을 그리는 컴포넌트(QuestionSheet·QuestionBand)에 글자 선택·복사 길이 없다(심은 픽스처는 잡힌다)', () => {
+test('REQ-47 · 질문을 그리는 컴포넌트(OwlTurn)에 글자 선택·복사 길이 없다(심은 픽스처는 잡힌다)', () => {
   for (const c of COMPONENTS) expect([c.name, COPY.test(c.text)]).toEqual([c.name, false]);
   expect(COPY.test('<Txt v="Q1" selectable>{q.text}</Txt>')).toBe(true);
   expect(COPY.test("import * as Clipboard from 'expo-clipboard';")).toBe(true);

@@ -120,14 +120,4 @@ export interface NoteAiInput {
 
 /** 지금 쪽지에 읽을 것이 있다(J98) — 옮긴 문장 ∨ 생각(showsThought — 서버 NO_THOUGHT) ∨ 건 문장 박스. 책 유무 · 다른 쪽지 수는 보지 않는다. */
 export const hasMaterial = (p: Omit<NoteAiInput, 'rounds'>) => (p.quote ?? '').trim() !== '' || showsThought(p.thought) || p.boxes > 0;
-
-/** 아래 막대 검정 알약 — busy는 화면이 얹는다. 꼬리 질문 30자는 서버 strip()처럼 앞뒤 공백을 뺀 길이. */
-export function aiButton(p: NoteAiInput): {
-  step: Step;
-  label: '질문 받기' | '꼬리 질문';
-  disabled: boolean;
-} {
-  const full = p.rounds >= ROUNDS_MAX;
-  if (p.rounds === 0) return { step: 'ASK', label: '질문 받기', disabled: full || !!p.offline || !hasMaterial(p) };
-  return { step: 'FOLLOW', label: '꼬리 질문', disabled: full || p.thought.trim().length < FOLLOW_MIN_BODY };
-}
+// 아래 막대 AI 단추(aiButton)는 여백 채팅 PR-3에서 chat.askButton으로 옮겼다(설계 2026-12-13 §5.4).

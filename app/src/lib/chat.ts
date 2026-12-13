@@ -115,6 +115,54 @@ export function nextAi(p: { rounds: number; consent: boolean; offline: boolean; 
   return p.text.trim().length >= FOLLOW_MIN_BODY ? { step: 'FOLLOW' } : { reason: 'short' };
 }
 
+/** 보내기 켜짐(REQ-731) — 보통 입력칸에 글이 있고 기다리는 중이 아닐 때만. 고치는 중엔 보내기가 없다. */
+export function canSend(p: { typed: string; waiting: boolean; target: Target }): boolean {
+  return p.target === 'unsent' && !p.waiting && !blank(p.typed);
+}
+
+/** 입력칸 위 남은 횟수 알림(REQ-732) — 쪽지 상한이 하루 몫보다 먼저다. */
+export function noticeFor(p: { rounds: number; remainingToday: number }): string | null {
+  if (p.rounds >= ROUNDS_MAX) return '이 쪽지에서 받을 질문을 다 받았어요 — 이제 이어 쓰기만 돼요';
+  if (p.rounds >= ROUNDS_MAX - 2) return `올빼미가 ${ROUNDS_MAX - p.rounds}번 더 물을 수 있어요`;
+  if (p.remainingToday <= 3) return `오늘 올빼미에게 ${p.remainingToday}번 더 물을 수 있어요`;
+  return null;
+}
+
+/**
+ * 「질문 받기」 단추(REQ-733 · 734 — aiStep.aiButton을 대신한다). 입력칸이 비었고 마지막 항목이 내 차례이거나, 차례 0 · 라운드 0에 옮긴 문장만 있을 때.
+ * 동의가 없으면 켜진다(동의 시트로) — 단 동의해도 못 부르는 단계(30자 미만 등)면 그 이유를 보인다. 8번이면 단추 없음(알림 줄이 말한다).
+ */
+export function askButton(
+  d: ChatDoc,
+  rounds: Round[],
+  p: Parameters<typeof nextAi>[0] & { typed: string },
+): { label: '질문 받기' | '꼬리 질문 받기'; enabled: boolean; hint: string | null } | null {
+  if (!blank(p.typed) || p.rounds >= ROUNDS_MAX) return null;
+  const last = chatItems(d, rounds).at(-1);
+  const quoteOnly = d.turns.length === 0 && p.rounds === 0 && (p.quote ?? '').trim() !== '';
+  if (last?.kind !== 'turn' && !quoteOnly) return null;
+  const label = p.rounds === 0 ? '질문 받기' : '꼬리 질문 받기';
+  const n = nextAi({ ...p, consent: true }); // 동의는 단추가 시트로 받는다 — 그 밖의 이유만 본다
+  if ('step' in n) return { label, enabled: true, hint: null };
+  if (n.reason === 'offline') return { label, enabled: false, hint: '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요' };
+  if (n.reason === 'short') return { label, enabled: false, hint: '생각을 한두 문장 더 보내면 올빼미가 이어서 물어요' };
+  return { label, enabled: false, hint: null };
+}
+
+/** 내 차례 VoiceOver(REQ-736) */
+export const turnA11y = (label: string, text: string): { label: string; hint: string } => ({ label: `${label}, ${text}`, hint: '눌러서 고치기' });
+
+/** 말로 쓰기는 입력칸 대상 끝에 붙인다 — 옮긴 문장 고치는 중엔 마이크가 없다(REQ-737). */
+export const canDictate = (target: Target): boolean => target !== 'quote';
+
+/** 고치는 중 머리 줄(REQ-749) — 차례 라벨뿐이다(질문 글자 0). 보통 입력칸이면 null. */
+export function editHead(items: ChatItem[], t: Target): string | null {
+  if (t === 'unsent') return null;
+  if (t === 'quote') return '책에서 옮긴 문장 고치는 중';
+  const it = items.find((x) => x.kind === 'turn' && x.index === t);
+  return `${it?.kind === 'turn' ? it.label : '이어 쓴 생각'} 고치는 중`;
+}
+
 /** 입력칸 상한(REQ-720) = 상한 − 나머지를 이은 길이 − 빈 줄(나머지가 있으면 2). 지금 칸 글보다 작아지지 않는다. */
 export function composerMax(d: ChatDoc, target: 'unsent' | number, limit: number): number {
   const rest = joinText(withTyped(d, target, ''));

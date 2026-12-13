@@ -1,22 +1,35 @@
-// 여백 채팅 — 차례 모델(설계 2026-12-13-margin-owl-chat §3 PR-2 · §5.3).
+// 여백 채팅 — 차례 모델(설계 2026-12-13-margin-owl-chat §3 PR-2 · PR-3 · §5.3).
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => undefined),
+  deleteItemAsync: jest.fn(async () => undefined),
+}));
+
 import type { Question, QuestionLog, Round, Turn } from '../api/types';
 import {
   aboutOf,
+  askButton,
+  canDictate,
+  canSend,
   type ChatDoc,
   chatDoc,
   chatItems,
   composerMax,
+  editHead,
   editTurn,
   joinText,
   keptTurns,
   nextAi,
+  noticeFor,
   owlView,
   sameTurns,
   sendTurn,
   togglePick,
+  turnA11y,
   typedOf,
   withTyped,
 } from './chat';
+import { shouldDiscard } from './draftSync';
 
 const t = (text: string, round: number | null = null, question: number | null = null): Turn => ({ text, round, question });
 const q = (text: string, anchor: string | null = null): Question => ({ text, anchor });
@@ -223,4 +236,97 @@ describe('REQ-722 · 차례 대조', () => {
     expect(keptTurns(sent, [t('처음')])).toEqual([t('처음')]); // 길이가 다르면 서버
     expect(keptTurns([t('답')], [t('답', 0, 0)])).toEqual([t('답', 0, 0)]); // 서버만 참조가 있으면 서버
   });
+});
+
+// ── PR-3 화면이 쓰는 판정(설계 §5.3 · §8 PR-3 2단계) ──
+
+test('REQ-731 · 기다리는 동안 보내기는 꺼진다', () => {
+  expect(canSend({ typed: '보낼 생각', waiting: false, target: 'unsent' })).toBe(true);
+  expect(canSend({ typed: '보낼 생각', waiting: true, target: 'unsent' })).toBe(false); // 입력은 되지만 보내기는 꺼짐
+  expect(canSend({ typed: ' \n ', waiting: false, target: 'unsent' })).toBe(false); // 공백뿐(sendTurn이 그대로 돌려주는 글)
+  expect(canSend({ typed: '고치는 답', waiting: false, target: 0 })).toBe(false); // 고치는 중엔 보내기가 없다
+  expect(canSend({ typed: '옮긴 문장', waiting: false, target: 'quote' })).toBe(false);
+});
+
+test('REQ-732 · 남은 횟수 알림 문구', () => {
+  expect(noticeFor({ rounds: 5, remainingToday: 10 })).toBeNull();
+  expect(noticeFor({ rounds: 6, remainingToday: 10 })).toBe('올빼미가 2번 더 물을 수 있어요');
+  expect(noticeFor({ rounds: 7, remainingToday: 10 })).toBe('올빼미가 1번 더 물을 수 있어요');
+  expect(noticeFor({ rounds: 8, remainingToday: 10 })).toBe('이 쪽지에서 받을 질문을 다 받았어요 — 이제 이어 쓰기만 돼요');
+  expect(noticeFor({ rounds: 2, remainingToday: 4 })).toBeNull();
+  expect(noticeFor({ rounds: 2, remainingToday: 3 })).toBe('오늘 올빼미에게 3번 더 물을 수 있어요');
+  expect(noticeFor({ rounds: 8, remainingToday: 1 })).toBe('이 쪽지에서 받을 질문을 다 받았어요 — 이제 이어 쓰기만 돼요'); // 쪽지 상한이 먼저
+});
+
+describe('REQ-733 · 734 · 「질문 받기」 단추', () => {
+  const base = { rounds: 0, consent: true, offline: false, remainingToday: 10, quote: null as string | null, text: '', typed: '' };
+  const long = '처음 생각을 길게 적어 두었다 — 서른 글자는 넘게 써야 꼬리 질문이 온다';
+
+  test('REQ-733 · 동의 전엔 보내도 부르지 않는다 — 단추로만 동의 시트로 간다', () => {
+    const d = doc('', t(long));
+    expect(nextAi({ ...base, consent: false, text: joinText(d) })).toEqual({ reason: 'consent' });
+    expect(askButton(d, [], { ...base, consent: false, text: joinText(d) })).toEqual({ label: '질문 받기', enabled: true, hint: null });
+  });
+
+  test('REQ-734 · 옮긴 문장만 있을 때 질문 받기가 보이고 첫 차례가 답이 된다', () => {
+    const empty = doc('');
+    expect(askButton(empty, [], { ...base, quote: '골목은 지름길이 아니라 머무는 자리였다.' })).toEqual({ label: '질문 받기', enabled: true, hint: null });
+    expect(askButton(empty, [], base)).toBeNull(); // 아무것도 없으면 단추 없음
+    expect(askButton(doc('치는 중'), [], { ...base, quote: '옮긴 문장', typed: '치는 중' })).toBeNull(); // 입력칸에 글이 있으면 보내기가 먼저
+    // ASK(after 0)를 받고 고른 질문에 쓴 첫 차례 = 「답 1」
+    const asked = { rounds: [r('ASK', ASK, { after: 0 })] };
+    const sent = sendTurn(doc('세탁소 골목'), asked, ASK[0].text);
+    expect(chatItems(sent, asked.rounds)).toEqual([{ kind: 'owl', round: 0 }, { kind: 'turn', index: 0, label: '답 1' }]);
+  });
+
+  test('REQ-734 · 마지막 항목이 내 차례이고 입력칸이 비었을 때만 · 라운드가 있으면 꼬리 질문 받기', () => {
+    const answered = doc('', t('처음'), t(long, 0, 0));
+    const one = [r('ASK', ASK, { after: 1 })];
+    expect(askButton(answered, one, { ...base, rounds: 1, text: joinText(answered) })).toEqual({ label: '꼬리 질문 받기', enabled: true, hint: null });
+    expect(askButton(doc('', t('처음')), one, { ...base, rounds: 1, text: '처음' })).toBeNull(); // 마지막이 올빼미
+    expect(askButton(answered, one, { ...base, rounds: 1, text: joinText(answered), typed: '더 쓰는 중' })).toBeNull();
+  });
+
+  test('REQ-718 · 꺼진 이유는 힌트로 — 30자 미만 · 오프라인 · 8번이면 단추 없음', () => {
+    const d = doc('', t('처음'), t('짧은 답', 0, 0));
+    const one = [r('ASK', ASK, { after: 1 })];
+    expect(askButton(d, one, { ...base, rounds: 1, text: joinText(d) })).toEqual({ label: '꼬리 질문 받기', enabled: false, hint: '생각을 한두 문장 더 보내면 올빼미가 이어서 물어요' });
+    expect(askButton(d, one, { ...base, rounds: 1, offline: true, text: joinText(d) })).toEqual({ label: '꼬리 질문 받기', enabled: false, hint: '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요' });
+    const eight = Array.from({ length: 8 }, (_, k) => r('FOLLOW', FOLLOW, { after: k + 1 }));
+    const full = doc('', t('처음'), ...eight.map((_, k) => t(long, k, 0)));
+    expect(askButton(full, eight, { ...base, rounds: 8, text: joinText(full) })).toBeNull(); // 알림 줄이 말한다
+    // 동의 없음 + 30자 미만이면 동의 시트로 보내지 않는다 — 동의해도 못 부르는 단계다
+    expect(askButton(d, one, { ...base, rounds: 1, consent: false, text: joinText(d) })).toEqual({ label: '꼬리 질문 받기', enabled: false, hint: '생각을 한두 문장 더 보내면 올빼미가 이어서 물어요' });
+  });
+});
+
+test('REQ-736 · 차례 라벨은 라벨과 글 · 힌트는 눌러서 고치기', () => {
+  expect(turnA11y('답 1', '세탁소 골목')).toEqual({ label: '답 1, 세탁소 골목', hint: '눌러서 고치기' });
+  expect(turnA11y('처음 생각', '큰길로만 다녔다')).toEqual({ label: '처음 생각, 큰길로만 다녔다', hint: '눌러서 고치기' });
+});
+
+test('REQ-737 · 말로 쓰기는 입력칸 끝에 붙고 옮긴 문장 칸에선 꺼진다', () => {
+  expect(canDictate('unsent')).toBe(true);
+  expect(canDictate(2)).toBe(true);
+  expect(canDictate('quote')).toBe(false);
+});
+
+test('REQ-747 · 차례만 있고 입력칸이 빈 쪽지는 버리지 않는다', () => {
+  const d = doc('', t('보낸 생각'));
+  expect(shouldDiscard({ title: '', body: joinText(d), rounds: 0 })).toBe(false);
+  expect(shouldDiscard({ title: '', body: d.unsent, rounds: 0 })).toBe(true); // 양성 대조 — unsent만 보면 버린다
+  expect(shouldDiscard({ title: '', body: joinText(doc('')), rounds: 0 })).toBe(true);
+});
+
+test('REQ-749 · 고치는 중 머리 줄은 차례 라벨뿐이고 질문 글자가 없다(질문을 넣은 견본은 잡힌다)', () => {
+  const rounds = [r('ASK', ASK, { after: 1 })];
+  const d = doc('쓰는 중', t('처음'), t('답', 0, 1));
+  const items = chatItems(d, rounds);
+  expect(editHead(items, 1)).toBe('답 1 고치는 중');
+  expect(editHead(items, 0)).toBe('처음 생각 고치는 중');
+  expect(editHead(items, 'quote')).toBe('책에서 옮긴 문장 고치는 중');
+  expect(editHead(items, 'unsent')).toBeNull();
+  const leaks = (h: string | null) => ASK.some((x) => (h ?? '').includes(x.text));
+  expect(leaks(editHead(items, 1))).toBe(false);
+  expect(leaks(`${ASK[1].text} — 답 1 고치는 중`)).toBe(true); // 양성 대조
 });

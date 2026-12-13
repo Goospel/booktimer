@@ -577,7 +577,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   |---|---|---|
   | PR-1 | 서버 차례 저장 — V110 `story.turns_json` · `NoteTurns` · 앱 API `turns` · `unsent` · 라운드 `after` | ✅ 2026-12-13 머지 · 배포 — U-500 · U-501 ✅ |
   | PR-2 | 앱 차례 모델(`lib/chat.ts` · `draftSync` · `marginSave`) — 화면은 아직 차례를 쓰지 않는다(보이는 변화 0) | ✅ 2026-12-13 PR 올림 |
-  | PR-3 | 앱 채팅 화면(`Composer` · `OwlTurn` · `ChatTurns`) — 실기기 U-490 ~ 499 · 506 · 507 | 대기 |
+  | PR-3 | 앱 채팅 화면(`Composer` · `OwlTurn` · `ChatTurns`) — 띠 · 질문 시트 · C2 띠 · 쓰는 모드 은퇴 · 가드 REQ-727 ~ 730 · 747 · 실기기 U-490 ~ 499 · 506 · 507 | 🔜 2026-12-13 PR 올림 — 머지 전 기기 확인 대기(원장 12개 · EVIDENCE pending) |
   | PR-4 | R-12 개정 · 약관 · 처리방침(시행 = 공지 + 31일) | ✅ 2026-12-13 머지 · 배포(2027-01-15 시행) — U-503 ✅ |
   | PR-5 · PR-6 | 서버 블로그 각주 · 앱 · 웹 각주 그리기 | 블로그 차수(A4 · A3 · WEB1) |
 
