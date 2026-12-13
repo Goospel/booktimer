@@ -711,7 +711,10 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: 'R10 기다리는 동안 보내기 꺼짐(REQ-731)', rel: NOTE, needle: 'sendOn={canSend({ typed, waiting: waiting !== null, target })}', n: 1, mutant: 'sendOn={canSend({ typed, waiting: false, target })}' },
   { id: 'R2 만드는 동안 더 쓴 것 = 문서 동일성', rel: NOTE, needle: 'docRef.current !== sent.doc) {', n: 1, mutant: 'docRef.current.unsent !== sent.doc.unsent) {' },
   // 동의는 사용자 단위 — 새 쪽지도 재료 응답의 동의를 쓴다(리뷰 Important — 미동의 새 쪽지에 「물어요」를 약속했다)
-  { id: '새 쪽지 동의 = 재료 응답의 동의', rel: NOTE, needle: 'consent: note?.aiConsent ?? materialsConsent ?? false,', n: 1, mutant: 'consent: note?.aiConsent ?? false,' },
+  { id: '새 쪽지 동의 = 재료 응답 · 동의 응답의 동의', rel: NOTE, needle: 'consent: note?.aiConsent ?? userConsent ?? false,', n: 1, mutant: 'consent: note?.aiConsent ?? false,' },
+  { id: '재료 응답의 동의 값을 그대로 넣는다', rel: NOTE, needle: 'setUserConsent(m.aiConsent);', n: 1, mutant: 'setUserConsent(true);' },
+  // 책 없는 새 쪽지는 재료를 안 부른다 — 동의 응답(GET /api/app/ai-consent)으로 안다(재리뷰 Minor 1)
+  { id: '책 없는 새 쪽지 동의 = 동의 응답의 값', rel: NOTE, needle: 'void account.consent().then((c) => setUserConsent(c.aiConsent), () => undefined);', n: 1, mutant: 'void account.consent().then((c) => setUserConsent(true), () => undefined);' },
   { id: '도구 줄 힌트 = toolHint(§5.4 문구 표)', rel: NOTE, needle: 'const hint = toolHint({ ...aiArgs, editing });', n: 1, mutant: "const hint = editing ? '고친 내용은 바로 저장돼요' : '보내면 올빼미가 이어서 물어요';" },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {

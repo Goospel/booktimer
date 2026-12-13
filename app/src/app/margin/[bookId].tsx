@@ -27,7 +27,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, failText, library, margins, NetworkError, session, writing } from '../../api/client';
+import { account, ApiError, failText, library, margins, NetworkError, session, writing } from '../../api/client';
 import type { MarginView, MaterialsView, Question, Step } from '../../api/types';
 import { MineTurn, QuoteBlock, Thinking } from '../../components/ChatTurns';
 import { Composer } from '../../components/Composer';
@@ -122,7 +122,7 @@ export default function MarginNote() {
   const [note, setNote] = useState<MarginView | null>(null); // 서버 쪽 사실(질문 기록 · 남은 몫 · 동의) — 글은 편집기가 쥔다
   const [head, setHead] = useState<Head | null>(null);
   const [materials, setMaterials] = useState<{ included: number; excluded: number } | null>(null);
-  const [materialsConsent, setMaterialsConsent] = useState<boolean | null>(null); // 새 쪽지의 도구 줄 힌트 — 서버 쪽지가 서면 note.aiConsent가 이긴다
+  const [userConsent, setUserConsent] = useState<boolean | null>(null); // 새 쪽지의 도구 줄 힌트(재료 응답 · 책 없으면 동의 응답) — 서버 쪽지가 서면 note.aiConsent가 이긴다
   const [loadError, setLoadError] = useState<{ message: string; notFound: boolean } | null>(null);
   const [initial, setInitial] = useState<{ doc: ChatDoc; quote: string }>({ doc: EMPTY_DOC, quote: '' });
   const [maxText, setMaxText] = useState(noteMaxLength(''));
@@ -205,7 +205,7 @@ export default function MarginNote() {
   function takeMaterials(m: MaterialsView) {
     bookRef.current = m.book;
     setMaterials({ included: m.aiIncluded, excluded: m.aiExcluded });
-    setMaterialsConsent(m.aiConsent);
+    setUserConsent(m.aiConsent);
     setHead((h) => (h ? { ...h, bookTitle: m.book.title, bookLine: bookSourceLine(m.book) } : h));
   }
 
@@ -274,6 +274,7 @@ export default function MarginNote() {
         sync.current = s;
         fieldRef.current = false; // 책 없는 새 쪽지 — 옮긴 문장 블록이 없다(J84)
         setHead({ bookTitle: null, bookLine: null, quoteSource: null, field: false });
+        void account.consent().then((c) => setUserConsent(c.aiConsent), () => undefined); // 재료를 안 부르는 갈래 — 동의만 따로 안다 · 못 읽으면 약속하지 않는 쪽(false)
       }
     } catch (e) {
       setLoadError({ message: e instanceof Error ? e.message : String(e), notFound: e instanceof ApiError && e.status === 404 });
@@ -774,10 +775,10 @@ export default function MarginNote() {
 
   // 건 블로그 문장 박스는 B1부터. offline = 기기 칸으로 연 기존 쪽지(서버 판이 오면 note가 선다 — REQ-393).
   // remainingToday: 새 쪽지는 첫 저장 전이라 남은 몫을 모른다 — 모름은 막지 않는다(서버가 하루 상한을 다시 본다)
-  // consent: 동의는 사용자 단위 — 새 쪽지는 재료 응답의 동의(MaterialsView.aiConsent)로 안다 · 아직 안 왔으면 약속하지 않는 쪽(false)
+  // consent: 동의는 사용자 단위 — 새 쪽지는 재료 응답의 동의(MaterialsView.aiConsent) · 책 없으면 동의 응답으로 안다 · 아직 안 왔으면 약속하지 않는 쪽(false)
   const aiArgs = {
     rounds,
-    consent: note?.aiConsent ?? materialsConsent ?? false,
+    consent: note?.aiConsent ?? userConsent ?? false,
     offline: route.noteId !== null && note === null,
     remainingToday: note?.aiRemainingToday ?? Number.POSITIVE_INFINITY,
     quote: quoteText,
