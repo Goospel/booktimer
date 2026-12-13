@@ -1,7 +1,8 @@
 // 기기 초안 · 자동저장(v1 REQ-38 · PR-H 사양 REQ-141 · 142). 저장 안 된 제목 · 본문과 띠의 질문은 userId · 글별 칸에 둔다.
 // 서버가 원본이고, 칸은 서버가 확인하기 전까지의 안전망이다. 저장 요청은 글마다 한 번에 하나(응답 뒤 그사이 바뀌었으면 칸이 dirty로 남는다).
 import { ApiError, failText, margins, NetworkError } from '../api/client';
-import type { CreateMargin, SaveDraft } from '../api/types';
+import type { CreateMargin, SaveDraft, Turn } from '../api/types';
+import { sameTurns } from './chat';
 
 export interface Slot {
   title: string;
@@ -12,6 +13,8 @@ export interface Slot {
   base: number;
   /** 서버에 아직 안 간 제목 · 본문이 있다 */
   dirty: boolean;
+  /** 쪽지의 보낸 차례(여백 채팅). 없음 = 옛 칸 — body가 글 전체 · 있으면 body = 아직 안 보낸 입력칸 글(unsent) */
+  turns?: Turn[];
 }
 
 /** AsyncStorage 꼴 — 테스트는 Map 가짜를 넣는다. */
@@ -36,7 +39,12 @@ export interface SyncDoc {
   title: string | null;
   body: string;
   revision: number;
+  /** 쪽지 차례(선택) — 있으면 칸에 싣는다 · body = unsent */
+  turns?: Turn[];
 }
+
+/** 칸 저장 PUT 몸 — 차례가 든 칸만 turns를 싣는다(옛 칸 · 옛 글은 키가 없다). */
+export type SyncPut = SaveDraft & { turns?: Turn[] };
 
 export const AUTOSAVE_MS = 1_500;
 /** 기기 칸 접두어 셋(J80) — 옛 글 `draft:` · 여백 쪽지 `margin:` · 블로그 초안 `blog:`. 로그아웃 · 탈퇴는 셋을 다 센다 · 지운다. */
@@ -47,7 +55,14 @@ const CLEAR_PREFIXES = [...SLOT_PREFIXES, 'timer'] as const;
 
 export const slotKey = (userId: number, id: number, prefix: SlotPrefix = 'draft') => `${prefix}:${userId}:${id}`;
 
-const fromServer = (d: SyncDoc, focus: string | null): Slot => ({ title: d.title ?? '', body: d.body, focus, base: d.revision, dirty: false });
+const fromServer = (d: SyncDoc, focus: string | null): Slot => ({
+  title: d.title ?? '',
+  body: d.body,
+  ...(d.turns !== undefined && { turns: d.turns }),
+  focus,
+  base: d.revision,
+  dirty: false,
+});
 
 const userKeys = async (kv: KV, userId: number, prefixes: readonly string[]) =>
   (await kv.getAllKeys()).filter((k) => prefixes.some((x) => k.startsWith(`${x}:${userId}:`)));
@@ -76,6 +91,9 @@ export interface NewNoteSlot {
   quote: string | null;
   text: string;
   dirty: boolean;
+  /** 차례가 든 새 쪽지(여백 채팅) — text = 이은 글 · unsent = 입력칸 글. 없으면 옛 새 쪽지 칸 */
+  turns?: Turn[];
+  unsent?: string;
 }
 
 /** 새 쪽지 칸을 만들고 로컬 id를 돌려준다. 칸 안에 bookId(책 없는 쪽지면 null)를 둔다 — 앱이 꺼져도 어느 책 쪽지인지 남게. */
@@ -93,7 +111,8 @@ export async function adoptNewNote(kv: KV, userId: number, localId: string, stor
   const raw = await kv.getItem(newNoteKey(userId, localId));
   if (raw !== null) {
     const n = JSON.parse(raw) as NewNoteSlot & { focus?: string | null };
-    const slot: Slot = { title: n.quote ?? '', body: n.text, focus: n.focus ?? null, base: 0, dirty: true };
+    const body = n.turns === undefined ? { body: n.text } : { body: n.unsent ?? '', turns: n.turns }; // 차례가 든 칸이면 body = 입력칸 글(REQ-723)
+    const slot: Slot = { title: n.quote ?? '', ...body, focus: n.focus ?? null, base: 0, dirty: true };
     await kv.setItem(slotKey(userId, storyId, 'margin'), JSON.stringify(slot));
   }
   await kv.removeItem(newNoteKey(userId, localId));
@@ -122,7 +141,7 @@ export async function sendNewNotes(
       continue;
     }
     try {
-      await create({ bookId: s.bookId, quote: s.quote, text: s.text });
+      await create({ bookId: s.bookId, quote: s.quote, text: s.text, ...(s.turns !== undefined && { turns: s.turns, unsent: s.unsent ?? '' }) }); // 차례째(REQ-723)
       await kv.removeItem(key);
     } catch {
       // 칸을 남긴다 — 다음에 켜질 때 다시(로그아웃 · 탈퇴 확인이 미전송으로 센다)
@@ -146,7 +165,7 @@ export async function deleteNote(kv: KV, userId: number | null, id: number, del:
   if (userId !== null) await kv.removeItem(slotKey(userId, id, 'margin'));
 }
 
-export function draftSync(p: { kv: KV; userId: number; put: (id: number, b: SaveDraft) => Promise<SyncDoc>; prefix?: SlotPrefix }) {
+export function draftSync(p: { kv: KV; userId: number; put: (id: number, b: SyncPut) => Promise<SyncDoc>; prefix?: SlotPrefix }) {
   const kind = p.prefix ?? 'draft';
   const key = (id: number) => slotKey(p.userId, id, kind);
   const read = async (id: number): Promise<Slot | null> => {
@@ -169,7 +188,8 @@ export function draftSync(p: { kv: KV; userId: number; put: (id: number, b: Save
     if (!sent.dirty && !exported) return { kind: 'saved', revision: sent.base };
     let res: SyncDoc;
     try {
-      res = await p.put(id, exported ? { title: sent.title, body: sent.body, revision: sent.base, exported } : { title: sent.title, body: sent.body, revision: sent.base });
+      const b: SyncPut = { title: sent.title, body: sent.body, revision: sent.base, ...(sent.turns !== undefined && { turns: sent.turns }) };
+      res = await p.put(id, exported ? { ...b, exported } : b);
     } catch (e) {
       if (e instanceof NetworkError) return { kind: 'offline' };
       if (e instanceof ApiError && e.status === 409) return { kind: 'conflict' };
@@ -179,10 +199,12 @@ export function draftSync(p: { kv: KV; userId: number; put: (id: number, b: Save
       }
       return { kind: 'error', message: failText(e, '쪽지를 저장하지 못했어요 — 잠시 뒤 다시 해 주세요'), cause: e };
     }
-    const mismatch = res.body !== sent.body;
+    // 보낸 칸에 차례가 없으면 차례는 대조하지 않는다(옛 칸 · PR-2만 실린 앱 — REQ-722)
+    const mismatch = res.body !== sent.body || (sent.turns !== undefined && !sameTurns(res.turns, sent.turns));
     await serial(async () => {
       const now = (await read(id)) ?? sent; // 요청 중에 더 쓴 것이 있으면 칸은 dirty로 남는다
-      await write(id, { ...now, base: res.revision, dirty: mismatch || now.title !== sent.title || now.body !== sent.body });
+      // 차례는 저장소에서 따로 읽은 객체라 구조로 비교한다(동일성이면 늘 dirty)
+      await write(id, { ...now, base: res.revision, dirty: mismatch || now.title !== sent.title || now.body !== sent.body || !sameTurns(now.turns, sent.turns) });
     });
     return mismatch ? { kind: 'mismatch', revision: res.revision } : { kind: 'saved', revision: res.revision };
   }
@@ -199,12 +221,12 @@ export function draftSync(p: { kv: KV; userId: number; put: (id: number, b: Save
       }),
     /** 서버 글 없이 칸을 그대로 읽는다(바꾸지 않는다) — 오프라인으로 여는 쪽지(REQ-392). 없으면 null. */
     local: (id: number): Promise<Slot | null> => serial(() => read(id)),
-    /** 칸에 즉시 — 제목 · 본문이 바뀌면 dirty, 띠 질문만이면 dirty가 아니다. */
-    edit: (id: number, patch: Partial<Pick<Slot, 'title' | 'body' | 'focus'>>): Promise<void> =>
+    /** 칸에 즉시 — 제목 · 본문 · 차례가 바뀌면 dirty, 띠 질문만이면 dirty가 아니다. */
+    edit: (id: number, patch: Partial<Pick<Slot, 'title' | 'body' | 'focus' | 'turns'>>): Promise<void> =>
       serial(async () => {
         const slot = await read(id);
         if (slot === null) return;
-        const text = patch.title !== undefined || patch.body !== undefined;
+        const text = patch.title !== undefined || patch.body !== undefined || patch.turns !== undefined;
         await write(id, { ...slot, ...patch, dirty: slot.dirty || text });
       }),
     /** 저장 비우기 — 글마다 한 번에 하나. exported면 고친 것이 없어도 보낸다(공유 시트 sharedAction — REQ-37). */

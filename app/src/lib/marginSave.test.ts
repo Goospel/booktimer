@@ -1,9 +1,9 @@
 // 여백 쪽지 판정(책생글 「여백 + 블로그」 A1 — 설계 §5.1 · F1 사양 §4.3 · §4.4). 화면은 이 함수들을 그대로 그린다.
 import { ApiError, NetworkError, UnauthorizedError } from '../api/client';
-import type { MarginSummary, MarginView } from '../api/types';
+import type { MarginSummary, MarginView, Turn } from '../api/types';
 import type { SaveOutcome } from './draftSync';
 import * as marginSave from './marginSave';
-import { booklessSection, cachedBook, cachedHead, canSaveMargin, copyOfNote, hasQuoteField, javaStrip, keptBody, LEAVE_WAIT_MS, type LeaveAction, leaveAction, keepConflict, noteEditBody, readNote, runLeave, staleEmpty, noteHead, noteHref, noteMaxLength, noteRoute, noteRow, pendingLeave, savedNotice, showsThought } from './marginSave';
+import { booklessSection, cachedBook, cachedHead, canSaveMargin, copyOfNote, hasQuoteField, javaStrip, keptBody, keptDoc, LEAVE_WAIT_MS, type LeaveAction, leaveAction, keepConflict, noteEditBody, readNote, runLeave, staleEmpty, noteHead, noteHref, noteMaxLength, noteRoute, noteRow, pendingLeave, savedNotice, showsThought, slotOf } from './marginSave';
 
 test('REQ-210 · 입력칸 상한 = max(10,000, 불러온 글 길이)', () => {
   expect(noteMaxLength('')).toBe(10_000);
@@ -540,5 +540,57 @@ describe('REQ-394 · keepConflict — 충돌 창의 이 기기 것 유지 · 둘
       calls: ['mine', 'keepMine'],
       res: { ok: true, r: { kind: 'saved', revision: 8 }, both: false },
     });
+  });
+});
+
+// ── 여백 채팅 PR-2 — 칸의 차례 · 되돌린 서버(설계 2026-12-13-margin-owl-chat §5.3) ──────
+describe('여백 채팅 · 차례가 든 칸', () => {
+  const tn = (text: string, round: number | null = null, question: number | null = null): Turn => ({ text, round, question });
+
+  test('REQ-725 · 빈 판정과 같은 글 판정이 이은 글을 본다(차례만 있는 칸은 비지 않았다)', () => {
+    const turnsOnly = { title: '', body: '', turns: [tn('보낸 차례')], base: 1, dirty: true };
+    expect(staleEmpty(turnsOnly, 2, 0)).toBe(false); // 입력칸이 비어도 보낸 차례가 있다 — 서버 글로 바꾸지 않는다
+    expect(staleEmpty({ ...turnsOnly, turns: [tn(' '), tn('')] }, 2, 0)).toBe(true); // 차례가 다 비었으면 빈 칸
+    // 「같은 글」 = 그쪽 판의 이은 글 = 이 기기 칸의 이은 글
+    const v = { bookId: 4, quote: '문장', quoteSource: null, text: '처음\n\n쓰는 중' };
+    expect(copyOfNote(v, { title: '문장', body: '쓰는 중', turns: [tn('처음')] })).toBeNull();
+    expect(copyOfNote(v, { title: '문장', body: '쓰는 중' })).toEqual({ bookId: 4, quote: '문장', text: '처음\n\n쓰는 중' }); // 옛 칸이면 body가 글 전체
+  });
+
+  test('REQ-748 · 차례 없는 서버 응답은 글 전체를 옛 칸으로 받는다(unsent를 body로 읽는 견본은 잡힌다)', () => {
+    const reverted = { text: '서버에 있던 원문 전체' }; // 되돌린 서버 — turns · unsent 키가 없다
+    const keepsText = (f: typeof slotOf) => {
+      const s = f(reverted);
+      return s.body === reverted.text && !('turns' in s);
+    };
+    expect(slotOf(reverted)).toEqual({ body: '서버에 있던 원문 전체' });
+    expect(keepsText(slotOf)).toBe(true);
+    expect(keepsText((x) => ({ body: x.unsent ?? '', turns: x.turns }))).toBe(false); // 양성 대조 — 원문을 빈 글로 덮는 꼴
+    expect(slotOf({ text: '처음\n\n쓰는 중', turns: [tn('처음')], unsent: '쓰는 중' })).toEqual({ body: '쓰는 중', turns: [tn('처음')] });
+    expect(slotOf({ text: '', turns: [], unsent: undefined })).toEqual({ body: '', turns: [] });
+  });
+
+  test('REQ-748 · 차례가 든 칸의 PUT 몸에 이은 글이 실린다', () => {
+    const turns = [tn(' 처음 '), tn(''), tn('답', 0, 1)];
+    expect(noteEditBody({ field: true, quote: '문장', text: ' 쓰는 중 ', revision: 3, loadedQuote: null, turns })).toEqual({
+      quote: '문장', text: '처음\n\n답\n\n쓰는 중', revision: 3, turns, unsent: ' 쓰는 중 ',
+    });
+    expect(noteEditBody({ field: false, quote: '', text: '', revision: 1, loadedQuote: '남은 문장', turns, exported: true })).toEqual({
+      quote: '남은 문장', text: '처음\n\n답', revision: 1, turns, unsent: '', exported: true,
+    });
+    // 옛 칸(turns 없음)은 지금 그대로 — turns · unsent 키가 없다
+    expect(noteEditBody({ field: true, quote: '문장', text: '생각', revision: 2, loadedQuote: null })).toStrictEqual({ quote: '문장', text: '생각', revision: 2 });
+  });
+
+  test('REQ-748 · 되돌린 서버의 put 응답은 이은 글이 같으면 보낸 칸 · 다르면 서버 글', () => {
+    const sent = { body: ' 쓰는 중', turns: [tn('처음'), tn('답 ', 0, 1)] };
+    expect(keptDoc(sent, { text: '처음\n\n답\n\n쓰는 중' })).toEqual(sent); // 옛 서버가 이은 글을 그대로 저장했다
+    expect(keptDoc(sent, { text: '다른 기기가 고친 글' })).toStrictEqual({ body: '다른 기기가 고친 글' }); // 서버 글을 옛 칸으로
+    // 옛 칸 — 지금 규칙(keptBody)
+    expect(keptDoc({ body: '생각 ' }, { text: '생각', turns: [tn('생각')], unsent: '' })).toStrictEqual({ body: '생각 ' });
+    expect(keptDoc({ body: '생각' }, { text: '서버 글' })).toStrictEqual({ body: '서버 글' });
+    // 새 서버 — unsent는 keptBody · 차례는 keptTurns(공백 · 지운 참조는 보낸 것)
+    expect(keptDoc(sent, { text: '', turns: [tn('처음'), tn('답')], unsent: '쓰는 중' })).toEqual(sent);
+    expect(keptDoc(sent, { text: '', turns: [tn('그쪽 차례')], unsent: '그쪽 입력칸' })).toEqual({ body: '그쪽 입력칸', turns: [tn('그쪽 차례')] });
   });
 });

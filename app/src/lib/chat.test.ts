@@ -1,0 +1,225 @@
+// 여백 채팅 — 차례 모델(설계 2026-12-13-margin-owl-chat §3 PR-2 · §5.3).
+import type { Question, QuestionLog, Round, Turn } from '../api/types';
+import {
+  aboutOf,
+  type ChatDoc,
+  chatDoc,
+  chatItems,
+  composerMax,
+  editTurn,
+  joinText,
+  keptTurns,
+  nextAi,
+  owlView,
+  sameTurns,
+  sendTurn,
+  togglePick,
+  typedOf,
+  withTyped,
+} from './chat';
+
+const t = (text: string, round: number | null = null, question: number | null = null): Turn => ({ text, round, question });
+const q = (text: string, anchor: string | null = null): Question => ({ text, anchor });
+const r = (step: Round['step'], questions: Question[], p: Partial<Round> = {}): Round => ({ step, at: '2026-12-13T10:00:00Z', focus: null, bodyChars: 10, questions, ...p });
+const doc = (unsent: string, ...turns: Turn[]): ChatDoc => ({ turns, unsent });
+
+const ASK = ['장면이 겹쳤나요?', '동의하지 않는 곳은요?', '읽기 전과 달라졌나요?', '떠오른 사람이 있나요?', '다른 책과 이어지나요?', '풀리지 않은 물음은요?'].map((s) => q(s));
+const FOLLOW = [q('그 골목은 어땠나요?', '세탁소 골목'), q('왜 큰길이었나요?'), q('지금도 그런가요?')];
+
+test('REQ-712 · 옛 칸은 body가 차례 하나가 되고 첫 편집 뒤에도 옛 글이 turns에 남는다', () => {
+  expect(chatDoc({ body: '옛 글 전체\n\n둘째 문단' })).toEqual(doc('', t('옛 글 전체\n\n둘째 문단')));
+  expect(chatDoc({ body: '' })).toEqual(doc('')); // 빈 옛 칸 = 차례 0개(서버 NoteTurns.legacy와 같다)
+  expect(chatDoc({ body: '입력칸 글', turns: [t('보낸 차례')] })).toEqual(doc('입력칸 글', t('보낸 차례'))); // 새 꼴 칸: body = unsent
+
+  // 첫 편집: 화면은 칸에 늘 { body: unsent, turns }를 함께 쓴다 — 입력칸 글이 옛 글을 덮지 않는다
+  const typed = withTyped(chatDoc({ body: '옛 글 전체' }), 'unsent', '새로 쓰는 글');
+  const slot = { body: typed.unsent, turns: typed.turns };
+  expect(slot.turns).toEqual([t('옛 글 전체')]);
+  expect(joinText(chatDoc(slot))).toBe('옛 글 전체\n\n새로 쓰는 글');
+});
+
+test('REQ-713 · 이은 글이 서버 픽스처와 같다', () => {
+  // NoteTurnsTest 「REQ-713 · 이은 글 픽스처 3개」와 같은 입력 · 같은 기대 문자열
+  expect(joinText(doc('', t('처음 생각'), t(''), t('답 하나', 0, 0)))).toBe('처음 생각\n\n답 하나'); // ① 빈 차례
+  expect(joinText(doc('  ', t('  앞뒤 공백  '), t('\n줄바꿈\n낀 답\n', 0, 1)))).toBe('앞뒤 공백\n\n줄바꿈\n낀 답'); // ② 공백
+  expect(joinText(doc(' 아직 안 보낸 글 '))).toBe('아직 안 보낸 글'); // ③ unsent만
+  // 서버 String.strip()은 줄바꿈 없는 공백(U+00A0)을 남긴다 — JS trim()이면 어긋난다
+  expect(joinText(doc('', t(' 가')))).toBe(' 가');
+});
+
+describe('REQ-714 · 차례와 올빼미 차례를 한 줄로', () => {
+  const kinds = (items: ReturnType<typeof chatItems>) => items.map((i) => (i.kind === 'turn' ? `t${i.index}` : `o${i.round}`));
+
+  test('REQ-714 · 차례 · 라운드를 after대로 한 줄로 세운다', () => {
+    const d = doc('쓰는 중', t('처음'), t('답', 0, 1), t('이어 답', 1, 0));
+    const rounds = [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 2 }), r('FOLLOW', FOLLOW, { after: 3 })];
+    expect(kinds(chatItems(d, rounds))).toEqual(['t0', 'o0', 't1', 'o1', 't2', 'o2']);
+    // after 0 = 첫 차례 앞 · 차례 수보다 크면 끝으로 자른다
+    expect(kinds(chatItems(doc('', t('답', 0, 0)), [r('ASK', ASK, { after: 0 }), r('FOLLOW', FOLLOW, { after: 9 })]))).toEqual(['o0', 't0', 'o1']);
+  });
+
+  test('REQ-714 · 옛 라운드는 bodyChars로 앞뒤를 정한다', () => {
+    const rounds = [r('ASK', ASK, { bodyChars: 0 }), r('FOLLOW', FOLLOW, { bodyChars: 40, after: null })];
+    expect(kinds(chatItems(doc('', t('옛 글 전체')), rounds))).toEqual(['o0', 't0', 'o1']);
+  });
+
+  test('REQ-714 · 빈 차례는 그리지 않는다', () => {
+    expect(kinds(chatItems(doc('', t('처음'), t(''), t('  \n'), t('넷째')), []))).toEqual(['t0', 't3']);
+  });
+
+  test('REQ-714 · 기록에 없는 참조는 참조 없음으로 그린다', () => {
+    const d = doc('', t('처음'), t('라운드 밖', 5, 0), t('질문 번호 밖', 0, 6), t('맞는 참조', 0, 5));
+    const labels = chatItems(d, [r('ASK', ASK, { after: 1 })]).flatMap((i) => (i.kind === 'turn' ? [i.label] : []));
+    expect(labels).toEqual(['처음 생각', '이어 쓴 생각', '이어 쓴 생각', '답 1']);
+  });
+});
+
+test('REQ-721 · 차례 라벨과 답 번호', () => {
+  const rounds = [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 2 }), r('FOLLOW', FOLLOW, { after: 4 })];
+  const labels = (d: ChatDoc) => chatItems(d, rounds).flatMap((i) => (i.kind === 'turn' ? [i.label] : []));
+  // 지운 답(빈 차례)은 세지 않는다 — 보이는 답만 센다
+  expect(labels(doc('', t('처음'), t('답', 0, 1), t('이어'), t('', 1, 0), t('둘째 답', 2, 1)))).toEqual(['처음 생각', '답 1', '이어 쓴 생각', '답 2']);
+  // 옮긴 문장만 있고 처음 차례가 답이면 「답 1」(REQ-734의 뜻)
+  expect(labels(doc('', t('답', 0, 0), t('이어')))).toEqual(['답 1', '이어 쓴 생각']);
+  // 처음 생각까지 지웠으면 다음 차례는 「처음 생각」을 받지 않는다(§7)
+  expect(labels(doc('', t(''), t('이어')))).toEqual(['이어 쓴 생각']);
+});
+
+describe('REQ-715 · 올빼미 말풍선에 보일 질문(Q5 (나))', () => {
+  const d = doc('', t('처음'));
+
+  test('REQ-715 · ASK는 3개 · FOLLOW는 1개 · 지난 라운드는 답한 질문을 보인다', () => {
+    const one: QuestionLog = { rounds: [r('ASK', ASK, { after: 1 })] };
+    // 마지막 ASK · 고르기 전 — 앞 3개 + 「다른 질문 3개」
+    expect(owlView(one, 0, d, null)).toEqual({ choices: ASK.slice(0, 3), shown: null, others: ASK.slice(3), pickable: true });
+    // 고른 뒤 — 고른 것 + 「다른 질문 5개」
+    expect(owlView(one, 0, d, ASK[4].text)).toEqual({ choices: null, shown: ASK[4], others: [ASK[0], ASK[1], ASK[2], ASK[3], ASK[5]], pickable: true });
+
+    const two: QuestionLog = { rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 2 })] };
+    const answered = doc('', t('처음'), t('답', 0, 4));
+    // 마지막 FOLLOW — 첫 질문(또는 고른 질문) + 「다른 질문 2개」
+    expect(owlView(two, 1, answered, null)).toEqual({ choices: null, shown: FOLLOW[0], others: FOLLOW.slice(1), pickable: true });
+    expect(owlView(two, 1, answered, FOLLOW[2].text)).toEqual({ choices: null, shown: FOLLOW[2], others: FOLLOW.slice(0, 2), pickable: true });
+    // 지난 라운드 — 답한 질문 · 고르기 없음
+    expect(owlView(two, 0, answered, null)).toEqual({ choices: null, shown: ASK[4], others: [ASK[0], ASK[1], ASK[2], ASK[3], ASK[5]], pickable: false });
+    // 답이 없는 지난 라운드 — 첫 질문
+    expect(owlView(two, 0, d, null)).toEqual({ choices: null, shown: ASK[0], others: ASK.slice(1), pickable: false });
+    // 질문 0개 — 줄이 없다
+    expect(owlView({ rounds: [r('FOLLOW', [])] }, 0, d, null)).toEqual({ choices: null, shown: null, others: [], pickable: true });
+  });
+});
+
+test('REQ-726 · 지난 라운드는 고를 수 없고 다시 누르면 풀린다', () => {
+  const log: QuestionLog = { rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 2 })] };
+  expect(owlView(log, 0, doc('', t('처음')), null).pickable).toBe(false);
+  expect(owlView(log, 1, doc('', t('처음')), null).pickable).toBe(true);
+  expect(togglePick(FOLLOW[1], null)).toEqual({ focus: FOLLOW[1].text });
+  expect(togglePick(FOLLOW[1], FOLLOW[0].text)).toEqual({ focus: FOLLOW[1].text });
+  expect(togglePick(FOLLOW[1], FOLLOW[1].text)).toEqual({ focus: null }); // 고른 질문을 다시 누르면 풀린다
+});
+
+test('REQ-716 · anchor가 앞 차례에 있을 때만 밑줄과 이어진 질문 줄', () => {
+  const log: QuestionLog = { rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 2 })] };
+  const d = doc('', t('출근길에 늘 큰길로만'), t('초등학교 뒤 세탁소 골목이 그립다', 0, 1));
+  expect(aboutOf(log, d, null)).toEqual({ about: '세탁소 골목', hit: { turn: 1, start: 7, end: 13 } });
+  // 보이는 질문의 anchor가 없다
+  expect(aboutOf(log, d, FOLLOW[1].text)).toEqual({ about: null, hit: null });
+  // anchor가 바로 앞 차례가 아니라 더 앞 차례에만 있다
+  expect(aboutOf(log, doc('', t('세탁소 골목'), t('큰길 이야기', 0, 1)), null)).toEqual({ about: null, hit: null });
+  // 바로 앞 보이는 차례 — 사이의 빈 차례는 건너뛴다
+  expect(aboutOf({ rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 3 })] }, doc('', t('처음'), t('세탁소 골목이에요', 0, 1), t('')), null).hit).toEqual({ turn: 1, start: 0, end: 6 });
+  // 마지막 라운드가 ASK면 없다
+  expect(aboutOf({ rounds: [r('ASK', [q('세탁소 골목은요?', '세탁소 골목')], { after: 1 })] }, doc('', t('세탁소 골목')), null)).toEqual({ about: null, hit: null });
+});
+
+describe('REQ-717 · 보내기', () => {
+  const log: QuestionLog = { rounds: [r('ASK', ASK, { after: 1 })] };
+  const d = doc('세탁소 골목이 그립다', t('처음 생각'));
+  // 단언: 보낸 차례 글 = 친 글 그대로 · 어느 차례에도 질문 글자가 없다
+  const clean = (send: typeof sendTurn, focus: string) => {
+    const out = send(d, log, focus);
+    return out.turns.at(-1)?.text === d.unsent && out.turns.every((x) => !x.text.includes(focus));
+  };
+
+  test('REQ-717 · 보낸 차례 글은 친 글뿐이고 질문은 참조로만 간다(질문을 붙인 견본은 잡힌다)', () => {
+    expect(sendTurn(d, log, ASK[2].text)).toEqual(doc('', t('처음 생각'), t('세탁소 골목이 그립다', 0, 2)));
+    expect(clean(sendTurn, ASK[2].text)).toBe(true);
+    // 양성 대조 — 질문 글자를 차례 글에 붙이는 변종은 같은 단언에서 떨어진다
+    const glued: typeof sendTurn = (x, l, f) => {
+      const out = sendTurn(x, l, f);
+      return { ...out, turns: [...out.turns.slice(0, -1), { ...out.turns[out.turns.length - 1], text: `${f}\n${x.unsent}` }] };
+    };
+    expect(clean(glued, ASK[2].text)).toBe(false);
+  });
+
+  test('REQ-717 · 참조는 마지막 라운드에서만 · 없으면 null · 공백뿐이면 그대로', () => {
+    const two: QuestionLog = { rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 1 })] };
+    expect(sendTurn(d, two, ASK[0].text).turns.at(-1)).toEqual(t('세탁소 골목이 그립다')); // 지난 라운드 질문은 참조하지 않는다
+    expect(sendTurn(d, two, FOLLOW[1].text).turns.at(-1)).toEqual(t('세탁소 골목이 그립다', 1, 1));
+    expect(sendTurn(d, log, null).turns.at(-1)).toEqual(t('세탁소 골목이 그립다'));
+    const blank = doc(' \n ', t('처음 생각'));
+    expect(sendTurn(blank, log, ASK[0].text)).toBe(blank);
+  });
+});
+
+test('REQ-718 · 다음 질문 단계와 부르지 않는 이유', () => {
+  const ok = { rounds: 0, consent: true, offline: false, remainingToday: 5, quote: '옮긴 문장', text: '' };
+  expect(nextAi(ok)).toEqual({ step: 'ASK' });
+  expect(nextAi({ ...ok, quote: null, text: '' })).toEqual({ reason: 'nothing' });
+  expect(nextAi({ ...ok, quote: null, text: '짧은 생각' })).toEqual({ step: 'ASK' }); // ASK는 재료만 있으면 된다
+  expect(nextAi({ ...ok, rounds: 1, text: '가'.repeat(29) })).toEqual({ reason: 'short' });
+  expect(nextAi({ ...ok, rounds: 1, text: `  ${'가'.repeat(30)}  ` })).toEqual({ step: 'FOLLOW' });
+  expect(nextAi({ ...ok, consent: false })).toEqual({ reason: 'consent' });
+  expect(nextAi({ ...ok, rounds: 8, text: '가'.repeat(40) })).toEqual({ reason: 'full' });
+  expect(nextAi({ ...ok, offline: true })).toEqual({ reason: 'offline' });
+  expect(nextAi({ ...ok, remainingToday: 0 })).toEqual({ reason: 'today' });
+});
+
+describe('REQ-719 · 지난 차례 고치기', () => {
+  const d = doc('아직 쓰는 중', t('처음'), t('답', 0, 1));
+
+  test('REQ-719 · 지난 차례 고치기는 그 차례만 바꾸고 보내지 않은 글을 지킨다', () => {
+    expect(editTurn(d, 1, '고친 답')).toEqual(doc('아직 쓰는 중', t('처음'), t('고친 답', 0, 1)));
+    expect(d).toEqual(doc('아직 쓰는 중', t('처음'), t('답', 0, 1))); // 원본은 그대로(새 객체)
+    expect(withTyped(d, 1, '고친 답')).toEqual(editTurn(d, 1, '고친 답'));
+    expect(withTyped(d, 'unsent', '더 씀')).toEqual(doc('더 씀', t('처음'), t('답', 0, 1)));
+    expect([typedOf(d, 'unsent', '옮긴'), typedOf(d, 1, '옮긴'), typedOf(d, 'quote', '옮긴')]).toEqual(['아직 쓰는 중', '답', '옮긴']);
+  });
+
+  test('REQ-719 · 비우고 완료하면 묻고 취소면 되돌린다', () => {
+    const emptied = editTurn(d, 1, '');
+    expect(emptied.turns).toHaveLength(2); // 목록은 줄지 않는다 — 라운드 after와 번호가 어긋나지 않게
+    expect(typedOf(emptied, 1, '')).toBe(''); // 화면이 지우기 확인을 띄우는 조건
+    expect(editTurn(emptied, 1, '답')).toEqual(d); // 「취소」 = 원래 글로
+  });
+});
+
+test('REQ-720 · 입력칸 상한은 이은 글 기준', () => {
+  const d = doc('다'.repeat(10), t('가'.repeat(100)), t('나'.repeat(50)));
+  expect(composerMax(d, 'unsent', 10_000)).toBe(10_000 - (100 + 2 + 50) - 2);
+  expect(composerMax(d, 0, 10_000)).toBe(10_000 - (50 + 2 + 10) - 2);
+  expect(composerMax(doc('abc'), 'unsent', 10_000)).toBe(10_000); // 나머지가 없으면 빈 줄도 없다
+  expect(composerMax(doc('x'.repeat(20), t('가'.repeat(9_990))), 'unsent', 10_000)).toBe(20); // 지금 칸 글보다 작아지지 않는다
+});
+
+describe('REQ-722 · 차례 대조', () => {
+  test('REQ-722 · sameTurns는 엄격하다', () => {
+    expect(sameTurns(undefined, undefined)).toBe(true);
+    expect(sameTurns([t('a')], undefined)).toBe(false);
+    expect(sameTurns(undefined, [])).toBe(false);
+    expect(sameTurns([t('a', 0, 1)], JSON.parse(JSON.stringify([t('a', 0, 1)])))).toBe(true); // 따로 읽은 같은 차례
+    expect(sameTurns([t('a', 0, 1)], [t('a ', 0, 1)])).toBe(false);
+    expect(sameTurns([t('a', 0, 1)], [t('a', 0, 2)])).toBe(false);
+    expect(sameTurns([t('a', 0, 1)], [t('a')])).toBe(false);
+    expect(sameTurns([t('a')], [t('a'), t('')])).toBe(false);
+  });
+
+  test('REQ-722 · 서버가 지운 참조는 불일치가 아니다', () => {
+    const sent = [t(' 처음 '), t('답', 3, 1)];
+    expect(keptTurns(sent, [t('처음'), t('답')])).toBe(sent); // 공백만 걷음 · 서버만 null
+    expect(keptTurns(sent, [t('처음'), t('다른 답')])).toEqual([t('처음'), t('다른 답')]);
+    expect(keptTurns(sent, [t('처음'), t('답', 0, 0)])).toEqual([t('처음'), t('답', 0, 0)]); // 다른 참조는 서버
+    expect(keptTurns(sent, [t('처음')])).toEqual([t('처음')]); // 길이가 다르면 서버
+    expect(keptTurns([t('답')], [t('답', 0, 0)])).toEqual([t('답', 0, 0)]); // 서버만 참조가 있으면 서버
+  });
+});
