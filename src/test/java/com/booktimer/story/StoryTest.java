@@ -121,6 +121,11 @@ class StoryTest {
 
         assertThat(s.getText()).isEqualTo("처음 생각\n\n답 고침");
         assertThat(s.turns()).isEqualTo(NoteTurns.legacy("처음 생각\n\n답 고침"));
+
+        // 버린 구조는 되살아나지 않는다 — 옛 앱이 글을 처음 이은 글로 되돌려도 차례 하나다(문서를 지우지 않고 어긋남 검사에만 기대면
+        // 여기서 옛 차례 · 참조가 다시 나온다)
+        s.edit(null, "처음 생각\n\n답", 2);
+        assertThat(s.turns()).isEqualTo(NoteTurns.legacy("처음 생각\n\n답"));
     }
 
     @Test
