@@ -120,6 +120,12 @@ export function canSend(p: { typed: string; waiting: boolean; target: Target }):
   return p.target === 'unsent' && !p.waiting && !blank(p.typed);
 }
 
+/** 도구 줄 힌트(설계 §5.4 문구 표) — 보내면 올빼미가 이어서 묻는가. 동의를 모르면 false로 넘긴다(약속하지 않는 쪽). */
+export function toolHint(p: { editing: boolean; consent: boolean; offline: boolean; rounds: number; remainingToday: number }): string {
+  if (p.editing) return '고친 내용은 바로 저장돼요';
+  return p.consent && !p.offline && p.rounds < ROUNDS_MAX && p.remainingToday > 0 ? '보내면 올빼미가 이어서 물어요' : '보내면 쪽지에 이어 붙어요';
+}
+
 /** 입력칸 위 남은 횟수 알림(REQ-732) — 쪽지 상한이 하루 몫보다 먼저다. */
 export function noticeFor(p: { rounds: number; remainingToday: number }): string | null {
   if (p.rounds >= ROUNDS_MAX) return '이 쪽지에서 받을 질문을 다 받았어요 — 이제 이어 쓰기만 돼요';

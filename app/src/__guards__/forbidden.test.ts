@@ -703,6 +703,16 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: 'REQ-271 서재 목표 줄 = libraryGoalLine', rel: LIBRARY, needle: 'libraryGoalLine(', n: 1, mutant: 'goalStatus(' },
   { id: 'REQ-275 책 화면 읽기 시작 = startFromBook', rel: BOOK, needle: 'await startFromBook({ store: measureStore, load: loadDashboard }, book)', n: 1, mutant: '({ started: false })' },
   { id: 'REQ-275 시작하면 홈으로', rel: BOOK, needle: "else if (r.started) router.dismissTo('/')", n: 1, mutant: 'else if (r.started) undefined' },
+  // 여백 채팅 PR-3 리뷰 — 화면 배선 돌연변이 R1 · R2 · R7 · R8 · R9 · R10이 lib 시험을 그대로 통과했다
+  { id: 'R9 칸 = slotOf(차례 없는 서버면 옛 글 전체 — REQ-748)', rel: NOTE, needle: "revision: v.revision, ...slotOf(v) });", n: 1, mutant: "revision: v.revision, body: v.unsent ?? '' });" },
+  { id: 'R1 내보내기 = 이은 글', rel: NOTE, needle: 'buildNoteExport({ quote: quoteRef.current, quoteSource: source, text: noteText() })', n: 1, mutant: 'buildNoteExport({ quote: quoteRef.current, quoteSource: source, text: docRef.current.unsent })' },
+  { id: 'R7 말로 쓰기 = 입력칸 대상 글 끝(REQ-737)', rel: NOTE, needle: 'const before = typedOf(docRef.current, t, quoteRef.current);', n: 1, mutant: 'const before = noteText();' },
+  { id: 'R8 보낸 뒤 올빼미 = 이은 글(보낸 직후 unsent는 빈칸)', rel: NOTE, needle: 'quote: quoteRef.current, text: noteText() });', n: 1, mutant: 'quote: quoteRef.current, text: docRef.current.unsent });' },
+  { id: 'R10 기다리는 동안 보내기 꺼짐(REQ-731)', rel: NOTE, needle: 'sendOn={canSend({ typed, waiting: waiting !== null, target })}', n: 1, mutant: 'sendOn={canSend({ typed, waiting: false, target })}' },
+  { id: 'R2 만드는 동안 더 쓴 것 = 문서 동일성', rel: NOTE, needle: 'docRef.current !== sent.doc) {', n: 1, mutant: 'docRef.current.unsent !== sent.doc.unsent) {' },
+  // 동의는 사용자 단위 — 새 쪽지도 재료 응답의 동의를 쓴다(리뷰 Important — 미동의 새 쪽지에 「물어요」를 약속했다)
+  { id: '새 쪽지 동의 = 재료 응답의 동의', rel: NOTE, needle: 'consent: note?.aiConsent ?? materialsConsent ?? false,', n: 1, mutant: 'consent: note?.aiConsent ?? false,' },
+  { id: '도구 줄 힌트 = toolHint(§5.4 문구 표)', rel: NOTE, needle: 'const hint = toolHint({ ...aiArgs, editing });', n: 1, mutant: "const hint = editing ? '고친 내용은 바로 저장돼요' : '보내면 올빼미가 이어서 물어요';" },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);
@@ -1427,7 +1437,7 @@ test('REQ-728 · 올빼미 차례 소스의 한글 문구가 허용 목록 안�
 
 // 질문 글자 → 입력칸 · 차례 · 칸 0(REQ-729 · 설계 §5.7) — 쪽지 화면 파일의 줄마다 「쓰기」(SINK)와 「질문 글자 출처」(SRC)가 함께 있는 줄이 0
 const SINK = /applyDoc\(|setDoc\(|setInitial\(|setQuoteText\(|editTurn\(|withTyped\(|appendSpoken\(|(?:docRef|quoteRef)\.current(?:\.\w+)*\s*(?:\+=|=(?!=))|(?<![.\w])edit\(|\.edit\(/;
-const SRC = /\bq\.text\b|\.questions\b|\bfocusRef\.current\b|(?<![\w.])focus\b(?!\s*[:(])|\bquestion\b/;
+const SRC = /\b(?:q|first)\.text\b|\.questions\b|\bfocusRef\.current\b|(?<![\w.])focus\b(?!\s*[:(])|\bquestion\b/;
 const lines = (s: string) => s.split(/\r?\n/);
 const leakLines = (s: string) => lines(s).filter((l) => SINK.test(l) && SRC.test(l));
 const SEND_LINE = 'const next = sendTurn(docRef.current, log, was);';
@@ -1442,6 +1452,7 @@ test('REQ-729 · 쪽지 화면에 질문 글자를 입력칸 · 차례 · 칸에
     'docRef.current = { ...docRef.current, unsent: focusRef.current };',
     'edit({ doc: withTyped(docRef.current, 0, focus) });',
     'applyDoc(withTyped(docRef.current, "unsent", log.rounds[0].questions[0].text));',
+    "applyDoc(withTyped(docRef.current, 'unsent', first.text));", // FOLLOW 처리의 변수 이름(리뷰 R5 — 한 줄 누출이 살아남았다)
   ]) expect([planted, leakLines(`${s}\n${planted}`).length]).toEqual([planted, 1]);
   // 음성 대조 — 칸에 focus만 쓰는 꼴은 걸리지 않는다(설계 §5.7 구현 규칙)
   expect(leakLines('void sync.current?.edit(id, pickPatch(first));\nvoid sync.current?.edit(id, { focus: null });')).toEqual([]);
@@ -1479,7 +1490,6 @@ test('REQ-747 · 쪽지 화면의 빈 쪽지 판정 3곳이 이은 글을 본다
   expect(discardOk(cut(s, 'body: noteText(), rounds: roundsRef.current', 'body: textRef.current, rounds: roundsRef.current'))).toBe(false);
   expect(discardOk(cut(s, 'const noteText = () => joinText(docRef.current);', 'const noteText = () => docRef.current.unsent;'))).toBe(false);
 });
-
 // 진입 직후 덮는 것 0(T-183 · REQ-437) — 쪽지 화면 시트는 누른 결과로만 열린다: 마운트 때 시트 state는 null. 여백 채팅 PR-3 — 질문 시트가 없어 동의 시트 하나
 const NOTE_SHEET = "useState<'consent' | null>(null)";
 test("REQ-437 · 쪽지 화면 마운트 때 시트 state는 null(심은 'consent' 처음 값은 잡힌다)", () => {

@@ -52,6 +52,7 @@ import {
   sendTurn,
   type Target,
   togglePick,
+  toolHint,
   typedOf,
   withTyped,
 } from '../../lib/chat';
@@ -121,6 +122,7 @@ export default function MarginNote() {
   const [note, setNote] = useState<MarginView | null>(null); // 서버 쪽 사실(질문 기록 · 남은 몫 · 동의) — 글은 편집기가 쥔다
   const [head, setHead] = useState<Head | null>(null);
   const [materials, setMaterials] = useState<{ included: number; excluded: number } | null>(null);
+  const [materialsConsent, setMaterialsConsent] = useState<boolean | null>(null); // 새 쪽지의 도구 줄 힌트 — 서버 쪽지가 서면 note.aiConsent가 이긴다
   const [loadError, setLoadError] = useState<{ message: string; notFound: boolean } | null>(null);
   const [initial, setInitial] = useState<{ doc: ChatDoc; quote: string }>({ doc: EMPTY_DOC, quote: '' });
   const [maxText, setMaxText] = useState(noteMaxLength(''));
@@ -203,6 +205,7 @@ export default function MarginNote() {
   function takeMaterials(m: MaterialsView) {
     bookRef.current = m.book;
     setMaterials({ included: m.aiIncluded, excluded: m.aiExcluded });
+    setMaterialsConsent(m.aiConsent);
     setHead((h) => (h ? { ...h, bookTitle: m.book.title, bookLine: bookSourceLine(m.book) } : h));
   }
 
@@ -771,9 +774,10 @@ export default function MarginNote() {
 
   // 건 블로그 문장 박스는 B1부터. offline = 기기 칸으로 연 기존 쪽지(서버 판이 오면 note가 선다 — REQ-393).
   // remainingToday: 새 쪽지는 첫 저장 전이라 남은 몫을 모른다 — 모름은 막지 않는다(서버가 하루 상한을 다시 본다)
+  // consent: 동의는 사용자 단위 — 새 쪽지는 재료 응답의 동의(MaterialsView.aiConsent)로 안다 · 아직 안 왔으면 약속하지 않는 쪽(false)
   const aiArgs = {
     rounds,
-    consent: note?.aiConsent ?? false,
+    consent: note?.aiConsent ?? materialsConsent ?? false,
     offline: route.noteId !== null && note === null,
     remainingToday: note?.aiRemainingToday ?? Number.POSITIVE_INFINITY,
     quote: quoteText,
@@ -797,9 +801,7 @@ export default function MarginNote() {
             : focus !== null
               ? '질문에 답하거나 생각을 이어 써요'
               : '생각을 이어 써요';
-  const asks = aiArgs.consent && !aiArgs.offline && rounds < ROUNDS_MAX && aiArgs.remainingToday > 0;
-  // 새 쪽지는 첫 저장 전이라 동의를 모른다 — 「묻는다」로 둔다(동의가 없으면 보낸 뒤 「질문 받기」 단추가 동의 시트로 잇는다)
-  const hint = editing ? '고친 내용은 바로 저장돼요' : asks || (note === null && !aiArgs.offline) ? '보내면 올빼미가 이어서 물어요' : '보내면 쪽지에 이어 붙어요';
+  const hint = toolHint({ ...aiArgs, editing });
   const askNow = () => {
     // 마지막 내 차례가 질문 참조를 가졌으면 그 질문으로 이어 묻는다(FOLLOW focus — 보내기의 자동 호출과 같다). 글자는 서버에만 간다
     const last = doc.turns[doc.turns.length - 1];

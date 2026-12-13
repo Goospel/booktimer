@@ -25,6 +25,7 @@ import {
   sameTurns,
   sendTurn,
   togglePick,
+  toolHint,
   turnA11y,
   typedOf,
   withTyped,
@@ -246,6 +247,21 @@ test('REQ-731 · 기다리는 동안 보내기는 꺼진다', () => {
   expect(canSend({ typed: ' \n ', waiting: false, target: 'unsent' })).toBe(false); // 공백뿐(sendTurn이 그대로 돌려주는 글)
   expect(canSend({ typed: '고치는 답', waiting: false, target: 0 })).toBe(false); // 고치는 중엔 보내기가 없다
   expect(canSend({ typed: '옮긴 문장', waiting: false, target: 'quote' })).toBe(false);
+});
+
+// 도구 줄 힌트(설계 §5.4 문구 표) — 동의는 사용자 단위라 새 쪽지도 재료 응답으로 안다(리뷰: 새 쪽지 미동의에 「물어요」를 약속하던 회귀)
+test('§5.4 · 도구 줄 힌트 — 동의 · 남은 라운드 · 하루 몫 · 오프라인 · 고치는 중', () => {
+  const base = { editing: false, consent: true, offline: false, rounds: 0, remainingToday: 10 };
+  const ASKS = '보내면 올빼미가 이어서 물어요';
+  const APPEND = '보내면 쪽지에 이어 붙어요';
+  expect(toolHint(base)).toBe(ASKS);
+  expect(toolHint({ ...base, rounds: 7, remainingToday: 1 })).toBe(ASKS);
+  expect(toolHint({ ...base, consent: false })).toBe(APPEND); // 새 사용자 기본(opt-in)
+  expect(toolHint({ ...base, rounds: 8 })).toBe(APPEND);
+  expect(toolHint({ ...base, remainingToday: 0 })).toBe(APPEND);
+  expect(toolHint({ ...base, offline: true })).toBe(APPEND);
+  expect(toolHint({ ...base, editing: true })).toBe('고친 내용은 바로 저장돼요');
+  expect(toolHint({ ...base, editing: true, consent: false })).toBe('고친 내용은 바로 저장돼요');
 });
 
 test('REQ-732 · 남은 횟수 알림 문구', () => {

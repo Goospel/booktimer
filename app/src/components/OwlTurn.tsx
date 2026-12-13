@@ -2,11 +2,12 @@
 // 이 파일의 한글 문구는 허용 목록 안에만 있다). AI 표시는 이 함수 본문의 AiBadge(REQ-727 · R-12). 글자 선택 · 복사 0(REQ-47).
 // 고르기는 마지막 라운드만 — 누르면 화면이 칸의 focus만 바꾼다(차례 · 입력칸에 질문 글자를 넣지 않는다 — REQ-221 · 729).
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import type { Question } from '../api/types';
 import { isPicked } from '../lib/questions';
 import { color, layout, radius, space } from '../theme/tokens';
+import { owlRight } from './ChatTurns';
 import { Icon } from './Icon';
 import { OwlPlate } from './OwlPlate';
 import { AiBadge, Txt } from './ui';
@@ -64,7 +65,7 @@ export function OwlTurn(p: OwlTurnProps) {
     p.onPick(q);
   };
   return (
-    <View style={{ flexDirection: 'row', gap: space[2], marginRight: 56 }}>
+    <View style={{ flexDirection: 'row', gap: space[2], marginRight: owlRight(useWindowDimensions().fontScale) }}>
       <OwlPlate size={AVATAR} />
       <View style={{ flex: 1, gap: space[2] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: AVATAR }}>
@@ -79,18 +80,19 @@ export function OwlTurn(p: OwlTurnProps) {
           </View>
         ) : null}
         {choices !== null ? (
-          <View accessibilityRole="radiogroup" accessibilityLabel="올빼미" style={[BUBBLE, { borderWidth: 1, borderColor: color.mark, paddingHorizontal: 14, paddingTop: space[1], paddingBottom: space[2] }]}>
-            {choices.map((q, k) => (
-              <View key={k} style={k > 0 ? { borderTopWidth: 0.5, borderTopColor: color.line } : undefined}>
-                <Pick q={q} on={isPicked(q, p.focus)} pickable={pickable} busy={p.busy} onPick={pick} />
-              </View>
-            ))}
-            <View style={{ borderTopWidth: 0.5, borderTopColor: color.line, paddingTop: space[2] }}>
-              <Txt v="foot" style={{ color: color.text2 }}>
-                하나를 고르면 그 질문에 답해요
-              </Txt>
+          <>
+            <View accessibilityRole="radiogroup" accessibilityLabel="올빼미" style={[BUBBLE, { borderWidth: 1, borderColor: color.mark, paddingHorizontal: 14, paddingVertical: space[1] }]}>
+              {choices.map((q, k) => (
+                <View key={k} style={k > 0 ? { borderTopWidth: 0.5, borderTopColor: color.line } : undefined}>
+                  <Pick q={q} on={isPicked(q, p.focus)} pickable={pickable} busy={p.busy} onPick={pick} />
+                </View>
+              ))}
             </View>
-          </View>
+            {/* 시안 23 .hint — 말풍선 바깥 아래 */}
+            <Txt v="foot" style={{ color: color.text2 }}>
+              하나를 고르면 그 질문에 답해요
+            </Txt>
+          </>
         ) : shown !== null ? (
           <View style={[BUBBLE, { borderWidth: 1, borderColor: color.mark, paddingHorizontal: 14, paddingTop: pickable ? space[1] : 10, paddingBottom: pickable ? space[1] : 12 }]}>
             <Pick q={shown} on={isPicked(shown, p.focus)} pickable={pickable} busy={p.busy} onPick={pick} />
