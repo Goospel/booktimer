@@ -449,6 +449,29 @@ class FlywayMigrationTest {
         userRepository.deleteById(author.getId());
     }
 
+    /**
+     * V111 — 차례의 이전 글(설계 2026-12-13-margin-owl-chat §18.3) 때문에 {@code turns_json}을 MEDIUMTEXT로 넓힌다. H2(MODE=MySQL)는
+     * TEXT · MEDIUMTEXT를 같게 보므로 용량은 여기서 못 잰다(U-511 — MySQL). 잡는 것: V111이 H2에서 돌고 validate 짝이 맞는 것 · 열을
+     * 줄이는 실수.
+     */
+    @Test
+    @DisplayName("REQ-757 · V111 뒤 turns_json이 20만 바이트를 담는다(validate 모드)")
+    void v111_story_turns_json_mediumtext() {
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '111' AND \"success\" = TRUE",
+                Integer.class)).as("V111이 돌았다").isEqualTo(1);
+        User author = userRepository.saveAndFlush(userWithHandle("v111-turns@example.com", "v111turns"));
+        Long id = storyRepository.saveAndFlush(Story.of(author, "이전 글 열 검증", null, null)).getId();
+        String big = "{\"turns\":[{\"text\":\"a\",\"round\":null,\"question\":null,\"prev\":[{\"text\":\"" + "가".repeat(66_000)
+                + "\",\"n\":0}]}],\"unsent\":\"\"}";
+        assertThat(big.getBytes(java.nio.charset.StandardCharsets.UTF_8).length).isGreaterThan(198_000);
+
+        jdbcTemplate.update("UPDATE story SET turns_json = ? WHERE id = ?", big, id);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT turns_json FROM story WHERE id = ?", String.class, id)).isEqualTo(big);
+        jdbcTemplate.update("DELETE FROM story WHERE id = ?", id);
+        userRepository.deleteById(author.getId());
+    }
+
     // ── 토스 미니앱(V61) — users.toss_user_key 유니크 + api_token·toss_link_code 스키마↔엔티티 일치 ──
 
     @Test

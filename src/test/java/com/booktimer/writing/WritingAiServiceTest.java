@@ -613,6 +613,28 @@ class WritingAiServiceTest {
                 .rejects("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.\n\nr1-a?\n\n초등학교 뒤 세탁소 골목이 떠올랐다.\n\n아직 안 보낸 글");
     }
 
+    @Test
+    @DisplayName("REQ-758 · FOLLOW 사용자 글에 이전 글 글자가 없다(이전 글을 이어 붙인 견본은 잡힌다)")
+    void followBodyHasNoVersions() {
+        User u = user(true);
+        Story d = note(u, true, "곧 차례로 바뀔 글");
+        rounds(d, 1);
+        storyService.editNote(u, d.getId(), null, null, 0, null, new NoteTurns(List.of(
+                turn("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.", null, null),
+                new NoteTurns.Turn("초등학교 뒤 골목이 떠올랐다.", 0, 0, "2026-12-13T15:05:00.000Z",
+                        List.of(new NoteTurns.Version("이전글표지 세탁소 골목", "2026-12-13T14:40:00.000Z", 0)))), ""));
+        ArgumentCaptor<String> first = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> sentBody = ArgumentCaptor.forClass(String.class);
+        given(assistant.follow(first.capture(), anyList(), any(), sentBody.capture())).willReturn(answer("그 골목엔 누가 있었나요?"));
+
+        aiService.run(u, d.getId(), Step.FOLLOW, 1, "r1-a?");
+
+        String joined = "출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.\n\n초등학교 뒤 골목이 떠올랐다.";
+        java.util.function.Predicate<String> nowOnly = b -> b.equals(joined) && !b.contains("이전글표지");
+        assertThat(nowOnly).accepts(sentBody.getValue()).rejects(joined + "\n\n이전글표지 세탁소 골목");
+        assertThat(first.getValue()).doesNotContain("이전글표지");
+    }
+
     // ── REQ-47 사용자 글은 읽기 전용 ──────────────────────────────────────────
 
     @Test

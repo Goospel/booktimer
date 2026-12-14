@@ -1,6 +1,7 @@
 package com.booktimer.story;
 
 import com.booktimer.story.NoteTurns.Turn;
+import com.booktimer.story.NoteTurns.Version;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -97,5 +98,73 @@ class NoteTurnsTest {
         assertThat(NoteTurns.parse("{\"turns\":[{\"text\":")).isNull();
         assertThat(NoteTurns.parse("[1,2]")).isNull();
         assertThat(d.toJson()).as("질문 글자 필드가 없다 — 번호만").doesNotContain("questions").contains("\"round\":0", "\"question\":1");
+    }
+
+    // ── 이전 글(설계 2026-12-13-margin-owl-chat §18.3 · PR-S · REQ-755 · 756 · 758) ──────────────────────────
+
+    private static final String SENT = "2026-12-13T14:40:00.000Z";
+    private static final String NOW = "2026-12-13T15:05:00.000Z";
+
+    private static Version v(String text, String at, Integer n) {
+        return new Version(text, at, n);
+    }
+
+    @Test
+    @DisplayName("REQ-755 · 이전 글 없는 차례의 JSON엔 at · prev 키가 없고 이전 글은 왕복한다")
+    void versionsRoundTripAndAbsentKeys() {
+        NoteTurns d = doc("남은 글", t("처음"),
+                new Turn("고친 답", 0, 1, NOW, List.of(v("처음 보낸 답", SENT, 0), v("시각 없는 옛 답", null, 1))));
+
+        assertThat(NoteTurns.parse(d.toJson())).isEqualTo(d);
+        assertThat(NoteTurns.parse(d.toJson()).turns().get(1).prev()).extracting(Version::text)
+                .containsExactly("처음 보낸 답", "시각 없는 옛 답");
+        assertThat(d.toJson()).as("시각 없는 이전 글엔 at 키가 없다").contains("{\"text\":\"시각 없는 옛 답\",\"n\":1}")
+                .contains("\"at\":\"" + NOW + "\"");
+        assertThat(doc("", t("처음"), t("답", 0, 1)).toJson()).as("이전 글 없는 문서 — 지금 꼴 그대로")
+                .doesNotContain("\"at\"").doesNotContain("\"prev\"")
+                .isEqualTo("{\"turns\":[{\"text\":\"처음\",\"round\":null,\"question\":null},"
+                        + "{\"text\":\"답\",\"round\":0,\"question\":1}],\"unsent\":\"\"}");
+    }
+
+    @Test
+    @DisplayName("REQ-756 · 참조를 지워도 이전 글은 남는다")
+    void refsDroppedVersionsKept() {
+        List<Version> prev = List.of(v("처음 보낸 답", SENT, 0));
+        NoteTurns d = doc("", new Turn("고친 답", 0, 1, NOW, prev), new Turn("한쪽만", null, 1, NOW, prev));
+
+        assertThat(d.withValidRefs(List.of()).turns())
+                .containsExactly(new Turn("고친 답", null, null, NOW, prev), new Turn("한쪽만", null, null, NOW, prev));
+        assertThat(d.normalized().turns())
+                .containsExactly(new Turn("고친 답", 0, 1, NOW, prev), new Turn("한쪽만", null, null, NOW, prev));
+    }
+
+    @Test
+    @DisplayName("REQ-756 · 지운 답은 이전 글과 시각도 버린다(옛 앱이 들고 온 것도)")
+    void deletedAnswerDropsVersions() {
+        NoteTurns n = doc("", new Turn("  ", 0, 1, NOW, List.of(v("처음 보낸 답", SENT, 0)))).normalized();
+
+        assertThat(n.turns().get(0).at()).isNull();
+        assertThat(n.turns().get(0).prev()).isEmpty();
+        assertThat(n.toJson()).doesNotContain("처음 보낸 답").doesNotContain(NOW);
+        assertThat(n.turns()).containsExactly(t("", 0, 1));
+    }
+
+    @Test
+    @DisplayName("REQ-756 · 이전 글의 null · 빈 항목은 버린다")
+    void blankVersionsDropped() {
+        NoteTurns n = doc("", new Turn("답", null, null, NOW,
+                Arrays.asList(v("처음", SENT, 0), null, v("  ", null, 1), v(null, null, 2), v("둘째", null, 3)))).normalized();
+
+        assertThat(n.turns().get(0).prev()).containsExactly(v("처음", SENT, 0), v("둘째", null, 3));
+        assertThat(n.turns().get(0).at()).isEqualTo(NOW);
+    }
+
+    @Test
+    @DisplayName("REQ-758 · 이은 글은 이전 글을 싣지 않는다")
+    void joinedTextIgnoresVersions() {
+        NoteTurns d = doc("남은 글", t("처음"), new Turn("지금 글", 0, 0, NOW, List.of(v("이전글표지", SENT, 0))));
+
+        assertThat(d.text()).isEqualTo("처음\n\n지금 글\n\n남은 글").doesNotContain("이전글표지");
+        assertThat(d.normalized().text()).isEqualTo(d.text());
     }
 }

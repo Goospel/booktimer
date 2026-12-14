@@ -1,5 +1,6 @@
 package com.booktimer.story;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
@@ -7,6 +8,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -22,15 +24,34 @@ import java.util.stream.Stream;
  */
 public record NoteTurns(List<Turn> turns, String unsent) {
 
-    /** 차례 하나. {@code round} · {@code question} = {@code ai_log rounds[round].questions[question]} — 둘 다 있거나 둘 다 null. */
-    public record Turn(String text, Integer round, Integer question) {
+    /**
+     * 차례 하나. {@code round} · {@code question} = {@code ai_log rounds[round].questions[question]} — 둘 다 있거나 둘 다 null.
+     * {@code at} = 그 글이 생긴 시각(앱 시계 문자열 — 서버는 읽지도 검사하지도 않는다) · {@code prev} = 이전 글(오래된 것부터 — 앱이 만든다,
+     * §18.3). 둘은 비면 JSON에서 빠진다 — 이전 글 없는 차례는 PR-S 전과 같은 꼴(REQ-755).
+     */
+    public record Turn(String text, Integer round, Integer question,
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) String at,
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Version> prev) {
         public Turn {
+            text = text == null ? "" : text;
+            prev = prev == null ? List.of() : prev.stream().filter(Objects::nonNull).toList();
+        }
+
+        /** 이전 글 없는 차례(legacy · null 칸 · 시험) */
+        public Turn(String text, Integer round, Integer question) {
+            this(text, round, question, null, null);
+        }
+    }
+
+    /** 이전 글 하나 — n: 0 = 처음 보낸 글 · k = k번째로 고친 글(앱이 매긴다 · 서버는 그대로 둔다). at: 그 글이 생긴 시각(옛 차례면 없음). */
+    public record Version(String text, @JsonInclude(JsonInclude.Include.NON_NULL) String at, Integer n) {
+        public Version {
             text = text == null ? "" : text;
         }
     }
 
-    /** MySQL TEXT 상한 — 이보다 큰 문서는 400(제어 문자 폭탄 · 빈 차례 폭탄 — REQ-702). */
-    public static final int JSON_MAX_BYTES = 65_535;
+    /** MEDIUMTEXT(V111) 안 — 이전 글 여유(§18.3 상한 셈). 이보다 큰 문서는 이전 글을 버리고, 그래도 크면 400(REQ-702 · 757). */
+    public static final int JSON_MAX_BYTES = 262_144;
 
     private static final ObjectMapper JSON = JsonMapper.builder().build();
     private static final Logger log = LoggerFactory.getLogger(NoteTurns.class);
@@ -63,12 +84,22 @@ public record NoteTurns(List<Turn> turns, String unsent) {
         return JSON.writeValueAsString(this);
     }
 
-    /** 글마다 앞뒤 공백을 걷고, 한쪽만 있거나 음수인 참조는 둘 다 지운다(글은 남긴다). */
+    /**
+     * 글마다 앞뒤 공백을 걷고, 한쪽만 있거나 음수인 참조는 둘 다 지운다(글은 남긴다). 이전 글은 빈 항목만 버린다 — 지금 글이 빈 차례(지운
+     * 답)는 이전 글과 시각을 모두 버린다(옛 앱이 들고 온 것도 DB에 남지 않게 — REQ-756).
+     */
     public NoteTurns normalized() {
         return new NoteTurns(turns.stream().map(t -> {
             boolean ref = t.round() != null && t.question() != null && t.round() >= 0 && t.question() >= 0;
-            return new Turn(t.text().strip(), ref ? t.round() : null, ref ? t.question() : null);
+            String text = t.text().strip();
+            List<Version> prev = text.isEmpty() ? List.of() : t.prev().stream().filter(v -> !v.text().strip().isEmpty()).toList();
+            return new Turn(text, ref ? t.round() : null, ref ? t.question() : null, text.isEmpty() ? null : t.at(), prev);
         }).toList(), unsent.strip());
+    }
+
+    /** 모든 차례의 이전 글을 비운다(시각은 둔다) — 상한을 넘은 문서의 물러남(REQ-757). */
+    public NoteTurns withoutVersions() {
+        return new NoteTurns(turns.stream().map(t -> new Turn(t.text(), t.round(), t.question(), t.at(), null)).toList(), unsent);
     }
 
     /** 빈 차례를 건너뛰고 차례 글과 {@code unsent}를 빈 줄 하나로 잇는다(각각 strip — REQ-701). */
@@ -87,7 +118,7 @@ public record NoteTurns(List<Turn> turns, String unsent) {
             Integer r = t.round();
             Integer q = t.question();
             boolean ok = r != null && q != null && r >= 0 && q >= 0 && r < questionsPerRound.size() && q < questionsPerRound.get(r);
-            return ok ? t : new Turn(t.text(), null, null);
+            return ok ? t : new Turn(t.text(), null, null, t.at(), t.prev()); // 참조만 지우고 이전 글은 둔다(REQ-756)
         }).toList(), unsent);
     }
 
