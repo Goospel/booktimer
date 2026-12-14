@@ -28,7 +28,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { account, ApiError, failText, library, margins, NetworkError, session, writing } from '../../api/client';
-import type { MarginView, MaterialsView, Question, Step } from '../../api/types';
+import type { MarginView, MaterialsView, Question, QuestionLog, Step } from '../../api/types';
 import { MineTurn, QuoteBlock, Thinking } from '../../components/ChatTurns';
 import { Composer } from '../../components/Composer';
 import { ConsentSheet } from '../../components/ConsentSheet';
@@ -45,6 +45,7 @@ import {
   chatItems,
   composerMax,
   editHead,
+  hitOf,
   joinText,
   nextAi,
   noticeFor,
@@ -60,8 +61,10 @@ import { appendSpoken, FAILURE_NOTICE, speechHints } from '../../lib/dictation';
 import {
   adoptNewNote,
   AUTOSAVE_MS,
+  deviceLog,
   draftSync,
   isGone,
+  keepLog,
   newNoteKey,
   type NewNoteSlot,
   revisionOrThrow,
@@ -120,6 +123,7 @@ export default function MarginNote() {
   const [route] = useState(() => noteRoute(params)); // 첫 저장 뒤에도 라우트를 바꾸지 않는다(다시 읽지 않게)
   const headerHeight = useHeaderHeight(); // 유리 머리(headerTransparent) — 상태바 포함 높이
   const [note, setNote] = useState<MarginView | null>(null); // 서버 쪽 사실(질문 기록 · 남은 몫 · 동의) — 글은 편집기가 쥔다
+  const [keptLog, setKeptLog] = useState<QuestionLog | null>(null); // 오프라인으로 열면 기기에 둔 질문 기록 사본(REQ-754)
   const [head, setHead] = useState<Head | null>(null);
   const [materials, setMaterials] = useState<{ included: number; excluded: number } | null>(null);
   const [userConsent, setUserConsent] = useState<boolean | null>(null); // 새 쪽지의 도구 줄 힌트(재료 응답 · 책 없으면 동의 응답) — 서버 쪽지가 서면 note.aiConsent가 이긴다
@@ -241,6 +245,7 @@ export default function MarginNote() {
         let slot = v ? await s.open(toDoc(v)) : await s.local(id);
         if (slot === null) throw new NetworkError(); // 이 기기에서 연 적 없는 쪽지 — 지금처럼 「다시 불러오기」
         if (v && staleEmpty(slot, v.revision, v.questions.rounds.length)) slot = await s.takeTheirs(id, toDoc(v)); // 다른 기기가 고친 뒤의 빈 칸 — 그리기 전에 서버 글로(REQ-398)
+        if (!v) setKeptLog(await deviceLog(AsyncStorage, userId, id)); // 서버 판이 없으면 기기 사본 — applyDoc과 한 번에 그려 라벨이 깜빡이지 않는다(REQ-754)
         const h = v
           ? { bookTitle: v.bookTitle, bookLine: null, quoteSource: v.quoteSource, field: hasQuoteField(v) }
           : { ...cachedHead({ bookId: route.bookId, book, quote: slot.title }), quoteSource: null };
@@ -284,6 +289,11 @@ export default function MarginNote() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 서버 질문 기록 → 기기 사본(REQ-754) — 열기 · 질문 도착 · 오프라인 뒤 첫 연결이 questions를 새 객체로 바꿀 때만 쓴다(동의만 바뀌면 같은 객체)
+  useEffect(() => {
+    if (note !== null) void keepLog(AsyncStorage, userIdRef.current, note.id, note.questions);
+  }, [note?.questions]);
 
   // 키보드가 오르내리면 입력칸 · 목록 높이가 바뀐다 — 그 커밋은 키보드 곡선 하나로 움직인다(KAV와 같은 설정 · 계획 D9 · REQ-474)
   useEffect(() => {
@@ -477,7 +487,7 @@ export default function MarginNote() {
     composer.current?.blur();
     await nextTick(); // 조합 중이던 마지막 음절 확정(U-493) — 그래서 보내면 키보드가 내려간다(시안 ③)
     const was = focusRef.current;
-    const log = serverRef.current?.questions ?? { rounds: [] };
+    const log = serverRef.current?.questions ?? keptLog ?? { rounds: [] }; // 오프라인으로 열었으면 기기 사본 — 답이 질문 참조를 잃지 않게(REQ-754)
     const next = sendTurn(docRef.current, log, was);
     if (next === docRef.current) return; // 공백뿐
     applyDoc(next);
@@ -694,7 +704,11 @@ export default function MarginNote() {
     if (id !== null) void sync.current?.edit(id, next.focus === null ? { focus: null } : pickPatch(q)); // 고른 질문은 기기 칸의 focus에만 — 입력칸 · 차례는 그대로(REQ-221 · 금지 표가 이 본문을 본다)
     haptic(kindOf('questionPick'));
     if (next.focus === null) return;
-    // 다음 틱에 입력칸 끝에 커서
+    focusEnd();
+  }
+
+  /** 이어 쓰기(REQ-752) — 다음 틱에 입력칸 끝에 포커스 · 커서. 고르기와 내 차례 누르기가 함께 쓴다. 다시 마운트하지 않는다(REQ-730) · 누른 차례는 기록하지 않는다 */
+  function focusEnd() {
     setTimeout(() => {
       const n = docRef.current.unsent.length;
       composer.current?.focus();
@@ -740,7 +754,7 @@ export default function MarginNote() {
     </Pressable>
   );
 
-  const log = note?.questions ?? { rounds: [] };
+  const log = note?.questions ?? keptLog ?? { rounds: [] }; // 오프라인으로 열었으면 기기 사본(REQ-754)
   const rounds = log.rounds.length;
   const items = chatItems(doc, log.rounds);
   const editing = target !== 'unsent';
@@ -788,7 +802,7 @@ export default function MarginNote() {
   const ask = askButton(doc, log.rounds, { ...aiArgs, typed });
   const left = note ? noticeFor({ rounds, remainingToday: note.aiRemainingToday }) : null;
   const { title, placeholder: firstPlaceholder } = noteHead({ bookTitle: head.bookTitle, field: head.field });
-  const about = aboutOf(log, doc, focus);
+  const hit = hitOf(log, doc, focus);
   const lastOwl = rounds > 0 ? owlView(log, rounds - 1, doc, focus) : null;
   const placeholder =
     target === 'quote'
@@ -844,16 +858,17 @@ export default function MarginNote() {
                 key={`t${it.index}`}
                 label={it.label}
                 text={doc.turns[it.index].text}
-                hit={about.hit?.turn === it.index ? about.hit : null}
+                hit={hit?.turn === it.index ? hit : null}
                 disabled={waiting !== null}
-                onPress={() => retarget(it.index)}
+                onPress={focusEnd}
+                onEdit={() => retarget(it.index)}
               />
             ) : (
               <OwlTurn
                 key={`o${it.round}`}
                 view={owlView(log, it.round, doc, focus)}
                 focus={focus}
-                about={it.round === rounds - 1 ? about.about : null}
+                about={aboutOf(log, it.round, doc, focus)}
                 materials={it.round === rounds - 1 && log.rounds[it.round].step === 'ASK' ? materials : null}
                 busy={waiting !== null}
                 onPick={pick}

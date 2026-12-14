@@ -15,7 +15,7 @@ import { AiBadge, Txt } from './ui';
 type OwlTurnProps = {
   view: { choices: Question[] | null; shown: Question | null; others: Question[]; pickable: boolean };
   focus: string | null;
-  /** 마지막 FOLLOW의 보이는 질문 anchor가 바로 앞 차례에 있을 때(aboutOf) */
+  /** FOLLOW 라운드의 보이는 질문 anchor · 구절이 사라져도 남는다(aboutOf) */
   about: string | null;
   /** 마지막 ASK이고 재료를 뺐을 때만 */
   materials: { included: number; excluded: number } | null;

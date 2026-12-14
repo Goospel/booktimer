@@ -18,6 +18,7 @@ import {
   composerMax,
   editHead,
   editTurn,
+  hitOf,
   joinText,
   keptTurns,
   nextAi,
@@ -134,18 +135,35 @@ test('REQ-726 · 지난 라운드는 고를 수 없고 다시 누르면 풀린�
   expect(togglePick(FOLLOW[1], FOLLOW[1].text)).toEqual({ focus: null }); // 고른 질문을 다시 누르면 풀린다
 });
 
-test('REQ-716 · anchor가 앞 차례에 있을 때만 밑줄과 이어진 질문 줄', () => {
+test('REQ-716 · 이어진 질문 줄은 구절이 사라져도 남고 밑줄은 바로 앞 차례에 있을 때만(지난 FOLLOW에도 줄 · ASK는 없음)', () => {
   const log: QuestionLog = { rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 2 })] };
   const d = doc('', t('출근길에 늘 큰길로만'), t('초등학교 뒤 세탁소 골목이 그립다', 0, 1));
-  expect(aboutOf(log, d, null)).toEqual({ about: '세탁소 골목', hit: { turn: 1, start: 7, end: 13 } });
+  expect(aboutOf(log, 1, d, null)).toBe('세탁소 골목');
+  expect(hitOf(log, d, null)).toEqual({ turn: 1, start: 7, end: 13 });
+  // 고쳐서 구절이 사라짐 — 줄은 남고(질문이 나온 까닭 · 사용자 결정 ③) 밑줄만 없다
+  const edited = editTurn(d, 1, '초등학교 뒤 골목이 그립다');
+  expect(aboutOf(log, 1, edited, null)).toBe('세탁소 골목');
+  expect(hitOf(log, edited, null)).toBeNull();
+  // 구절이 바로 앞 차례가 아니라 더 앞 차례에만 — 줄은 있고 밑줄은 없다
+  const earlier = doc('', t('세탁소 골목'), t('큰길 이야기', 0, 1));
+  expect(aboutOf(log, 1, earlier, null)).toBe('세탁소 골목');
+  expect(hitOf(log, earlier, null)).toBeNull();
   // 보이는 질문의 anchor가 없다
-  expect(aboutOf(log, d, FOLLOW[1].text)).toEqual({ about: null, hit: null });
-  // anchor가 바로 앞 차례가 아니라 더 앞 차례에만 있다
-  expect(aboutOf(log, doc('', t('세탁소 골목'), t('큰길 이야기', 0, 1)), null)).toEqual({ about: null, hit: null });
+  expect(aboutOf(log, 1, d, FOLLOW[1].text)).toBeNull();
+  expect(hitOf(log, d, FOLLOW[1].text)).toBeNull();
+  // ASK 라운드엔 줄이 없다 · 마지막 라운드가 ASK면 밑줄도 없다
+  expect(aboutOf(log, 0, d, null)).toBeNull();
+  const askLast: QuestionLog = { rounds: [r('ASK', [q('세탁소 골목은요?', '세탁소 골목')], { after: 1 })] };
+  expect(aboutOf(askLast, 0, doc('', t('세탁소 골목')), null)).toBeNull();
+  expect(hitOf(askLast, doc('', t('세탁소 골목')), null)).toBeNull();
   // 바로 앞 보이는 차례 — 사이의 빈 차례는 건너뛴다
-  expect(aboutOf({ rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 3 })] }, doc('', t('처음'), t('세탁소 골목이에요', 0, 1), t('')), null).hit).toEqual({ turn: 1, start: 0, end: 6 });
-  // 마지막 라운드가 ASK면 없다
-  expect(aboutOf({ rounds: [r('ASK', [q('세탁소 골목은요?', '세탁소 골목')], { after: 1 })] }, doc('', t('세탁소 골목')), null)).toEqual({ about: null, hit: null });
+  expect(hitOf({ rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 3 })] }, doc('', t('처음'), t('세탁소 골목이에요', 0, 1), t('')), null)).toEqual({ turn: 1, start: 0, end: 6 });
+  // 지난 FOLLOW 라운드에도 줄(Q6 (나) — 답한 질문의 anchor) · 밑줄은 마지막 라운드 것만
+  const three: QuestionLog = { rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 2 }), r('FOLLOW', [q('그분은 어떤 분이었나요?', '아저씨')], { after: 3 })] };
+  const d3 = doc('', t('출근길에 늘 큰길로만'), t('초등학교 뒤 세탁소 골목이 그립다', 0, 1), t('세탁소 아저씨가 계셨으면', 1, 0));
+  expect(aboutOf(three, 1, d3, null)).toBe('세탁소 골목');
+  expect(aboutOf(three, 2, d3, null)).toBe('아저씨');
+  expect(hitOf(three, d3, null)).toEqual({ turn: 2, start: 4, end: 7 });
 });
 
 describe('REQ-717 · 보내기', () => {
@@ -317,9 +335,9 @@ describe('REQ-733 · 734 · 「질문 받기」 단추', () => {
   });
 });
 
-test('REQ-736 · 차례 라벨은 라벨과 글 · 힌트는 눌러서 고치기', () => {
-  expect(turnA11y('답 1', '세탁소 골목')).toEqual({ label: '답 1, 세탁소 골목', hint: '눌러서 고치기' });
-  expect(turnA11y('처음 생각', '큰길로만 다녔다')).toEqual({ label: '처음 생각, 큰길로만 다녔다', hint: '눌러서 고치기' });
+test('REQ-736 · 차례 라벨은 라벨과 글 · 힌트는 입력칸에서 이어 써요', () => {
+  expect(turnA11y('답 1', '세탁소 골목')).toEqual({ label: '답 1, 세탁소 골목', hint: '입력칸에서 이어 써요' });
+  expect(turnA11y('처음 생각', '큰길로만 다녔다')).toEqual({ label: '처음 생각, 큰길로만 다녔다', hint: '입력칸에서 이어 써요' });
 });
 
 test('REQ-737 · 말로 쓰기는 입력칸 끝에 붙고 옮긴 문장 칸에선 꺼진다', () => {

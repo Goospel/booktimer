@@ -1,5 +1,5 @@
 // 쪽지 채팅의 사람 쪽 부품(여백 채팅 설계 2026-12-13 §5.4 · 시안 23 ① · ⑤) — 옮긴 문장 블록 · 내 차례 · 올빼미가 고르는 중.
-// 차례를 누르면 화면이 입력칸을 그 차례 고치기로 바꾼다(REQ-749). 움직임은 「고르는 중」 점의 opacity 하나뿐(REQ-731 · T-176) — 동작 줄이기면 멈춘다.
+// 내 차례를 누르면 이어 쓰기(입력칸 끝으로 — REQ-752) · 길게 누르면 화면이 입력칸을 그 차례 고치기로 바꾼다(REQ-753 · 749). 움직임은 「고르는 중」 점의 opacity 하나뿐(REQ-731 · T-176) — 동작 줄이기면 멈춘다.
 import { useEffect } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -45,8 +45,9 @@ export function QuoteBlock(p: { quote: string; source: string | null; onPress: (
   );
 }
 
-/** 내 차례 — bg2 종이 · 오른아래 모서리 2 · 화면 끝에서 왼쪽 44 들여(mineLeft) · 17/28. hit = 다음 올빼미 질문이 이어진 구간(밑줄) */
-export function MineTurn(p: { label: string; text: string; hit: { start: number; end: number } | null; disabled: boolean; onPress: () => void }) {
+/** 내 차례 — bg2 종이 · 오른아래 모서리 2 · 화면 끝에서 왼쪽 44 들여(mineLeft) · 17/28. hit = 다음 올빼미 질문이 이어진 구간(밑줄).
+ *  누르기 = 이어 쓰기(onPress) · 길게 누르기와 VoiceOver 작업 「고치기」 = onEdit(NoteRow의 「지우기」와 같은 꼴) · 기다리는 중엔 셋 다 없다 */
+export function MineTurn(p: { label: string; text: string; hit: { start: number; end: number } | null; disabled: boolean; onPress: () => void; onEdit: () => void }) {
   const a11y = turnA11y(p.label, p.text);
   const left = mineLeft(useWindowDimensions().fontScale);
   const body = p.hit ? (
@@ -65,8 +66,11 @@ export function MineTurn(p: { label: string; text: string; hit: { start: number;
       accessibilityRole="button"
       accessibilityLabel={a11y.label}
       accessibilityHint={a11y.hint}
+      accessibilityActions={p.disabled ? undefined : [{ name: 'edit', label: '고치기' }]}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'edit' && p.onEdit()}
       disabled={p.disabled}
       onPress={p.onPress}
+      onLongPress={p.onEdit}
       style={({ pressed }) => [
         {
           marginLeft: left,

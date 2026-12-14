@@ -74,18 +74,25 @@ export function togglePick(q: Question, focus: string | null): { focus: string |
   return { focus: q.text === focus ? null : q.text };
 }
 
-/** 마지막 FOLLOW의 보이는 질문 anchor가 바로 앞 내 차례 글에 있으면 그 구간 + 「「anchor」에 이어진 질문」(REQ-716). */
-export function aboutOf(log: QuestionLog, d: ChatDoc, focus: string | null): { about: string | null; hit: { turn: number; start: number; end: number } | null } {
-  const none = { about: null, hit: null };
+/**
+ * 「「anchor」에 이어진 질문」 줄(REQ-716) — FOLLOW 라운드의 보이는 질문 anchor. ASK · anchor 없음이면 null.
+ * 앞 글을 고쳐 구절이 사라져도 남는다(질문이 나온 까닭 · 2026-12-14 사용자 결정 ③) · 지난 FOLLOW 라운드에도 단다(Q6 (나)).
+ */
+export function aboutOf(log: QuestionLog, round: number, d: ChatDoc, focus: string | null): string | null {
+  if (log.rounds[round]?.step !== 'FOLLOW') return null;
+  const anchor = owlView(log, round, d, focus).shown?.anchor ?? null;
+  return anchor === '' ? null : anchor;
+}
+
+/** 밑줄(REQ-716) — 마지막 라운드의 이어진 구절이 라운드 바로 앞 보이는 차례 글에 그대로 있을 때만 그 구간. */
+export function hitOf(log: QuestionLog, d: ChatDoc, focus: string | null): { turn: number; start: number; end: number } | null {
   const last = log.rounds.length - 1;
-  const rd = log.rounds[last];
-  if (rd?.step !== 'FOLLOW') return none;
-  const anchor = owlView(log, last, d, focus).shown?.anchor ?? null;
-  if (anchor === null || anchor === '') return none;
-  let turn = roundPos(rd, d.turns.length) - 1;
+  const anchor = last < 0 ? null : aboutOf(log, last, d, focus);
+  if (anchor === null) return null;
+  let turn = roundPos(log.rounds[last], d.turns.length) - 1;
   while (turn >= 0 && blank(d.turns[turn].text)) turn--;
   const start = turn >= 0 ? d.turns[turn].text.indexOf(anchor) : -1;
-  return start < 0 ? none : { about: anchor, hit: { turn, start, end: start + anchor.length } };
+  return start < 0 ? null : { turn, start, end: start + anchor.length };
 }
 
 /** 보내기(REQ-717) — unsent가 새 차례가 된다. 차례 글 = 친 글 그대로(질문 글자 0) · 질문은 마지막 라운드의 참조로만. 공백뿐이면 d 그대로. */
@@ -155,8 +162,8 @@ export function askButton(
   return { label, enabled: false, hint: null };
 }
 
-/** 내 차례 VoiceOver(REQ-736) */
-export const turnA11y = (label: string, text: string): { label: string; hint: string } => ({ label: `${label}, ${text}`, hint: '눌러서 고치기' });
+/** 내 차례 VoiceOver(REQ-736) — 누르면 이어 쓰기(REQ-752). 고치기는 MineTurn의 작업 「고치기」(REQ-753) */
+export const turnA11y = (label: string, text: string): { label: string; hint: string } => ({ label: `${label}, ${text}`, hint: '입력칸에서 이어 써요' });
 
 /** 말로 쓰기는 입력칸 대상 끝에 붙인다 — 옮긴 문장 고치는 중엔 마이크가 없다(REQ-737). */
 export const canDictate = (target: Target): boolean => target !== 'quote';

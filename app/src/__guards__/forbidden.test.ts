@@ -719,6 +719,23 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   // 책 없는 새 쪽지는 재료를 안 부른다 — 동의 응답(GET /api/app/ai-consent)으로 안다(재리뷰 Minor 1)
   { id: '책 없는 새 쪽지 동의 = 동의 응답의 값', rel: NOTE, needle: 'void account.consent().then((c) => setUserConsent(c.aiConsent), () => undefined);', n: 1, mutant: 'void account.consent().then((c) => setUserConsent(true), () => undefined);' },
   { id: '도구 줄 힌트 = toolHint(§5.4 문구 표)', rel: NOTE, needle: 'const hint = toolHint({ ...aiArgs, editing });', n: 1, mutant: "const hint = editing ? '고친 내용은 바로 저장돼요' : '보내면 올빼미가 이어서 물어요';" },
+  // 2026-12-14 기기 확인(설계 §17) — 누르기 = 이어 쓰기 · 길게 누르기 = 고치기 · 오프라인 질문 기록 사본. CHAT_TURNS 상수는 아래(:1420)라 여기선 경로를 직접 쓴다(TDZ)
+  { id: 'REQ-752 내 차례 누르기 = 입력칸 끝으로(이어 쓰기)', rel: NOTE, needle: 'onPress={focusEnd}', n: 1, mutant: 'onPress={() => retarget(it.index)}' },
+  { id: 'REQ-753 내 차례 길게 누르기 = 고치기', rel: NOTE, needle: 'onEdit={() => retarget(it.index)}', n: 1, mutant: 'onEdit={focusEnd}' },
+  { id: 'REQ-753 길게 누르기는 onEdit', rel: join('components', 'ChatTurns.tsx'), needle: 'onLongPress={p.onEdit}', n: 1, mutant: 'onLongPress={p.onPress}' },
+  { id: 'REQ-753 누르기는 onPress(옮긴 문장 · 내 차례)', rel: join('components', 'ChatTurns.tsx'), needle: 'onPress={p.onPress}', n: 2, mutant: 'onPress={p.onEdit}' },
+  { id: 'REQ-753 VoiceOver 작업 「고치기」는 onEdit', rel: join('components', 'ChatTurns.tsx'), needle: "e.nativeEvent.actionName === 'edit' && p.onEdit()", n: 1, mutant: "e.nativeEvent.actionName === 'edit' && p.onPress()" },
+  {
+    id: 'REQ-753 기다리는 중엔 작업 「고치기」가 없다',
+    rel: join('components', 'ChatTurns.tsx'),
+    needle: "accessibilityActions={p.disabled ? undefined : [{ name: 'edit', label: '고치기' }]}",
+    n: 1,
+    mutant: "accessibilityActions={[{ name: 'edit', label: '고치기' }]}",
+  },
+  { id: 'REQ-754 오프라인 열기는 기기 사본을 읽는다', rel: NOTE, needle: 'if (!v) setKeptLog(await deviceLog(AsyncStorage, userId, id));', n: 1, mutant: '' },
+  { id: 'REQ-754 그리기는 사본 질문 기록도 쓴다', rel: NOTE, needle: 'const log = note?.questions ?? keptLog ?? { rounds: [] };', n: 1, mutant: 'const log = note?.questions ?? { rounds: [] };' },
+  { id: 'REQ-754 보내기 질문 참조도 사본에서', rel: NOTE, needle: 'const log = serverRef.current?.questions ?? keptLog ?? { rounds: [] };', n: 1, mutant: 'const log = serverRef.current?.questions ?? { rounds: [] };' },
+  { id: 'REQ-754 서버 질문 기록을 기기 사본으로', rel: NOTE, needle: 'void keepLog(AsyncStorage, userIdRef.current, note.id, note.questions);', n: 1, mutant: '' },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);
