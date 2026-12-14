@@ -156,6 +156,9 @@ test('REQ-716 · 이어진 질문 줄은 구절이 사라져도 남고 밑줄은
   const askLast: QuestionLog = { rounds: [r('ASK', [q('세탁소 골목은요?', '세탁소 골목')], { after: 1 })] };
   expect(aboutOf(askLast, 0, doc('', t('세탁소 골목')), null)).toBeNull();
   expect(hitOf(askLast, doc('', t('세탁소 골목')), null)).toBeNull();
+  // 뒤에 FOLLOW 라운드가 있어도 앞 ASK 라운드(anchor 있음)엔 줄이 없다 — 「라운드가 있으면 줄」로 넓히면 잡힌다(리뷰 minor)
+  const askThenFollow: QuestionLog = { rounds: [r('ASK', [q('세탁소 골목은요?', '세탁소 골목')], { after: 1 }), r('FOLLOW', [q('그 골목은 어땠나요?', '골목')], { after: 2 })] };
+  expect(aboutOf(askThenFollow, 0, doc('', t('세탁소 골목'), t('골목 이야기', 0, 0)), null)).toBeNull();
   // 바로 앞 보이는 차례 — 사이의 빈 차례는 건너뛴다
   expect(hitOf({ rounds: [r('ASK', ASK, { after: 1 }), r('FOLLOW', FOLLOW, { after: 3 })] }, doc('', t('처음'), t('세탁소 골목이에요', 0, 1), t('')), null)).toEqual({ turn: 1, start: 0, end: 6 });
   // 지난 FOLLOW 라운드에도 줄(Q6 (나) — 답한 질문의 anchor) · 밑줄은 마지막 라운드 것만

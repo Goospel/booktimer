@@ -736,6 +736,9 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: 'REQ-754 그리기는 사본 질문 기록도 쓴다', rel: NOTE, needle: 'const log = note?.questions ?? keptLog ?? { rounds: [] };', n: 1, mutant: 'const log = note?.questions ?? { rounds: [] };' },
   { id: 'REQ-754 보내기 질문 참조도 사본에서', rel: NOTE, needle: 'const log = serverRef.current?.questions ?? keptLog ?? { rounds: [] };', n: 1, mutant: 'const log = serverRef.current?.questions ?? { rounds: [] };' },
   { id: 'REQ-754 서버 질문 기록을 기기 사본으로', rel: NOTE, needle: 'void keepLog(AsyncStorage, userIdRef.current, note.id, note.questions);', n: 1, mutant: '' },
+  // 리뷰 minor — 「이어진 질문」 줄은 지난 FOLLOW 라운드에도(Q6 (나)) · 밑줄은 그 차례에만
+  { id: 'REQ-716 이어진 질문 줄 = 차례마다 aboutOf', rel: NOTE, needle: 'about={aboutOf(log, it.round, doc, focus)}', n: 1, mutant: 'about={it.round === rounds - 1 ? aboutOf(log, it.round, doc, focus) : null}' },
+  { id: 'REQ-716 밑줄 = hitOf의 그 차례만', rel: NOTE, needle: 'hit={hit?.turn === it.index ? hit : null}', n: 1, mutant: 'hit={null}' },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);
@@ -743,6 +746,29 @@ test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연�
   const mutated = s.replace(needle, mutant); // 첫 자리 하나만 — 둘인 줄은 하나만 바뀌어도 잡혀야 한다
   expect(mutated).not.toBe(s); // 심기가 실제로 들어갔다
   expect(count(mutated, needle)).not.toBe(n);
+});
+
+// 리뷰 minor — 위 WIRES는 keepLog 한 줄만 본다. deps가 []면 열 때 한 번만 써서 질문 도착 · 다시 연결 뒤 기록이 사본에 안 남는다(REQ-754)
+const KEEP_EFFECT = /useEffect\(\(\) => \{\s*if \(note !== null\) void keepLog\(AsyncStorage, userIdRef\.current, note\.id, note\.questions\);\s*\}, \[note\?\.questions\]\);/;
+test('REQ-754 · 기기 사본 쓰기 효과의 deps = [note?.questions](deps를 []로 심으면 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(KEEP_EFFECT.test(s)).toBe(true);
+  const planted = s.replace('}, [note?.questions]);', '}, []);');
+  expect(planted).not.toBe(s); // 심기가 실제로 들어갔다
+  expect(KEEP_EFFECT.test(planted)).toBe(false);
+});
+
+// 리뷰 minor — 내 차례 누르기(REQ-752)는 이어 쓰기만: focusEnd 본문은 고른 질문(focus)도 칸도 건드리지 않는다
+const FOCUS_END_WRITES = /setFocus\(|focusRef\.current\s*(?:\+=|=(?!=))|sync\.current/;
+test('REQ-752 · focusEnd 본문에 setFocus · focusRef · sync.current 쓰기가 없다(setFocus(null)을 심으면 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  const body = bodyOf(s, 'function focusEnd(');
+  expect(body).toContain('composer.current?.focus()');
+  expect(FOCUS_END_WRITES.test(body)).toBe(false);
+  const planted = (line: string) => bodyOf(s.replace('function focusEnd() {', `function focusEnd() {\n    ${line}`), 'function focusEnd(');
+  for (const line of ['setFocus(null);', 'focusRef.current = null;', 'void sync.current?.edit(id, { focus: null });'])
+    expect([line, FOCUS_END_WRITES.test(planted(line))]).toEqual([line, true]);
+  expect(planted('x();')).toContain('x();'); // 심기가 실제로 들어갔다
 });
 
 // 여백 오프라인 열기(설계 2026-11-10 §5.1 · §5.2 · §5.3 · §5.4) — 갈래 본문 · 순서는 한 줄 WIRES로 못 본다
