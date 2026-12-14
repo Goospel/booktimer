@@ -384,6 +384,17 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - ⚠️ 곁가지: 그 k6 스크립트의 주석이 **ECS 오토스케일링(태스크 2→3→4) 검증**을 목적으로 적고 있는데
     지금 운영은 EC2 1대 + docker compose다 — 전제가 낡았다(별건으로 정리 대상).
 
+### 🧪 기기 확인용 시험 환경 — 개발 앱은 PC 시험 서버로 (구현 ✅ 2026-12-14 · 기기 확인 · 머지 대기)
+
+- **왜**: 사용자 요구(2026-12-14) 「실제로 쓰는 계정으로 테스트하고 지우고 하는 게 번거롭다」 · T-276. 개발 앱이 늘 운영 API를 불러 기기 확인이 본 계정 「[시험]」 쪽지로 이뤄졌다.
+- **결정(사용자 답 2026-12-14)**: Q1 (가) 내 PC 시험 서버 · Q2 (가) 개발 앱이 운영을 부르는 길을 아예 막는다 · Q3 (가) 시험 전용 Claude 키 + 월 한도 · Q4 (가) 개발용 카카오 앱 REST 키 · Q5 (가) 이 PR 먼저 → #1510을 그 위로. 스테이징은 보류(트리거: PC 서버와 운영 차이 버그 2회 · PC 없이 시험할 사람 · 외부 https 콜백 기능).
+- ✅ 앱 `app/src/api/baseUrl.ts` — 번들 ID로 주소를 고른다(출시 = 운영 · 개발 = Metro 호스트 8080 · 운영 주소 env 거부 · 주소 없으면 토큰 읽기 전에 멈춤) · 개발 앱은 Metro에 `[api] base …` 한 줄.
+- ✅ 서버 `application-local.properties` — 앱 로그인 검증용 비밀 아닌 ID · 블로그 허용 `*` · 레포 밖 `~/.booktimer/local.properties` import(비밀 키는 거기만 — `LocalProfileConfigTest`).
+- ✅ CLAUDE.md 기기 확인 절차(서버 먼저 · `local-log-gate.sh` · `[api] base` 줄 판정) · deploy-aws.md §12-4 · T-276 guard.
+- ✅ 카카오 운영 네이티브 키 줄 — 값 리터럴은 gitleaks(generic-api-key)에 걸려 `${booktimer.kakao.native-app-key-dev}` 참조로(로컬엔 개발 앱만 붙는다 · `LocalProfileConfigTest` REQ-05). 실제 로그인은 U-519.
+- [ ] 사용자 1회 준비: ① **이 PR Metro를 띄우기 전, 지금 main 기준 Metro(옛 client.ts)로 개발 앱 → 설정 → 로그아웃 1회** — 운영 `/api/app/logout`이 저장된 운영 토큰을 폐기한다(안 하면 그 토큰이 http로 LAN의 PC:8080에 한 번 간다 · 설계 §13). 그 뒤 앱을 완전히 닫는다. ② 시험 작업공간 + 월 한도 · 키 두 개를 `~/.booktimer/local.properties`에.
+- [ ] 기기 확인 원장 U-517~U-523(머지 전) · U-524(이 변경을 싣는 첫 OTA · 빌드 뒤).
+
 ---
 
 ## 📖 기능 로드맵
