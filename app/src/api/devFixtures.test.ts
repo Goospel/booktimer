@@ -1,7 +1,7 @@
 import { blogSection } from '../lib/home';
 import { DUMMY_POSTS, dummyBlogOn } from './devFixtures';
 
-// 개발 앱도 운영 서버에 붙는다(BASE_URL 기본값) — 기기 확인용 블로그 글은 서버에 쓰지 않고 앱 안 가짜 글로만 보인다(D2 · 2026-12-01).
+// 홈 스크롤 확인용 가짜 글(개발 앱은 시험 서버에 붙는다 — baseUrl.ts) — 서버에 쓰지 않고 앱 안 가짜 글로만 보인다(D2 · 2026-12-01).
 // 켜는 길은 개발 모드 + Metro를 띄울 때 EXPO_PUBLIC_DUMMY_BLOG=1 하나뿐이다.
 test('D2 더미 블로그 · 개발 모드이고 스위치가 정확히 1일 때만 켜진다(출시 · 스위치 없음 · 다른 값은 꺼짐)', () => {
   expect(dummyBlogOn(true, '1')).toBe(true);

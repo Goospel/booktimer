@@ -709,7 +709,9 @@ Claude SDK(`anthropic-java`)는 env `ANTHROPIC_LOG`(`error` · `info` · `debug`
 기본은 `claude-sonnet-5`(`@Value("${booktimer.claude.model:claude-sonnet-5}")`). 코드 수정 없이 바꾸려면
 `BOOKTIMER_CLAUDE_MODEL`을 env로 준다(평문이라 SecureString이 아니어도 된다).
 
-> 로컬 테스트: `BOOKTIMER_CLAUDE_API_KEY=sk-ant-... ./gradlew bootRun`
+> 로컬 테스트: 시험 전용 키를 레포 밖 `~/.booktimer/local.properties`에 `booktimer.claude.api-key=…` 한 줄로 두고 `./gradlew bootRun`
+> (local 프로필이 `application-local.properties`의 `spring.config.import`로 읽는다 — 2026-12-14 시험 환경).
+> 명령줄(`BOOKTIMER_CLAUDE_API_KEY=… ./gradlew bootRun`)에 키를 적지 않는다 — 셸 기록 · 대화 기록에 남는다.
 > (관리자 화면이 필요하면 `BOOKTIMER_ADMIN_LOGIN_IDS=testid`도 함께.)
 
 ---

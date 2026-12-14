@@ -1,4 +1,5 @@
 // API 클라이언트 계약(v1 REQ-30 — 미니앱 api.ts 이식). 토큰은 SecureStore(Keychain)에 둔다.
+jest.mock('expo-application', () => ({ applicationId: 'com.goospel.chaeksaenggeul' })); // 출시 바이너리 — 아래 https://booktimer.app 단언이 REQ-03 회귀 가드
 const mockStore = new Map<string, string>();
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async (k: string) => mockStore.get(k) ?? null),
