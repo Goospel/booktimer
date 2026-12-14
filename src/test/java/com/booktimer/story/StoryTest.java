@@ -221,8 +221,9 @@ class StoryTest {
     }
 
     @Test
-    @DisplayName("REQ-757 · 이전 글 때문에 상한을 넘으면 이전 글만 버리고 저장한다")
-    void edit_versionsOverCapAreDroppedTextKept() {
+    @DisplayName("REQ-757 · 이전 글 때문에 상한을 넘으면 이전 글만 버리고 저장한다(WARN 한 줄 — 바이트 길이만, 글자 0)")
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void edit_versionsOverCapAreDroppedTextKept(org.springframework.boot.test.system.CapturedOutput output) {
         User me = author();
         // 차례 3개 × 이전 글 4개 × 한글 1만 자 ≈ 36만 바이트
         NoteTurns d = new NoteTurns(java.util.List.of(new NoteTurns.Turn("처음 생각", null, null, NOW, versions(4, 10_000)),
@@ -237,6 +238,8 @@ class StoryTest {
                 new NoteTurns.Turn("답 하나", 0, 0, NOW, null), new NoteTurns.Turn("답 둘", 1, 0, NOW, null)), "남은 글"));
         assertThat(s.getText()).isEqualTo("처음 생각\n\n답 하나\n\n답 둘\n\n남은 글");
         assertThat(s.getRevision()).isEqualTo(1);
+        assertThat(output.getAll()).contains("turns_json versions dropped len=" + bytes(d))
+                .doesNotContain("가가가").doesNotContain("답 하나").doesNotContain("남은 글");
     }
 
     @Test

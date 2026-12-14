@@ -94,8 +94,8 @@ class LegalLiteralTest {
             new Rule("privacy 4절 · 각주 질문에 다른 쪽지 문장이 들 수 있음", true, privacy4(),
                     "각주로 넣은 질문에는 같은 책의 다른 쪽지 문장이 따옴표째 들어 있을 수 있습니다", true),
             // REQ-755 · Q8 (가) — 쪽지 차례의 이전 글(여백 채팅 PR-S · 즉시)
-            new Rule("privacy 2절 · 쪽지에서 고친 글의 이전 글", true, privacy2(),
-                    "쪽지를 공유(내보내기)한 시각, 쪽지에서 고친 글의 고치기 전 글(이전 글)과 고친 시각, 쪽지에서 쓴 AI의", true),
+            new Rule("privacy 2절 · 쪽지 차례의 쓴 시각 · 이전 글", true, privacy2(),
+                    "쪽지를 공유(내보내기)한 시각, 쪽지 차례마다 쓴 시각과 고친 글의 고치기 전 글(이전 글), 쪽지에서 쓴 AI의", true),
             // 지키는 줄 — 11/23 시행 공지와 그 조각들은 이 PR이 한 글자도 바꾸지 않는다
             new Rule("지키는 줄 · privacy 6-3절 시행일", true, s -> between(s, "<h2>6-3.", "<h2>6-4."), "시행: 2026-11-23", true),
             new Rule("지키는 줄 · privacy 10-21 개정 공지", true, s -> s,

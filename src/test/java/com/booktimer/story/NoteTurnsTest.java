@@ -127,6 +127,17 @@ class NoteTurnsTest {
     }
 
     @Test
+    @DisplayName("REQ-706 · 모르는 키가 문서 · 차례 · 이전 글 어디에 있어도 읽고 글을 지킨다(되돌리기 안전)")
+    void readsUnknownKeysAtEveryLevel() {
+        String future = "{\"turns\":[{\"text\":\"고친 답\",\"round\":0,\"question\":1,\"at\":\"" + NOW + "\",\"mood\":\"x\","
+                + "\"prev\":[{\"text\":\"처음 보낸 답\",\"at\":\"" + SENT + "\",\"n\":0,\"source\":\"ai\"}]}],"
+                + "\"unsent\":\"남은 글\",\"version\":3}";
+
+        assertThat(NoteTurns.parse(future))
+                .isEqualTo(doc("남은 글", new Turn("고친 답", 0, 1, NOW, List.of(v("처음 보낸 답", SENT, 0)))));
+    }
+
+    @Test
     @DisplayName("REQ-756 · 참조를 지워도 이전 글은 남는다")
     void refsDroppedVersionsKept() {
         List<Version> prev = List.of(v("처음 보낸 답", SENT, 0));

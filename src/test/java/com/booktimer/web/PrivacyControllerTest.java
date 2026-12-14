@@ -324,13 +324,13 @@ class PrivacyControllerTest {
     }
 
     @Test
-    @DisplayName("REQ-755 · 처리방침: 개정 이력 맨 위가 쪽지 이전 글(즉시) 줄이고 2절 여백 항목이 이전 글과 고친 시각을 적는다")
+    @DisplayName("REQ-755 · 처리방침: 개정 이력 맨 위가 쪽지 이전 글(즉시) 줄이고 2절 여백 항목이 차례마다 쓴 시각과 이전 글을 적는다")
     void privacy_noteVersionsRevision() throws Exception {
         String firstDate = "<p class=\"legal-date\">";
         String html = squash(render("/privacy"));
         assertThat(between(between(html, "<h2>13. 처리방침의 변경</h2>", "</section>"), firstDate, "</p>"))
-                .isEqualTo(firstDate + PRIVACY_IMMEDIATE_REVISION_5 + " 개정 — 2절 여백 쪽지에서 고친 글의 이전 글과 고친 시각(즉시)");
-        assertThat(between(html, "<h2>2.", "<h2>3.")).contains("쪽지에서 고친 글의 고치기 전 글(이전 글)과 고친 시각");
+                .isEqualTo(firstDate + PRIVACY_IMMEDIATE_REVISION_5 + " 개정 — 2절 여백 쪽지 차례마다 쓴 시각과 고친 글의 이전 글(즉시)");
+        assertThat(between(html, "<h2>2.", "<h2>3.")).contains("쪽지 차례마다 쓴 시각과 고친 글의 고치기 전 글(이전 글)");
     }
 
     @Test

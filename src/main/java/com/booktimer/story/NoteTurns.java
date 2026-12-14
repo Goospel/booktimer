@@ -54,7 +54,7 @@ public record NoteTurns(List<Turn> turns, String unsent) {
     public static final int JSON_MAX_BYTES = 262_144;
 
     private static final ObjectMapper JSON = JsonMapper.builder().build();
-    private static final Logger log = LoggerFactory.getLogger(NoteTurns.class);
+    static final Logger log = LoggerFactory.getLogger(NoteTurns.class); // Story의 상한 물러남 WARN도 같은 로거(len= 꼴)
     private static final String GAP = "\n\n";
 
     public NoteTurns {

@@ -222,7 +222,7 @@ public class Story extends BaseTimeEntity {
      * ({@link NoteTurns#text()})을 저장한다. {@code turns}가 null이면 옛 고치기(출시본 · 웹) — 글이 바뀌면 차례 구조를 버린다(글은
      * 그대로 — REQ-704), 같으면(옮긴 문장만 고침) 구조를 지킨다.
      *
-     * @throws IllegalArgumentException 위 길이 · 빈 쪽지 · 출처에 더해 차례 문서가 {@value NoteTurns#JSON_MAX_BYTES}바이트를 넘으면(REQ-702)
+     * @throws IllegalArgumentException 위 길이 · 빈 쪽지 · 출처에 더해 이전 글을 버려도 차례 문서가 {@value NoteTurns#JSON_MAX_BYTES}바이트를 넘으면(REQ-702 · 757)
      */
     public void edit(String quote, String text, NoteTurns turns, int expectedRevision, boolean linked) {
         if (expectedRevision != this.revision) {
@@ -270,7 +270,10 @@ public class Story extends BaseTimeEntity {
 
     private static String turnsJsonOf(NoteTurns normalized) {
         String json = normalized.toJson();
-        if (tooBig(json)) json = normalized.withoutVersions().toJson(); // 이전 글이 저장을 막지 않는다(REQ-757)
+        if (tooBig(json)) { // 이전 글이 저장을 막지 않는다(REQ-757) — 길이만 남긴다, 글자 0
+            NoteTurns.log.warn("turns_json versions dropped len={}", json.getBytes(StandardCharsets.UTF_8).length);
+            json = normalized.withoutVersions().toJson();
+        }
         if (tooBig(json)) {
             throw new IllegalArgumentException("쪽지가 너무 길어요 — 새 쪽지로 이어 가 주세요");
         }
