@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,5 +28,30 @@ class LocalProfileConfigTest {
         assertThat(props.getProperty("booktimer.apple.bundle-id")).as("그 파일을 못 읽었다").isNotBlank();
         assertThat(props.stringPropertyNames())
                 .noneMatch(k -> k.matches("(?i).*(api-key|secret|password|p8|private|token).*"));
+    }
+
+    @Test
+    @DisplayName("REQ-05 · 로컬 카카오 운영 키 칸은 값 리터럴 없이 application.properties의 비지 않은 키를 가리킨다(비면 카카오 로그인 503)")
+    void kakaoNativeKeyResolvesWithoutLiteral() throws Exception {
+        Properties local = load("/application-local.properties");
+        // 클래스패스의 application.properties는 테스트용(H2)이 가린다 — main 원본을 연다
+        Properties base = new Properties();
+        try (var r = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of("src/main/resources/application.properties"))) {
+            base.load(r);
+        }
+        String v = local.getProperty("booktimer.kakao.native-app-key");
+        assertThat(v).as("카카오 운영 키 줄이 없다 — IdTokenVerifier.kakaoFromProperties가 null").isNotNull();
+        Matcher m = Pattern.compile("\\$\\{([^:}]+)}").matcher(v);
+        assertThat(m.matches()).as("값 리터럴(gitleaks) 대신 ${…} 참조여야 한다: " + v).isTrue();
+        assertThat(base.getProperty(m.group(1))).as(m.group(1) + "가 application.properties에서 비었다").isNotBlank();
+    }
+
+    private Properties load(String path) throws Exception {
+        Properties p = new Properties();
+        try (InputStream in = getClass().getResourceAsStream(path)) {
+            assertThat(in).as(path).isNotNull();
+            p.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return p;
     }
 }

@@ -38,6 +38,21 @@ describe('시험 서버 주소', () => {
     expect(getItemAsync).not.toHaveBeenCalled();
   });
 
+  test('REQ-02 · 개발 바이너리에 운영 주소 env가 오면 client도 거부한다(env를 apiBaseFor로 넘기는 배선)', async () => {
+    // jest 변환(babel-jest)은 EXPO_PUBLIC_*을 값으로 박지 않는다 — 이 대입이 모듈 로드 때 읽힌다
+    process.env.EXPO_PUBLIC_API_BASE_URL = 'https://booktimer.app';
+    try {
+      const c = load(DEV_BUNDLE_ID, '192.168.0.5:8082');
+      fetchMock.mockResolvedValue({ ok: true, status: 200, headers: new Headers(), text: async () => '{}' } as Response);
+      const e = await c.request('/api/books').catch((x: unknown) => x);
+      expect((e as InstanceType<Client['ApiError']>).status).toBe(0);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(getItemAsync).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.EXPO_PUBLIC_API_BASE_URL;
+    }
+  });
+
   test('REQ-01 · 개발 바이너리는 Metro 호스트 8080으로 보낸다', async () => {
     const c = load(DEV_BUNDLE_ID, '192.168.0.5:8082');
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers(), text: async () => '{}' } as Response);

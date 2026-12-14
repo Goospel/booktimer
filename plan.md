@@ -391,8 +391,8 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 - ✅ 앱 `app/src/api/baseUrl.ts` — 번들 ID로 주소를 고른다(출시 = 운영 · 개발 = Metro 호스트 8080 · 운영 주소 env 거부 · 주소 없으면 토큰 읽기 전에 멈춤) · 개발 앱은 Metro에 `[api] base …` 한 줄.
 - ✅ 서버 `application-local.properties` — 앱 로그인 검증용 비밀 아닌 ID · 블로그 허용 `*` · 레포 밖 `~/.booktimer/local.properties` import(비밀 키는 거기만 — `LocalProfileConfigTest`).
 - ✅ CLAUDE.md 기기 확인 절차(서버 먼저 · `local-log-gate.sh` · `[api] base` 줄 판정) · deploy-aws.md §12-4 · T-276 guard.
-- [ ] 카카오 운영 네이티브 키 줄 — gitleaks 커밋 게이트(generic-api-key)에 걸려 빠짐 · 사용자 확인 뒤 지문 허용 + 줄 복원(그전엔 로컬 카카오 로그인 503).
-- [ ] 사용자 1회 준비: 시험 작업공간 + 월 한도 · 키 두 개를 `~/.booktimer/local.properties`에.
+- ✅ 카카오 운영 네이티브 키 줄 — 값 리터럴은 gitleaks(generic-api-key)에 걸려 `${booktimer.kakao.native-app-key-dev}` 참조로(로컬엔 개발 앱만 붙는다 · `LocalProfileConfigTest` REQ-05). 실제 로그인은 U-519.
+- [ ] 사용자 1회 준비: ① **이 PR Metro를 띄우기 전, 지금 main 기준 Metro(옛 client.ts)로 개발 앱 → 설정 → 로그아웃 1회** — 운영 `/api/app/logout`이 저장된 운영 토큰을 폐기한다(안 하면 그 토큰이 http로 LAN의 PC:8080에 한 번 간다 · 설계 §13). 그 뒤 앱을 완전히 닫는다. ② 시험 작업공간 + 월 한도 · 키 두 개를 `~/.booktimer/local.properties`에.
 - [ ] 기기 확인 원장 U-517~U-523(머지 전) · U-524(이 변경을 싣는 첫 OTA · 빌드 뒤).
 
 ---
