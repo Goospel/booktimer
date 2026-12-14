@@ -238,7 +238,7 @@ class StoryTest {
                 new NoteTurns.Turn("답 하나", 0, 0, NOW, null), new NoteTurns.Turn("답 둘", 1, 0, NOW, null)), "남은 글"));
         assertThat(s.getText()).isEqualTo("처음 생각\n\n답 하나\n\n답 둘\n\n남은 글");
         assertThat(s.getRevision()).isEqualTo(1);
-        assertThat(output.getAll()).contains("turns_json versions dropped len=" + bytes(d))
+        assertThat(output.getAll()).contains("turns_json versions dropped bytes=" + bytes(d))
                 .doesNotContain("가가가").doesNotContain("답 하나").doesNotContain("남은 글");
     }
 

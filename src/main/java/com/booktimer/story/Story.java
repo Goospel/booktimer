@@ -271,7 +271,7 @@ public class Story extends BaseTimeEntity {
     private static String turnsJsonOf(NoteTurns normalized) {
         String json = normalized.toJson();
         if (tooBig(json)) { // 이전 글이 저장을 막지 않는다(REQ-757) — 길이만 남긴다, 글자 0
-            NoteTurns.log.warn("turns_json versions dropped len={}", json.getBytes(StandardCharsets.UTF_8).length);
+            NoteTurns.log.warn("turns_json versions dropped bytes={}", json.getBytes(StandardCharsets.UTF_8).length);
             json = normalized.withoutVersions().toJson();
         }
         if (tooBig(json)) {
