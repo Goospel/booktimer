@@ -164,18 +164,22 @@ class StoryTest {
     }
 
     @Test
-    @DisplayName("REQ-702 · 제어 문자로 JSON이 65,536바이트면 400(65,535바이트는 된다)")
+    @DisplayName("REQ-702 · 제어 문자로 JSON이 262,145바이트면 400(262,144바이트는 된다)")
     void edit_turnsJsonByteCap() {
         User me = author();
         java.util.List<NoteTurns.Turn> turns = new java.util.ArrayList<>(
                 java.util.List.of(new NoteTurns.Turn("\u0001".repeat(10_000), null, null))); // JSON에서 한 글자가 6바이트
-        while (new NoteTurns(turns, "").toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 65_536 - 120) {
-            turns.add(new NoteTurns.Turn("", null, null)); // 빈 차례는 글자 수 0 · 목록엔 남는다
+        // 빈 차례는 글자 수 0 · 목록엔 남는다 — 100개씩 더하고 끝만 하나씩 맞춘다(한 번 직렬화가 26만 바이트라 하나씩이면 5천 번)
+        while (bytes(new NoteTurns(turns, "")) < 262_145 - 5_000) {
+            for (int i = 0; i < 100; i++) turns.add(new NoteTurns.Turn("", null, null));
         }
-        int pad = 65_536 - new NoteTurns(turns, "").toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-        NoteTurns over = new NoteTurns(turns, "a".repeat(pad));
+        while (bytes(new NoteTurns(turns, "")) < 262_145 - 120) {
+            turns.add(new NoteTurns.Turn("", null, null));
+        }
+        int pad = 262_145 - bytes(new NoteTurns(turns, ""));
+        NoteTurns over = new NoteTurns(turns, "a".repeat(pad)); // 이전 글이 없는 문서 — 물러남이 줄여 주지 못한다
         NoteTurns fits = new NoteTurns(turns, "a".repeat(pad - 1));
-        assertThat(over.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSize(65_536);
+        assertThat(over.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSize(262_145);
         assertThat(over.text().length()).as("글자 상한 안에서 바이트만 넘는다").isLessThanOrEqualTo(Story.TEXT_MAX);
 
         Story s = Story.of(me, "처음", publicBookOf(me), null);
@@ -184,6 +188,58 @@ class StoryTest {
         assertThat(s.getRevision()).isZero();
         s.edit(null, null, fits, 0, false);
         assertThat(s.turns().unsent()).hasSize(pad - 1);
+    }
+
+    private static int bytes(NoteTurns d) {
+        return d.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+
+    // ── 이전 글 — 저장 상한과 물러남(설계 2026-12-13-margin-owl-chat §18.3 · PR-S · REQ-757) ─────────────────
+
+    private static final String SENT = "2026-12-13T14:40:00.000Z";
+    private static final String NOW = "2026-12-13T15:05:00.000Z";
+
+    private static java.util.List<NoteTurns.Version> versions(int count, int chars) {
+        return java.util.stream.IntStream.range(0, count)
+                .mapToObj(n -> new NoteTurns.Version(String.valueOf((char) ('가' + n)).repeat(chars), SENT, n)).toList();
+    }
+
+    @Test
+    @DisplayName("REQ-757 · 이전 글이 든 10만 바이트 문서를 그대로 저장한다")
+    void edit_versionsUpTo100kBytesAreKept() {
+        User me = author();
+        NoteTurns d = new NoteTurns(java.util.List.of(new NoteTurns.Turn("처음 생각", null, null),
+                new NoteTurns.Turn("고친 답", 0, 1, NOW, versions(3, 11_000))), "");
+        assertThat(bytes(d)).isBetween(99_000, 110_000);
+
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        s.edit(null, null, d, 0, false);
+
+        assertThat(s.turns()).isEqualTo(d);
+        assertThat(s.turns().turns().get(1).prev()).hasSize(3);
+        assertThat(s.getText()).isEqualTo("처음 생각\n\n고친 답");
+    }
+
+    @Test
+    @DisplayName("REQ-757 · 이전 글 때문에 상한을 넘으면 이전 글만 버리고 저장한다(WARN 한 줄 — 바이트 길이만, 글자 0)")
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void edit_versionsOverCapAreDroppedTextKept(org.springframework.boot.test.system.CapturedOutput output) {
+        User me = author();
+        // 차례 3개 × 이전 글 4개 × 한글 1만 자 ≈ 36만 바이트
+        NoteTurns d = new NoteTurns(java.util.List.of(new NoteTurns.Turn("처음 생각", null, null, NOW, versions(4, 10_000)),
+                new NoteTurns.Turn("답 하나", 0, 0, NOW, versions(4, 10_000)),
+                new NoteTurns.Turn("답 둘", 1, 0, NOW, versions(4, 10_000))), "남은 글");
+        assertThat(bytes(d)).isGreaterThan(262_144);
+
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        s.edit(null, null, d, 0, false);
+
+        assertThat(s.turns()).isEqualTo(new NoteTurns(java.util.List.of(new NoteTurns.Turn("처음 생각", null, null, NOW, null),
+                new NoteTurns.Turn("답 하나", 0, 0, NOW, null), new NoteTurns.Turn("답 둘", 1, 0, NOW, null)), "남은 글"));
+        assertThat(s.getText()).isEqualTo("처음 생각\n\n답 하나\n\n답 둘\n\n남은 글");
+        assertThat(s.getRevision()).isEqualTo(1);
+        assertThat(output.getAll()).contains("turns_json versions dropped bytes=" + bytes(d))
+                .doesNotContain("가가가").doesNotContain("답 하나").doesNotContain("남은 글");
     }
 
     @Test

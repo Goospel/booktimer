@@ -113,8 +113,8 @@ public class Story extends BaseTimeEntity {
     private String aiLog;
 
     /**
-     * 여백 채팅의 차례 문서({@link NoteTurns} JSON — V110) — 없으면 null(옛 쪽지). {@code ai_log}와 같은 꼴이다(@Lob은 H2 validate에서
-     * 깨진다 — V104 주석). 길이 값은 H2 DDL용이고 운영 상한은 바이트 검사({@link NoteTurns#JSON_MAX_BYTES})가 맡는다.
+     * 여백 채팅의 차례 문서({@link NoteTurns} JSON — V110 · 이전 글 때문에 V111에서 MEDIUMTEXT) — 없으면 null(옛 쪽지). {@code ai_log}와
+     * 같은 꼴이다(@Lob은 H2 validate에서 깨진다 — V104 주석). 길이 값은 H2 DDL용이고 운영 상한은 바이트 검사({@link NoteTurns#JSON_MAX_BYTES})가 맡는다.
      */
     @Column(name = "turns_json", length = NoteTurns.JSON_MAX_BYTES)
     private String turnsJson;
@@ -222,7 +222,7 @@ public class Story extends BaseTimeEntity {
      * ({@link NoteTurns#text()})을 저장한다. {@code turns}가 null이면 옛 고치기(출시본 · 웹) — 글이 바뀌면 차례 구조를 버린다(글은
      * 그대로 — REQ-704), 같으면(옮긴 문장만 고침) 구조를 지킨다.
      *
-     * @throws IllegalArgumentException 위 길이 · 빈 쪽지 · 출처에 더해 차례 문서가 {@value NoteTurns#JSON_MAX_BYTES}바이트를 넘으면(REQ-702)
+     * @throws IllegalArgumentException 위 길이 · 빈 쪽지 · 출처에 더해 이전 글을 버려도 차례 문서가 {@value NoteTurns#JSON_MAX_BYTES}바이트를 넘으면(REQ-702 · 757)
      */
     public void edit(String quote, String text, NoteTurns turns, int expectedRevision, boolean linked) {
         if (expectedRevision != this.revision) {
@@ -270,10 +270,18 @@ public class Story extends BaseTimeEntity {
 
     private static String turnsJsonOf(NoteTurns normalized) {
         String json = normalized.toJson();
-        if (json.getBytes(StandardCharsets.UTF_8).length > NoteTurns.JSON_MAX_BYTES) {
+        if (tooBig(json)) { // 이전 글이 저장을 막지 않는다(REQ-757) — 길이만 남긴다, 글자 0
+            NoteTurns.log.warn("turns_json versions dropped bytes={}", json.getBytes(StandardCharsets.UTF_8).length);
+            json = normalized.withoutVersions().toJson();
+        }
+        if (tooBig(json)) {
             throw new IllegalArgumentException("쪽지가 너무 길어요 — 새 쪽지로 이어 가 주세요");
         }
         return json;
+    }
+
+    private static boolean tooBig(String json) {
+        return json.getBytes(StandardCharsets.UTF_8).length > NoteTurns.JSON_MAX_BYTES;
     }
 
     /** AI 한 라운드 저장 — AI 열만 바꾼다(생각·옮긴 문장·판은 그대로 — v1 REQ-47). */
