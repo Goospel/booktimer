@@ -7,6 +7,8 @@ import com.booktimer.blog.BlogSentenceRevRepository;
 import com.booktimer.blog.BlogCommentRepository;
 import com.booktimer.blog.BlogReportRepository;
 import com.booktimer.blog.QuoteBoxRepository;
+import com.booktimer.circle.CircleMemberRepository;
+import com.booktimer.circle.CircleRepository;
 import com.booktimer.block.BlockRepository;
 import com.booktimer.chat.ChatMessageRepository;
 import com.booktimer.chat.ChatRoomRepository;
@@ -91,6 +93,8 @@ public class AccountService {
     private final QuoteBoxRepository quoteBoxRepository;
     private final BlogCommentRepository blogCommentRepository;
     private final BlogReportRepository blogReportRepository;
+    private final CircleRepository circleRepository;
+    private final CircleMemberRepository circleMemberRepository;
     private final SessionInvalidator sessionInvalidator;
     private final PasswordEncoder passwordEncoder;
     private final GoogleAccountResolver googleAccountResolver;
@@ -128,6 +132,8 @@ public class AccountService {
                           QuoteBoxRepository quoteBoxRepository,
                           BlogCommentRepository blogCommentRepository,
                           BlogReportRepository blogReportRepository,
+                          CircleRepository circleRepository,
+                          CircleMemberRepository circleMemberRepository,
                           SessionInvalidator sessionInvalidator,
                           PasswordEncoder passwordEncoder,
                           GoogleAccountResolver googleAccountResolver) {
@@ -164,6 +170,8 @@ public class AccountService {
         this.quoteBoxRepository = quoteBoxRepository;
         this.blogCommentRepository = blogCommentRepository;
         this.blogReportRepository = blogReportRepository;
+        this.circleRepository = circleRepository;
+        this.circleMemberRepository = circleMemberRepository;
         this.sessionInvalidator = sessionInvalidator;
         this.passwordEncoder = passwordEncoder;
         this.googleAccountResolver = googleAccountResolver;
@@ -460,6 +468,8 @@ public class AccountService {
         blogSentenceRevRepository.deleteBySentencePostUser(user); // blog_post.user_id FK — 유저보다 앞 · 문장 · 판이 글보다 앞
         blogSentenceRepository.deleteByPostUser(user);
         blogPostRepository.deleteByUser(user);
+        circleMemberRepository.deleteByUser(user);     // 모임 회원 줄(circle_member.user_id FK · 모임 설계 REQ-11)
+        circleRepository.clearHost(user);              // 진행자였던 모임은 진행자 없이 남는다(circle.host_user_id FK)
         storyRepository.deleteByUser(user);            // 내가 여백에 남긴 글 — story.book_id 때문에 책보다 앞
         writingDraftRepository.deleteByUser(user);     // 앱 글 원장 — writing_draft.book_id·user_id FK 때문에 책·유저보다 앞
         bookRepository.deleteByUser(user);
