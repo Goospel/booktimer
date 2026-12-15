@@ -266,6 +266,22 @@ class AppCircleApiTest {
     }
 
     @Test
+    @DisplayName("REQ-01 · 회원 아닌 사람 · 빠진 회원은 진행자 글도 404 — 회원은 연다")
+    void nonMemberCannotOpenHostPost() throws Exception {
+        World w = world();
+        long q = published(w.h(), "1주 질문", "이번 주 질문이다.", w.circle());
+        String sid = sidsOf(w.h(), q).get(0);
+
+        view(w.a(), q).andExpect(status().isOk()); // 양성 대조 — 회원
+        view(w.r(), q).andExpect(status().isOk());
+        view(w.n(), q).andExpect(status().isNotFound()).andExpect(content().string(NOT_FOUND));
+        call(get(commentsUrl(q, sid)), w.n()).andExpect(status().isNotFound());
+
+        remove(w, "cxr");
+        view(w.r(), q).andExpect(status().isNotFound()).andExpect(content().string(NOT_FOUND));
+    }
+
+    @Test
     @DisplayName("REQ-02 · 공개 목록에 모임 글이 없다 — 같은 때 올린 공개 글은 있다")
     void publicFeedHasNoCirclePost() throws Exception {
         World w = world();
@@ -419,6 +435,18 @@ class AppCircleApiTest {
         report(w.s(), "COMMENT", c).andExpect(status().isNotFound());
         block(w.s(), "POST", p).andExpect(status().isNotFound());
         block(w.s(), "COMMENT", c).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("REQ-05 · 08 · 보이는 진행자 글이어도 안 보이는 사람이 단 댓글은 신고 · 차단 404 — 보이는 회원은 된다")
+    void commentReportNeedsVisibleCommenter() throws Exception {
+        World w = world();
+        long q = published(w.h(), "1주 질문", "이번 주 질문이다.", w.circle());
+        long c = commented(w.b(), q, sidsOf(w.h(), q).get(0), "B의 답");
+
+        report(w.s(), "COMMENT", c).andExpect(status().isNotFound());
+        block(w.s(), "COMMENT", c).andExpect(status().isNotFound());
+        report(w.a(), "COMMENT", c).andExpect(status().isOk()); // 양성 대조 — 실회원
     }
 
     @Test
