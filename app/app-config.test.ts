@@ -407,7 +407,9 @@ describe('1.4.0 응원 (설계 2026-12-16)', () => {
 
   test('REQ-17 · ⌥P 키 명령은 누르고 있어도 반복하지 않는다(텍스트 검사 — 동작은 U-549, 음성 판정 전용)', () => {
     const src = readFileSync(join(__dirname, 'modules/key-commands/ios/KeyCommandsModule.swift'), 'utf8');
-    expect(src).toMatch(/command\.wantsPriorityOverSystemBehavior = true\s*(?:\/\/[^\n]*\n\s*)*command\.repeatBehavior = \.nonRepeatable\s*return command/);
+    // pod 배포 대상은 podspec 16.4 — iOS 26 API는 #available로 감싸야 컴파일된다(리뷰 #1515 지적 1)
+    expect(src).toMatch(/command\.wantsPriorityOverSystemBehavior = true\s*(?:\/\/[^\n]*\n\s*)*if #available\(iOS 26\.0, \*\) \{ command\.repeatBehavior = \.nonRepeatable \}\s*return command/);
+    expect(src.match(/repeatBehavior/g)).toHaveLength(1); // 감싸지 않은 사본이 따로 남지 않는다
   });
 
   test('REQ-16 · 리뷰 창 모듈 expo-store-review는 SDK 58 판이고 잠금 파일에 한 벌이다', () => {

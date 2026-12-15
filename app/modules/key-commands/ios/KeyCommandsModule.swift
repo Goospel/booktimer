@@ -50,8 +50,9 @@ public final class KeyCommandsModule: Module {
     let command = UIKeyCommand(title: title, action: #selector(UIViewController.bt_measureShortcut(_:)),
                                input: input, modifierFlags: .alternate)
     command.wantsPriorityOverSystemBehavior = true
-    // 누르고 있어도 한 번만(REQ-17 · iOS 26 공개 API — 배포 대상 26이라 분기 없음). JS의 REPEAT_GAP_MS 사슬은 남겨도 해가 없다
-    command.repeatBehavior = .nonRepeatable
+    // 누르고 있어도 한 번만(REQ-17 · iOS 26 API). 앱은 26 이상에만 깔려 실행 땐 늘 참이지만, 이 pod는 podspec 16.4로
+    // 컴파일돼 분기가 없으면 컴파일 오류다. JS의 REPEAT_GAP_MS 사슬은 남겨도 해가 없다
+    if #available(iOS 26.0, *) { command.repeatBehavior = .nonRepeatable }
     return command
   }
 
