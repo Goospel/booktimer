@@ -174,8 +174,15 @@ class LegalLiteralTest {
                     "<strong>모임과 앱 안 구매</strong>(" + MOIM_EFFECTIVE + " 시행) — 모임 회원 정보(참가한 모임 · 들어온 경로 · 시각)는 회원 탈퇴 시 파기합니다.", true),
             new Rule("privacy 5절 · 거래 줄은 탈퇴 시 계정 연결을 끊음", true, section("<h2>5.", "<h2>6."),
                     "탈퇴하면 계정 연결을 끊고 거래 번호 · 상품 · 시각 · 취소 시각만 남겨", true),
-            new Rule("privacy 5절 · 거래 줄 보관 기간", true, section("<h2>5.", "<h2>6."),
-                    "「참가권 불러오기」로 이어 쓸 수 있게 하는 데에만 쓰며, 그 모임 방이 남아 있는 동안 보관합니다.", true),
+            // 사용자 결정 2026-12-15 — 보관 기간은 법령 표준 꼴(탈퇴 시 파기 · 관계 법령이 정한 거래 기록만 그 기간)
+            new Rule("privacy 5절 · 거래 정보는 탈퇴 시 지체 없이 파기", true, section("<h2>5.", "<h2>6."),
+                    "모임 참가권의 거래 정보는 회원 탈퇴 시 지체 없이 파기합니다.", true),
+            new Rule("privacy 5절 · 거래 줄 보관 근거 · 관계 법령", true, section("<h2>5.", "<h2>6."),
+                    "다만 전자상거래 등에서의 소비자보호에 관한 법률 제6조와 같은 법 시행령 제6조 등 관계 법령이 보존하도록 정한 거래 기록"
+                            + "(대금 결제 및 재화 등의 공급에 관한 기록)은", true),
+            new Rule("privacy 5절 · 거래 줄은 그 기간(5년) 동안만", true, section("<h2>5.", "<h2>6."),
+                    "그 법령이 정한 기간(<strong>5년</strong>) 동안만 보관한 뒤 파기합니다.", true),
+            new Rule("privacy · 옛 문장 「그 모임 방이 남아 있는 동안 보관」 없음", true, s -> s, "그 모임 방이 남아 있는 동안 보관", false),
             new Rule("privacy 5절 · 구매 연결값은 탈퇴 시 파기", true, section("<h2>5.", "<h2>6."),
                     "구매 연결값은 회원 탈퇴 시 계정과 함께 파기합니다", true),
             // 시행 표시가 빠지면 12-16 ~ 12-22에 「지금 이전한다」로 읽힌다 — 선례(6-3 · 6-5절)와 같은 「시행: 」 꼴
@@ -195,6 +202,9 @@ class LegalLiteralTest {
                     "<strong>이전되는 항목</strong>: 구매 연결값(서비스가 계정마다 만든 무작위 값 — 이름 · 메일 · 계정 번호가 아닙니다)", true),
             new Rule("privacy 6-6절 · 이전받는 자 Apple Inc.", true, section("<h2>6-6.", "<h2>7."),
                     "<strong>이전받는 자</strong>: Apple Inc.", true),
+            // 6-6절이 위탁(제3호 가목)을 근거로 드니 위탁 표에도 그 업무가 있어야 한다 — 사용자 결정 2026-12-15
+            new Rule("privacy 8절 · 위탁 표 Apple 행에 모임 참가권 구매 확인", true, section("<td>Apple Inc.</td>", "</tr>"),
+                    "<td>아이폰 앱의 Apple 로그인 인증, (" + MOIM_EFFECTIVE + "부터) 모임 참가권 구매 확인</td>", true),
             new Rule("privacy 8절 · 국외 이전 목록에 6-6절", true, section("<h2>8.", "<h2>9."),
                     MOIM_EFFECTIVE + "부터는 <strong>6-6절</strong>(Apple — 앱 안 구매)이 더해집니다.", true),
             new Rule("privacy 8절 · 국외 이전 근거에 6-6절", true, section("<strong>국외 이전의 근거</strong>", "</p>"),
@@ -293,5 +303,12 @@ class LegalLiteralTest {
         // ⑥ — 6-6절 시행 표시를 지운 픽스처
         assertThat(violations(REQ25_RULES, squash(privacy).replace("<strong>시행: " + MOIM_EFFECTIVE + "</strong> — 이 절은", "이 절은"), terms))
                 .containsExactly("privacy 6-6절 · 시행일 머리");
+        // ⑦ — 5절에 옛 보관 기간 문장을 심은 픽스처 · 위탁 표의 다른 행(Anthropic)으로 업무를 옮긴 픽스처
+        assertThat(violations(REQ25_RULES, squash(privacy).replace("<h2>6.", "<p>그 모임 방이 남아 있는 동안 보관합니다.</p><h2>6."), terms))
+                .containsExactly("privacy · 옛 문장 「그 모임 방이 남아 있는 동안 보관」 없음");
+        String rowMoved = squash(privacy).replace(", (" + MOIM_EFFECTIVE + "부터) 모임 참가권 구매 확인</td>", "</td>")
+                .replace("<td>Anthropic PBC</td>", "<td>Anthropic PBC</td><td>아이폰 앱의 Apple 로그인 인증, (" + MOIM_EFFECTIVE + "부터) 모임 참가권 구매 확인</td>");
+        assertThat(violations(REQ25_RULES, rowMoved, terms))
+                .containsExactly("privacy 8절 · 위탁 표 Apple 행에 모임 참가권 구매 확인");
     }
 }

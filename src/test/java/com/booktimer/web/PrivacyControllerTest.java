@@ -337,7 +337,7 @@ class PrivacyControllerTest {
     private static final String D1_TERMS_LINE = D1_NOTICE + " 개정 공지 — 제2조 모임 · 개발자 응원하기 · 제7조 앱 안 구매(기본 기능 무료) · 제12조 ① 모임 글 ·"
             + " 제13조 모임 신설(" + E4 + " 시행), 문의를 제14조로 이동(즉시)";
     private static final String D1_PRIVACY_LINE = D1_NOTICE + " 개정 공지 — 2절 모임 · 앱 안 구매 · 3절 · 4절 모임 글 공개 범위 · 5절 ·"
-            + " 6-6절 앱 안 구매 국외 이전 · 운영자 메일함 회원 번호(" + E4 + " 시행)";
+            + " 6-6절 앱 안 구매 국외 이전 · 8절 위탁 표 Apple 모임 참가권 구매 확인 · 운영자 메일함 회원 번호(" + E4 + " 시행)";
 
     @Test
     @DisplayName("REQ-25 · 처리방침·약관: 개정 이력 맨 위가 D1 개정 공지(응원 · 모임 · 앱 안 구매, E4 시행) 줄이다")
