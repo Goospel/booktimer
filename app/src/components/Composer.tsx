@@ -91,6 +91,8 @@ export function Composer(p: ComposerProps) {
   const editing = p.editing !== null;
   const open = focused || p.typed !== '' || editing || locked;
   const keys = !open; // 접힌 알약 양옆 키
+  // 펼친 입력칸과 거울 글이 같은 글꼴 · 여백을 쓴다 — 어긋나면 잰 높이가 틀린다
+  const openText = [stageStyle('body', { bold }), { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 }];
 
   const stopBar = (
     <View style={{ width: '100%', flexDirection: 'row', flexWrap: stacked ? 'wrap' : 'nowrap', alignItems: 'center', gap: space[2] }}>
@@ -160,7 +162,7 @@ export function Composer(p: ComposerProps) {
           onBlur={() => setFocused(false)}
           style={
             open
-              ? [stageStyle('body', { bold }), { color: color.ink, backgroundColor: color.bg2, borderRadius: radius.l, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 }, { flex: editing ? 1 : undefined, height: composerHeight(contentH, editing) }]
+              ? [...openText, { color: color.ink, backgroundColor: color.bg2, borderRadius: radius.l }, { flex: editing ? 1 : undefined, height: composerHeight(contentH, editing) }]
               : [stageStyle('aux', { bold }), { color: color.ink, backgroundColor: color.bg2, borderRadius: PILL / 2, paddingHorizontal: space[4], paddingTop: 9, paddingBottom: 9, minHeight: PILL, maxHeight: PILL }]
           }
         />
@@ -173,9 +175,9 @@ export function Composer(p: ComposerProps) {
             importantForAccessibility="no-hide-descendants"
             maxFontSizeMultiplier={2}
             onLayout={(e) => setContentH(e.nativeEvent.layout.height)}
-            style={[stageStyle('body', { bold }), { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 }]}
+            style={[...openText, { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }]}
           >
-            {mirrorText(p.typed)}
+            {mirrorText(p.typed) || p.placeholder}
           </Text>
         ) : null}
         {open ? (

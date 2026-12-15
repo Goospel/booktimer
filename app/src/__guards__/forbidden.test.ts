@@ -664,7 +664,8 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   // 기기 확인 U-490 — 비제어 multiline은 iOS에서 스스로 자라지 않았고, 높이를 박으면 onContentSizeChange도 안 온다(새 아키텍처):
   // 숨은 거울 글의 onLayout 높이를 composerHeight로 넘긴다
   { id: 'REQ-735 입력칸 내용 높이 = 거울 글 onLayout', rel: join('components', 'Composer.tsx'), needle: 'onLayout={(e) => setContentH(e.nativeEvent.layout.height)}', n: 1, mutant: '' },
-  { id: 'REQ-735 거울 글 = 입력칸 글(mirrorText)', rel: join('components', 'Composer.tsx'), needle: '{mirrorText(p.typed)}', n: 1, mutant: '{p.initial}' },
+  // 빈 칸이면 자리글자로 잰다 — 큰 글자에서 두 줄로 꺾이는 자리글자가 한 줄 높이에 잘리지 않게(옛 onContentSizeChange도 자리글자 크기를 최소로 삼았다)
+  { id: 'REQ-735 거울 글 = 입력칸 글(mirrorText) · 빈 칸은 자리글자', rel: join('components', 'Composer.tsx'), needle: '{mirrorText(p.typed) || p.placeholder}', n: 1, mutant: '{mirrorText(p.typed)}' },
   { id: 'REQ-735 입력칸 높이 = composerHeight', rel: join('components', 'Composer.tsx'), needle: 'height: composerHeight(contentH, editing)', n: 1, mutant: 'maxHeight: 156' },
   { id: 'REQ-749 고치는 중엔 대화 목록 숨김(마운트 유지)', rel: NOTE, needle: "display: editing ? 'none' : 'flex'", n: 1, mutant: "display: 'flex'" },
   { id: 'REQ-395 떠날 때 loaded(기기 칸으로 연 쪽지도 판정한다)', rel: NOTE, needle: 'loaded: route.noteId === null || serverRef.current !== null || fromDevice.current', n: 1, mutant: 'loaded: route.noteId === null || serverRef.current !== null' },

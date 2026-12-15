@@ -373,7 +373,7 @@ test('REQ-749 · 고치는 중 머리 줄은 차례 라벨뿐이고 질문 글�
 test('REQ-735 · U-490 · 입력칸 높이는 내용 높이를 따라 44 ~ 156 사이로 자라고, 고치는 중엔 상한이 없다', () => {
   expect(composerHeight(null, false)).toBe(44); // 아직 안 잼 = 한 줄 칸
   expect(composerHeight(0, false)).toBe(44);
-  expect(composerHeight(41, false)).toBe(44); // 1줄(위아래 여백 포함) → 누름 자리 최소
+  expect(composerHeight(41, false)).toBe(44); // 44 아래 높이 → 누름 자리 최소(거울 글 1줄은 28+10+12=50 — 빈 글도 RN Text는 한 줄로 잰다)
   expect(composerHeight(78, false)).toBe(78); // 3줄 → 그대로
   expect(composerHeight(156, false)).toBe(156);
   expect(composerHeight(400, false)).toBe(156); // 넘치면 156에서 멈추고 칸 안 스크롤(큰 글자도 같은 상한 — U-494)
