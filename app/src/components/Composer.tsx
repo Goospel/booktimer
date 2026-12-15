@@ -3,12 +3,12 @@
 // 접힘(알약) ↔ 펼침(칸 + 도구 줄) ↔ 고치는 중(머리 줄 + 남은 높이 전부)은 같은 TextInput의 모양만 바꾼다 — 자리(자식 순서)를 옮기지 않는다.
 // 이 파일은 올빼미 쪽 글을 모른다 — 받는 것은 입력칸 글 · 자리글자 · 힌트뿐이다(REQ-729 ④).
 import { type RefObject, useState } from 'react';
-import { Pressable, TextInput, type TextInputInstance, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, TextInput, type TextInputInstance, useWindowDimensions, View } from 'react-native';
 
 import { color, layout, radius, space, stageStyle } from '../theme/tokens';
 import { Icon } from './Icon';
 import { Button, Swap, Txt, useBold, useStacked } from './ui';
-import { composerHeight } from '../lib/chat';
+import { composerHeight, mirrorText } from '../lib/chat';
 import { SWAP } from '../lib/motion';
 
 type ComposerProps = {
@@ -84,7 +84,7 @@ export function Composer(p: ComposerProps) {
   const stacked = useStacked();
   const [focused, setFocused] = useState(false);
   const [heardLines, setHeardLines] = useState(0);
-  // 비제어 multiline은 iOS(새 아키텍처)에서 스스로 자라지 않는다(U-490 실기기) — 내용 높이를 받아 높이를 준다. 다시 마운트(key)면 처음 값으로 돌아간다
+  // 비제어 multiline은 iOS(새 아키텍처)에서 스스로 자라지 않는다(U-490 실기기) — 숨은 거울 글의 높이를 받아 높이를 준다. 다시 마운트(key)면 처음 값으로 돌아간다
   const [contentH, setContentH] = useState<number | null>(null);
   const heardMax = 44 * Math.min(useWindowDimensions().fontScale, 2); // 들은 말 두 줄(aux 15/22 · 큰 글자 상한 2)
   const { locked } = p; // 듣는 중 — 입력칸 잠금은 이 파일 한 곳(REQ-509)
@@ -152,7 +152,6 @@ export function Composer(p: ComposerProps) {
           textAlignVertical="top"
           defaultValue={p.initial}
           onChangeText={p.onType}
-          onContentSizeChange={(e) => setContentH(e.nativeEvent.contentSize.height)}
           onSelectionChange={(e) => p.onCaret(e.nativeEvent.selection.end)}
           onFocus={() => {
             setFocused(true);
@@ -165,6 +164,20 @@ export function Composer(p: ComposerProps) {
               : [stageStyle('aux', { bold }), { color: color.ink, backgroundColor: color.bg2, borderRadius: PILL / 2, paddingHorizontal: space[4], paddingTop: 9, paddingBottom: 9, minHeight: PILL, maxHeight: PILL }]
           }
         />
+        {/* 숨은 거울 글 — 새 아키텍처 iOS는 높이를 고정하면 onContentSizeChange가 안 온다(U-490 실기기 2026-12-15). 입력칸과 같은 글꼴 · 여백으로 높이만 잰다 */}
+        {open && !editing ? (
+          <Text
+            pointerEvents="none"
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            maxFontSizeMultiplier={2}
+            onLayout={(e) => setContentH(e.nativeEvent.layout.height)}
+            style={[stageStyle('body', { bold }), { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 }]}
+          >
+            {mirrorText(p.typed)}
+          </Text>
+        ) : null}
         {open ? (
           <Swap on={locked} dist={SWAP.still}>
             {locked ? stopBar : toolRow}

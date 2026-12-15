@@ -183,8 +183,13 @@ export function composerMax(d: ChatDoc, target: 'unsent' | number, limit: number
 }
 
 /** 펼친 입력칸 높이(REQ-735 · U-490) = 내용 높이를 44 ~ 156으로 자른 값 · 고치는 중이면 undefined(flex: 1 — REQ-749).
- * 내용 높이는 onContentSizeChange 값 그대로 — iOS는 위아래 여백(textContainerInset)을 이미 담는다(RCTUITextView contentSize). */
+ * 내용 높이는 숨은 거울 글(Composer)의 onLayout 높이 — 입력칸과 같은 위아래 여백을 담는다. */
 export function composerHeight(content: number | null, editing: boolean): number | undefined {
   if (editing) return undefined;
   return Math.min(Math.max(content ?? 0, 44), 156);
+}
+
+/** 거울 글(U-490) = 입력칸 글 · 끝이 줄바꿈이면 공백 하나 — 빈 끝 줄은 Text가 높이를 재지 않는다. */
+export function mirrorText(t: string): string {
+  return t.endsWith('\n') ? `${t} ` : t;
 }

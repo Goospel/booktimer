@@ -21,6 +21,7 @@ import {
   hitOf,
   joinText,
   keptTurns,
+  mirrorText,
   nextAi,
   noticeFor,
   owlView,
@@ -378,4 +379,12 @@ test('REQ-735 · U-490 · 입력칸 높이는 내용 높이를 따라 44 ~ 156 �
   expect(composerHeight(400, false)).toBe(156); // 넘치면 156에서 멈추고 칸 안 스크롤(큰 글자도 같은 상한 — U-494)
   expect(composerHeight(400, true)).toBeUndefined(); // 고치는 중 = flex: 1(REQ-749)
   expect(composerHeight(null, true)).toBeUndefined();
+});
+
+test('U-490 · 거울 글은 입력칸 글 그대로 — 끝 줄바꿈에만 공백을 붙여 빈 끝 줄 높이도 잰다', () => {
+  expect(mirrorText('')).toBe('');
+  expect(mirrorText('한 줄')).toBe('한 줄');
+  expect(mirrorText('가\n나')).toBe('가\n나'); // 가운데 줄바꿈은 그대로
+  expect(mirrorText('가\n')).toBe('가\n ');
+  expect(mirrorText('가\n\n')).toBe('가\n\n ');
 });
