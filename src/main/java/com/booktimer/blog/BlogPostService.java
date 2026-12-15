@@ -12,6 +12,8 @@ import com.booktimer.blog.BlogViews.PostView;
 import com.booktimer.blog.BlogViews.RevView;
 import com.booktimer.blog.BlogViews.SentenceView;
 import com.booktimer.block.BlockService;
+import com.booktimer.circle.CircleAccess;
+import com.booktimer.circle.CircleAccess.Scope;
 import com.booktimer.security.RateLimitAction;
 import com.booktimer.security.RateLimitService;
 import com.booktimer.user.User;
@@ -49,6 +51,8 @@ public class BlogPostService {
     /** 운영자가 가린 글을 남이 열 때(B2b — 지운 글 · 초안과 다른 글자 · U-154 ① · 약관 179줄). */
     static final String HIDDEN = "운영 정책으로 가려진 글이에요";
     static final String REMOVED = "운영 정책으로 지워진 글이에요 — 새 글로 써 주세요";
+    /** 모임 회원이 아니거나 없는 모임(앱 안 모임 S1) — 존재 비노출이라 둘을 가르지 않는다. */
+    public static final String CIRCLE_NOT_FOUND = "모임을 찾을 수 없어요";
     static final String STALE = "다른 기기에서 이 글이 바뀌었어요 — 그쪽을 불러와 주세요";
     private static final String BAD_CURSOR = "목록 위치가 올바르지 않아요";
 
@@ -62,13 +66,14 @@ public class BlogPostService {
     private final QuoteBoxRepository quoteBoxRepository;
     private final BlogCommentRepository commentRepository;
     private final BlogReportRepository reportRepository;
+    private final CircleAccess circleAccess;
     private final Clock clock;
 
     public BlogPostService(BlogPostRepository postRepository, BlogSentenceRepository sentenceRepository,
                            BlogSentenceRevRepository revRepository, BlogAccess access, BlockService blockService,
                            RateLimitService rateLimitService, QuoteBoxService quoteBoxService,
                            QuoteBoxRepository quoteBoxRepository, BlogCommentRepository commentRepository,
-                           BlogReportRepository reportRepository, Clock clock) {
+                           BlogReportRepository reportRepository, CircleAccess circleAccess, Clock clock) {
         this.postRepository = postRepository;
         this.sentenceRepository = sentenceRepository;
         this.revRepository = revRepository;
@@ -79,18 +84,29 @@ public class BlogPostService {
         this.quoteBoxRepository = quoteBoxRepository;
         this.commentRepository = commentRepository;
         this.reportRepository = reportRepository;
+        this.circleAccess = circleAccess;
         this.clock = clock;
     }
 
     // ── 쓰기 ─────────────────────────────────────────────────────────────────
 
-    /** 첫 저장 때 행(J6 · §4.10). 허용 목록 → 상한(429) → 빈 글 · 길이(400). */
     public BlogPost create(User user, String title, String body) {
+        return create(user, title, body, null);
+    }
+
+    /**
+     * 첫 저장 때 행(J6 · §4.10). 허용 목록 → 상한(429) → 모임 회원 아님 · 없는 모임(404 — 모임 설계 REQ-06) → 빈 글 · 길이(400).
+     * 모임은 여기서만 정한다(저장 · 올리기는 받지 않는다).
+     */
+    public BlogPost create(User user, String title, String body, Long circleId) {
         access.check(user);
         if (!rateLimitService.allow(RateLimitAction.BLOG_DRAFT_CREATE, user.getId())) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "글을 너무 자주 만들었어요 — 잠시 뒤 다시 해 주세요");
         }
-        return postRepository.save(BlogPost.draft(user, title, body));
+        if (circleId != null && !circleAccess.isMember(user, circleId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, CIRCLE_NOT_FOUND);
+        }
+        return postRepository.save(BlogPost.draft(user, title, body, circleId));
     }
 
     /** 초안 저장 — 잠그지 않는다(§4.11). 소유 404가 검증 400 · 판 대조 409보다 먼저 · 운영자가 지운 글이면 409(B2b). */
@@ -201,7 +217,7 @@ public class BlogPostService {
     public PostView view(User viewer, long id, String s) {
         BlogPost post = postRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, NOT_FOUND));
         if (!readable(viewer, post)) {
-            boolean hiddenNotice = post.getPublishedAt() != null && post.hidden()
+            boolean hiddenNotice = post.getPublishedAt() != null && post.hidden() && circleAccess.canSee(viewer, post)
                     && !blockService.isBlockedBetween(viewer, post.getUser()) && !reported(viewer, post);
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, hiddenNotice ? HIDDEN : NOT_FOUND);
         }
@@ -219,13 +235,18 @@ public class BlogPostService {
                 .map(r -> new RevView(r.getRev(), r.getText(), r.getCreatedAt())).toList();
     }
 
-    /** 읽기 판정(§6.4) — 주인은 늘(초안 · 가림 포함). 남은 올림 ∧ 가리지 않음 ∧ 차단 관계 아님 ∧ 내가 신고하지 않음(B2b · C7). */
+    /**
+     * 읽기 판정(§6.4) — 주인은 늘(초안 · 가림 포함). 남은 보이는 글쓴이(모임 글이면 {@link CircleAccess} — 공개 글은 늘 참) ∧ 올림 ∧
+     * 가리지 않음 ∧ 차단 관계 아님(모임 안 진행자는 보지 않는다 — REQ-28) ∧ 내가 신고하지 않음(B2b · C7).
+     */
     boolean readable(User viewer, BlogPost post) {
         if (isOwner(viewer, post)) {
             return true;
         }
-        return post.getPublishedAt() != null && post.getHiddenAt() == null
-                && !blockService.isBlockedBetween(viewer, post.getUser()) && !reported(viewer, post);
+        Scope scope = circleAccess.scope(viewer, post.getCircleId());
+        return scope.allows(post.getUser().getId()) && post.live()
+                && (scope.blockExempt(viewer.getId()) || !blockService.isBlockedBetween(viewer, post.getUser()))
+                && !reported(viewer, post);
     }
 
     private boolean reported(User viewer, BlogPost post) {
@@ -236,7 +257,8 @@ public class BlogPostService {
         boolean mine = isOwner(viewer, post);
         PostSentences sentences = new PostSentences(Layout.parse(post.getLayoutJson()), sentenceRepository.findByPostId(post.getId()));
         Map<String, Integer> comments = new HashMap<>(); // 문장 뒤 수 — 각 sid의 수를 그 묶음의 끝에 더한다(§6.3 · REQ-266)
-        for (Object[] r : commentRepository.countBySid(post.getId())) {
+        Scope scope = circleAccess.scope(viewer, post.getCircleId());
+        for (Object[] r : commentRepository.countBySid(post.getId(), scope.all(), scope.authors())) {
             comments.merge(sentences.end((String) r[0]), ((Number) r[1]).intValue(), Integer::sum);
         }
         List<QuoteBoxView> quotes = quoteBoxService.views(QuoteBox.Owner.POST, post.getId(), viewer);

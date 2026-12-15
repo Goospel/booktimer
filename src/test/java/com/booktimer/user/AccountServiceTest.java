@@ -116,6 +116,10 @@ class AccountServiceTest {
     @Mock
     private com.booktimer.blog.BlogReportRepository blogReportRepository;
     @Mock
+    private com.booktimer.circle.CircleRepository circleRepository;
+    @Mock
+    private com.booktimer.circle.CircleMemberRepository circleMemberRepository;
+    @Mock
     private com.booktimer.security.SessionInvalidator sessionInvalidator;
     @Mock
     private PasswordEncoder passwordEncoder;
