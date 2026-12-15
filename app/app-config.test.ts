@@ -97,9 +97,9 @@ test('REQ-103 · iPad를 지원하고 전체 화면을 강제하지 않으며 iP
   expect(c.orientation).toBe('portrait');
 });
 
-test('REQ-188 · REQ-192 · REQ-634 · version은 1.3.4이고 지문 잠금 파일의 version과 같다', () => {
-  expect(configWith(undefined).version).toBe('1.3.4');
-  expect(require('./fingerprint.lock.json').version).toBe('1.3.4');
+test('REQ-188 · REQ-192 · REQ-634 · 응원 REQ-16 · version은 1.4.0이고 지문 잠금 파일의 version과 같다', () => {
+  expect(configWith(undefined).version).toBe('1.4.0');
+  expect(require('./fingerprint.lock.json').version).toBe('1.4.0');
 });
 
 // ── 여백 말로 쓰기 1단계 네이티브(U1b · 1.3.1) ──
@@ -374,6 +374,49 @@ test('REQ-171 · 키 명령 모듈 이름이 JS · Swift · 모듈 설정 · pod
   expect(podspec.toString('utf8')).toMatch(/s\.swift_version\s*=\s*'5\.9'/);
   // ios/ 폴더는 지문 dir 원천(바이트째) — CR 바이트가 있으면 Windows 로컬 지문이 CI와 갈린다
   expect([swift.includes(0x0d), podspec.includes(0x0d)]).toEqual([false, false]);
+});
+
+// ── 1.4.0 응원(설계 2026-12-16 §5.2 · §5.9) — 앱 안 구매 모듈 store-kit · ⌥P 누르고 있기. Swift는 이 PC에서 컴파일하지 못한다(EAS 빌드가 잰다) ──
+describe('1.4.0 응원 (설계 2026-12-16)', () => {
+  test('REQ-16 · store-kit 모듈 이름 · 설정 · podspec · JS 표면이 같고 ios/ 줄끝이 LF다', () => {
+    const dir = join(__dirname, 'modules/store-kit');
+    const swift = readFileSync(join(dir, 'ios/StoreKitBridgeModule.swift'));
+    const podspec = readFileSync(join(dir, 'ios/StoreKitBridge.podspec'));
+    const ts = readFileSync(join(dir, 'index.ts'), 'utf8');
+    expect(JSON.parse(readFileSync(join(dir, 'expo-module.config.json'), 'utf8'))).toEqual({
+      platforms: ['apple'],
+      apple: { modules: ['StoreKitBridgeModule'] },
+    });
+    const src = swift.toString('utf8');
+    for (const lit of ['public class StoreKitBridgeModule: Module', 'Name("StoreKitBridge")', 'Events("onTransaction")', 'self.sendEvent("onTransaction"',
+      'AsyncFunction("products")', 'AsyncFunction("purchase")', 'AsyncFunction("unfinished")', 'AsyncFunction("finish")', 'AsyncFunction("entitlements")', 'AsyncFunction("sync")',
+      'for await r in Transaction.updates', 'OnDestroy']) {
+      expect([lit, src.includes(lit)]).toEqual([lit, true]);
+    }
+    for (const lit of ["requireOptionalNativeModule<NativeStoreKit>('StoreKitBridge')", "'onTransaction'", 'purchase(id: string, token: string | null)']) {
+      expect([lit, ts.includes(lit)]).toEqual([lit, true]);
+    }
+    const pod = podspec.toString('utf8');
+    expect(pod).toMatch(/s\.name\s*=\s*'StoreKitBridge'/);
+    expect(pod).toMatch(/s\.platforms\s*=\s*\{ :ios => '17\.0' \}/); // purchase(confirmIn:options:)가 iOS 17+
+    expect(pod).toMatch(/s\.frameworks\s*=\s*'StoreKit'/);
+    expect(pod).toMatch(/s\.swift_version\s*=\s*'5\.9'/);
+    // ios/ 폴더는 지문 dir 원천(바이트째) — CR 바이트가 있으면 Windows 로컬 지문이 CI와 갈린다
+    expect([swift.includes(0x0d), podspec.includes(0x0d)]).toEqual([false, false]);
+  });
+
+  test('REQ-17 · ⌥P 키 명령은 누르고 있어도 반복하지 않는다(텍스트 검사 — 동작은 U-549, 음성 판정 전용)', () => {
+    const src = readFileSync(join(__dirname, 'modules/key-commands/ios/KeyCommandsModule.swift'), 'utf8');
+    expect(src).toMatch(/command\.wantsPriorityOverSystemBehavior = true\s*(?:\/\/[^\n]*\n\s*)*command\.repeatBehavior = \.nonRepeatable\s*return command/);
+  });
+
+  test('REQ-16 · 리뷰 창 모듈 expo-store-review는 SDK 58 판이고 잠금 파일에 한 벌이다', () => {
+    const pkg = require('./package.json');
+    const lock: Lock = require('./package-lock.json');
+    expect(pkg.dependencies['expo-store-review']).toMatch(/^~58\./);
+    const copies = Object.keys(lock.packages).filter((k) => k === 'node_modules/expo-store-review' || k.endsWith('/node_modules/expo-store-review'));
+    expect(copies).toEqual(['node_modules/expo-store-review']);
+  });
 });
 
 // ── 긴 글 서식 모듈(maxlength-style · 1.3.4) — RN이 maxLength로 잘라 빈 칸에 넣는 글(M2)에 칸 서식을 입힌다 ──
