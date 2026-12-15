@@ -2,6 +2,7 @@ package com.booktimer.blog;
 
 import com.booktimer.blog.BlogViews.PostView;
 import com.booktimer.security.RateLimitAction;
+import com.booktimer.circle.CircleAccess;
 import com.booktimer.security.RateLimitService;
 import com.booktimer.user.User;
 import org.springframework.http.HttpStatus;
@@ -37,12 +38,14 @@ public class BlogPublishService {
     private final BlogPostService postService;
     private final QuoteBoxRepository quoteBoxRepository;
     private final RateLimitService rateLimitService;
+    private final CircleAccess circleAccess;
     private final Clock clock;
 
     public BlogPublishService(BlogAccess access, BlogIdentityService identity, BlogPostRepository postRepository,
                               BlogSentenceRepository sentenceRepository, BlogSentenceRevRepository revRepository,
                               BlogPostService postService, QuoteBoxRepository quoteBoxRepository,
-                              RateLimitService rateLimitService, Clock clock) {
+                              RateLimitService rateLimitService, CircleAccess circleAccess, Clock clock) {
+        this.circleAccess = circleAccess;
         this.access = access;
         this.identity = identity;
         this.postRepository = postRepository;
@@ -59,6 +62,9 @@ public class BlogPublishService {
         identity.requireReady(user);              // 2. 409 — 둘 다 이미 읽힌 User 필드만 본다(§4.11)
         BlogPost post = postRepository.findForUpdate(id, user) // 3. 첫 DB 문장 = 글 행 잠금
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, BlogPostService.NOT_FOUND));
+        if (post.getCircleId() != null && !circleAccess.isMember(user, post.getCircleId())) { // 3a. 빠진 회원(모임 설계 REQ-06) — 잠금 뒤
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, BlogPostService.CIRCLE_NOT_FOUND);
+        }
         if (post.removed()) { // 3b. 운영자가 지운 글(B2b) — 새 글로
             throw new ResponseStatusException(HttpStatus.CONFLICT, BlogPostService.REMOVED);
         }

@@ -373,6 +373,37 @@ class FlywayMigrationTest {
     }
 
     /**
+     * V112 — 앱 안 모임(설계 2026-12-15-in-app-moim §7.1). 방 목록 색인 · 회원 줄 (모임, 사람) 유일 · 상품 id 유일 · 모임 글 FK —
+     * 색인 · 상품 유일 · blog_post FK는 엔티티에 없어 메인 스위트로는 안 보인다.
+     */
+    @Test
+    @DisplayName("모임 S1 · V112: 방 목록 색인 (circle_id, published_at, id) · 회원 줄 (circle_id, user_id) 유일 · product_id 유일 · blog_post.circle_id → circle FK")
+    void v112_circle_schema() {
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT UPPER(COLUMN_NAME) FROM INFORMATION_SCHEMA.INDEX_COLUMNS
+                WHERE UPPER(TABLE_NAME) = 'BLOG_POST' AND UPPER(INDEX_NAME) = 'IX_BLOG_POST_CIRCLE_FEED'
+                ORDER BY ORDINAL_POSITION
+                """, String.class)).containsExactly("CIRCLE_ID", "PUBLISHED_AT", "ID");
+        Long userId = userRepository.saveAndFlush(User.of("v112-host@example.com", "hash", "닉", "Asia/Seoul", Role.USER)).getId();
+        String circle = "INSERT INTO circle (name, intro, starts_on, product_id, host_user_id, created_at) VALUES ('1기', '소개', '2027-01-11', ?, ?, NOW())";
+        jdbcTemplate.update(circle, "v112.p1", userId);
+        jdbcTemplate.update(circle, "v112.p2", userId); // 대조군 — 상품만 다르면 된다
+        jdbcTemplate.update(circle, null, userId);      // 무료 모임 둘은 유일 위반이 아니다(NULL)
+        jdbcTemplate.update(circle, null, userId);
+        assertThatThrownBy(() -> jdbcTemplate.update(circle, "v112.p1", userId)).isInstanceOf(DataIntegrityViolationException.class);
+        Long circleId = jdbcTemplate.queryForObject("SELECT id FROM circle WHERE product_id = 'v112.p1'", Long.class);
+        String member = "INSERT INTO circle_member (circle_id, user_id, source, joined_at) VALUES (?, ?, 'GRANT', NOW())";
+        jdbcTemplate.update(member, circleId, userId);
+        assertThat(jdbcTemplate.queryForObject("SELECT sandbox FROM circle_member WHERE circle_id = ?", Boolean.class, circleId)).isFalse();
+        assertThatThrownBy(() -> jdbcTemplate.update(member, circleId, userId)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO blog_post (user_id, draft_body, draft_revision, circle_id, created_at, updated_at) "
+                + "VALUES (?, '', 0, 99999999, NOW(), NOW())", userId)).isInstanceOf(DataIntegrityViolationException.class);
+        jdbcTemplate.update("DELETE FROM circle_member WHERE user_id = ?", userId);
+        jdbcTemplate.update("DELETE FROM circle WHERE host_user_id = ?", userId);
+        userRepository.deleteById(userId);
+    }
+
+    /**
      * V109 — 신고 · 가림 · 처리 기록 · 글쓰기 막기. 유일 제약(같은 신고자 · 같은 대상 하나) · detail 500자 · hide_note 2,000자 ·
      * hide_kind에 COPYRIGHT(9자)가 들어간다 · 탈퇴의 target_user_id 비우기가 표를 훑지 않게 색인 · 처리 기록엔 users FK 0
      * (purge가 건드리지 않는다 — 처리방침 5절 「그 처리 기록 … 3년」).
@@ -682,7 +713,8 @@ class FlywayMigrationTest {
             "READING_GOAL_CHANGE", "READING_GOAL_WAIVER", "READING_PERSONALITY", "READING_SESSION",
             "READING_TIMER", "REPORT", "STORY", "STORY_LIKE", "STUDY_AI_USAGE", "STUDY_BOOK",
             "STUDY_DAILY_CHECK", "STUDY_NOTE", "STUDY_NOTE_IMAGE", "STUDY_PLAN_ITEM", "STUDY_RECALL", "STUDY_SESSION",
-            "TOSS_LINK_CODE", "CHAT_ROOM", "CHAT_MESSAGE", "WRITING_DRAFT", "BLOG_POST", "BLOG_COMMENT", "BLOG_REPORT");
+            "TOSS_LINK_CODE", "CHAT_ROOM", "CHAT_MESSAGE", "WRITING_DRAFT", "BLOG_POST", "BLOG_COMMENT", "BLOG_REPORT",
+            "CIRCLE", "CIRCLE_MEMBER");
 
     /**
      * <b>users를 FK 참조하는 테이블 집합 == purge()가 지우는 집합</b>을 못 박는다.

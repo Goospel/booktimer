@@ -10,6 +10,7 @@ import '../../widgets/ReadingWidget';
 import '../../widgets/ReadingActivity';
 import { session } from '../api/client';
 import { startSlotSync } from '../lib/draftMigrate';
+import { startIap } from '../lib/iap';
 import { pending } from '../lib/measureLedger';
 import { flushMeasures, measureStore, RETRY_MS } from '../lib/measureSync';
 import { studySwitch } from '../lib/studySwitch';
@@ -49,6 +50,8 @@ export default function RootLayout() {
     void SystemUI.setBackgroundColorAsync(palette[scheme].bg);
   }, [scheme]);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  useEffect(() => startIap(), []); // 응원(· 1.4.1 모임) 거래 — 로그인과 무관하게 켤 때 한 번 훑고 갱신을 듣는다(REQ-06)
 
   useEffect(() => {
     session.token().then(
