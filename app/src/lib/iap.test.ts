@@ -43,6 +43,11 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const MOIM = 'com.goospel.chaeksaenggeul.moim.c1';
 
 describe('1.4.0 응원 (설계 2026-12-16)', () => {
+  // 제품 ID는 한 번 쓰면 지워도 다시 못 쓴다(설계 §5.1) — ASC에 만드는 문자열과 한 글자도 다르면 상품을 못 불러온다
+  test('REQ-01 · 응원 상품 id는 ASC 제품 ID 세 문자열 그대로 · small · medium · large 순서', () => {
+    expect(TIP_IDS).toEqual(['com.goospel.chaeksaenggeul.tip.small', 'com.goospel.chaeksaenggeul.tip.medium', 'com.goospel.chaeksaenggeul.tip.large']);
+  });
+
   test('REQ-04 · 응원 거래는 구매 결과 · 갱신 · 남은 거래 어디서 와도 끝낸다', async () => {
     const fromBuy = tx(TIP_IDS[0]);
     const fromUpdate = tx(TIP_IDS[1]);
