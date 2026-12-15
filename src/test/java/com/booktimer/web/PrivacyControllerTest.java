@@ -368,7 +368,7 @@ class PrivacyControllerTest {
     @DisplayName("REQ-200 · REQ-202 · GET /privacy: 6-5절(블로그 글쓰기 AI)이 시행일 E2 한 줄 · Anthropic · 웹 검색 하위 처리자 셋 · 본문을 대신 쓰지 않음을 고지하고, 6-3절은 E2부터의 여백 AI 설명을, 8절은 6-5절을 더한다")
     void getPrivacy_section65AndExpandedSection63() throws Exception {
         String html = render("/privacy");
-        String s65 = between(html, "<h2>6-5.", "<h2>7.");
+        String s65 = between(html, "<h2>6-5.", "<h2>6-6.");
         assertThat(s65).contains("시행: " + E2).contains("Anthropic PBC").contains("privacy@anthropic.com").contains("미국")
                 .contains("Brave Search").contains("TurboPuffer").contains("Parallel Web Systems, Inc.")
                 .contains("대신 쓰지 않").contains("그 밖의 이용 기록은 보내지 않습니다").contains("30일 이내에 자동 삭제");
@@ -404,7 +404,7 @@ class PrivacyControllerTest {
                 .contains("<li>같은 책의 다른 쪽지(옮긴 문장·생각·작성일)</li>")
                 .contains("<li>「AI에게 묻기」에 적은 질문</li>")
                 .contains("<li>전에 여백에서 AI에게 물은 질문과 받은 설명</li>");
-        assertThat(between(html, "<h2>6-5.", "<h2>7."))
+        assertThat(between(html, "<h2>6-5.", "<h2>6-6."))
                 .contains("<li>글에 넣은 인용(남의 블로그 문장·내 여백에서 가져온 글)</li>");
     }
 
@@ -422,7 +422,7 @@ class PrivacyControllerTest {
         String s4 = between(html, "<h2>4.", "<h2>5.");
         String s5 = between(html, "<h2>5.", "<h2>6.");
         String s63 = between(html, "<h2>6-3.", "<h2>6-4.");
-        String s65 = between(html, "<h2>6-5.", "<h2>7.");
+        String s65 = between(html, "<h2>6-5.", "<h2>6-6.");
         assertThat(s4).contains("그 이용자의 요청에 담겨 함께 국외로 전송될 수 있습니다").contains("올리거나 고쳐 올린 날짜")
                 .contains("로그인하지 않고").doesNotContain("차단하면 서로의 블로그 글과 댓글이 보이지 않습니다.");
         assertThat(s63).contains("쪽지에 건 뒤 그 이용자가 여백 AI를 요청하면")
@@ -457,7 +457,7 @@ class PrivacyControllerTest {
         String s4 = between(html, "<h2>4.", "<h2>5.");
         String s5 = between(html, "<h2>5.", "<h2>6.");
         String s63 = between(html, "<h2>6-3.", "<h2>6-4.");
-        String s65 = between(html, "<h2>6-5.", "<h2>7.");
+        String s65 = between(html, "<h2>6-5.", "<h2>6-6.");
         assertThat(s2).contains("그 출처 이름·원 글 제목");
         assertThat(s4).contains("여백은 본인만 보며(여백 공개를 없앤 뒤");
         assertThat(s5).contains("원 글쓴이의 블로그 이름과 원 글의 제목(인용할 때의 것이 남을 수 있습니다)이 출처로")
@@ -498,7 +498,7 @@ class PrivacyControllerTest {
         String s4 = between(html, "<h2>4.", "<h2>5.");
         String s5 = between(html, "<h2>5.", "<h2>6.");
         String s63 = between(html, "<h2>6-3.", "<h2>6-4.");
-        String s65 = between(html, "<h2>6-5.", "<h2>7.");
+        String s65 = between(html, "<h2>6-5.", "<h2>6-6.");
         String s8 = between(html, "<h2>8.", "<h2>9.");
         String s13 = between(html, "<h2>13.", "</section>");
         // D-A — 위탁 표 Google 행 · 28조의8 ② 1~5호 · 곳 수

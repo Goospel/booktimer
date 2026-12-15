@@ -143,8 +143,14 @@ class LegalLiteralTest {
             new Rule("terms 제13조 ① · 참가권 하나는 한 계정", false, terms13(), "참가권 하나는 한 계정에서만 쓸 수 있습니다.", true),
             new Rule("terms 제13조 ② · Apple 환불 · 취소면 자격 끝", false, terms13(),
                     "Apple이 환불하거나 구매를 취소하면 회원 자격도 끝납니다.", true),
+            new Rule("terms 제13조 ② · 모임을 못 열면 환불 요청 안내", false, terms13(),
+                    "운영자가 모임을 열지 못하게 되면 Apple에 환불을 요청하는 방법을 안내합니다.", true),
             new Rule("terms 제13조 ③ · 회원만 읽고 옮겨지지 않음", false, terms13(),
                     "모임 글과 댓글은 그 모임 회원만 읽으며, 인용 · 걸기 · 공개 블로그로 옮겨지지 않습니다.", true),
+            new Rule("terms 제13조 ③ · 자격이 끝난 회원의 글은 안 보임", false, terms13(),
+                    "회원 자격이 끝난 이용자의 모임 글 · 댓글은 다른 회원에게 보이지 않습니다.", true),
+            new Rule("terms 제13조 ④ · 제12조 UGC 규칙 적용", false, terms13(),
+                    "<li>제12조 ②, ④~⑧이 모임 글에도 적용됩니다.", true),
             new Rule("terms 제13조 ④ · 진행자 차단 예외", false, terms13(),
                     "다만 진행자는 모임 운영을 위해 차단과 관계없이 모임의 모든 글과 댓글을 봅니다. 회원이 진행자를 차단하면 그 회원에게는 진행자의 글과 댓글이 보이지 않습니다.", true),
             new Rule("terms 제13조 ⑤ · 탈퇴하면 글과 그 아래 댓글 삭제", false, terms13(),
@@ -164,10 +170,27 @@ class LegalLiteralTest {
                     "(" + MOIM_EFFECTIVE + "부터) 모임 운영과 참가권 확인, 환불 · 취소 반영, 같은 참가권을 지금 있는 다른 계정이 쓰는 것을 막기", true),
             new Rule("privacy 4절 · 모임 글은 회원에게만", true, privacy4(),
                     "(" + MOIM_EFFECTIVE + " 시행) 모임 글과 댓글은 그 모임 회원에게만 보입니다.", true),
+            new Rule("privacy 5절 · 시행일 머리", true, section("<h2>5.", "<h2>6."),
+                    "<strong>모임과 앱 안 구매</strong>(" + MOIM_EFFECTIVE + " 시행) — 모임 회원 정보(참가한 모임 · 들어온 경로 · 시각)는 회원 탈퇴 시 파기합니다.", true),
             new Rule("privacy 5절 · 거래 줄은 탈퇴 시 계정 연결을 끊음", true, section("<h2>5.", "<h2>6."),
                     "탈퇴하면 계정 연결을 끊고 거래 번호 · 상품 · 시각 · 취소 시각만 남겨", true),
+            new Rule("privacy 5절 · 거래 줄 보관 기간", true, section("<h2>5.", "<h2>6."),
+                    "「참가권 불러오기」로 이어 쓸 수 있게 하는 데에만 쓰며, 그 모임 방이 남아 있는 동안 보관합니다.", true),
             new Rule("privacy 5절 · 구매 연결값은 탈퇴 시 파기", true, section("<h2>5.", "<h2>6."),
                     "구매 연결값은 회원 탈퇴 시 계정과 함께 파기합니다", true),
+            // 시행 표시가 빠지면 12-16 ~ 12-22에 「지금 이전한다」로 읽힌다 — 선례(6-3 · 6-5절)와 같은 「시행: 」 꼴
+            new Rule("privacy 6-6절 · 시행일 머리", true, section("<h2>6-6.", "<h2>7."),
+                    "<p><strong>시행: " + MOIM_EFFECTIVE + "</strong> — 이 절은 시행일 전에 미리 알려 드리는 개정 내용이며, 시행일 전에는 아래 이전이 일어나지 않습니다.</p>", true),
+            new Rule("privacy 6-6절 · 이전되는 국가 미국", true, section("<h2>6-6.", "<h2>7."),
+                    "<strong>이전되는 국가</strong>: 미국", true),
+            new Rule("privacy 6-6절 · 이전 일시 및 방법", true, section("<h2>6-6.", "<h2>7."),
+                    "<strong>이전 일시 및 방법</strong>: 아이폰 앱에서 모임 참가권을 살 때, 앱이 Apple 구매 창에 함께 넘깁니다.", true),
+            new Rule("privacy 6-6절 · 이전 목적", true, section("<h2>6-6.", "<h2>7."),
+                    "<strong>이전 목적</strong>: Apple이 서명해 돌려주는 거래 정보에 같은 값을 실어, 그 구매가 어느 계정 것인지 확인합니다.", true),
+            new Rule("privacy 6-6절 · 보유 · 이용 기간", true, section("<h2>6-6.", "<h2>7."),
+                    "<strong>보유·이용 기간</strong>: Apple이 거래 정보와 함께 보관하는 기간(Apple의 정책에 따릅니다)", true),
+            new Rule("privacy 6-6절 · 거부하는 방법 및 그 효과", true, section("<h2>6-6.", "<h2>7."),
+                    "<strong>거부하는 방법 및 그 효과</strong>: 참가권을 사지 않으면 넘어가지 않습니다. 넘기지 않고는 유료 모임에 들어갈 수 없습니다 (무료 모임은 해당 없음).", true),
             new Rule("privacy 6-6절 · 이전되는 항목 구매 연결값", true, section("<h2>6-6.", "<h2>7."),
                     "<strong>이전되는 항목</strong>: 구매 연결값(서비스가 계정마다 만든 무작위 값 — 이름 · 메일 · 계정 번호가 아닙니다)", true),
             new Rule("privacy 6-6절 · 이전받는 자 Apple Inc.", true, section("<h2>6-6.", "<h2>7."),
@@ -267,5 +290,8 @@ class LegalLiteralTest {
         String moved = squash(terms).replace("회원이 탈퇴하면 그 회원의 모임 글과", "회원이 떠나면 그 회원의 모임 글과");
         moved = moved.replace("<h2>제13조 (모임)", "<p>회원이 탈퇴하면 그 회원의 모임 글과 그 글에 다른 회원이 단 댓글도 함께 지워집니다.</p><h2>제13조 (모임)");
         assertThat(violations(REQ25_RULES, privacy, moved)).containsExactly("terms 제13조 ⑤ · 탈퇴하면 글과 그 아래 댓글 삭제");
+        // ⑥ — 6-6절 시행 표시를 지운 픽스처
+        assertThat(violations(REQ25_RULES, squash(privacy).replace("<strong>시행: " + MOIM_EFFECTIVE + "</strong> — 이 절은", "이 절은"), terms))
+                .containsExactly("privacy 6-6절 · 시행일 머리");
     }
 }
