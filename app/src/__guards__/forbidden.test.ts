@@ -680,6 +680,8 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: 'REQ-271 서재 목표 줄 = libraryGoalLine', rel: LIBRARY, needle: 'libraryGoalLine(', n: 1, mutant: 'goalStatus(' },
   { id: 'REQ-275 책 화면 읽기 시작 = startFromBook', rel: BOOK, needle: 'await startFromBook({ store: measureStore, load: loadDashboard }, book)', n: 1, mutant: '({ started: false })' },
   { id: 'REQ-275 시작하면 홈으로', rel: BOOK, needle: "else if (r.started) router.dismissTo('/')", n: 1, mutant: 'else if (r.started) undefined' },
+  // 1.4.0 응원(설계 2026-12-16 §5.3) — 로그인과 무관하게 켤 때 한 번 훑고 갱신을 듣는다. 로그인 시작 effect 밖이라는 것은 위 START 정규식이 본다(본문 고정)
+  { id: '응원 REQ-06 _layout은 startIap를 한 번 부른다', rel: join('app', '_layout.tsx'), needle: 'useEffect(() => startIap(), []);', n: 1, mutant: '' },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);
@@ -1792,4 +1794,27 @@ test('REQ-502 · REQ-509 · 쪽지 화면 말로 쓰기 — 들은 말은 applyT
   expect(noteVoiceWiresOk(cut(s, 'editable={!locked}', 'editable'))).toBe(false); // 한 칸이 안 잠긴다
   expect(noteVoiceWiresOk(cut(s, 'const exportOff = !canExport || locked;', 'const exportOff = !canExport;'))).toBe(false); // 듣는 동안 내보내기
   expect(noteVoiceWiresOk(cut(s, '{!keyboard && dict.ready ? (', '{dict.ready ? ('))).toBe(false); // 키보드 위에도 마이크
+});
+
+// ── 1.4.0 응원 — 앱 결제 모듈의 네이티브 구조(설계 2026-12-16 §5.2 · REQ-07 · REQ-23). Swift는 jest가 못 돌리니 소스로 본다 ─────────
+describe('1.4.0 응원 (설계 2026-12-16)', () => {
+  const SWIFT = resolve(APP_SRC, '..', 'modules', 'store-kit', 'ios', 'StoreKitBridgeModule.swift');
+  const swift = () => stripComments(readFileSync(SWIFT, 'utf8'));
+  const finishOk = (s: string) => count(s, '.finish()') === 1 && count(bodyOf(s, 'AsyncFunction("finish")'), '.finish()') === 1;
+  const tokenOk = (s: string) =>
+    count(s, '.appAccountToken(') === 1 && count(s, 'throw BadTokenException()') === 1 && count(s, 'purchase(confirmIn: scene, options: options)') === 1;
+
+  test('REQ-07 · 네이티브 소스에서 finish()를 부르는 곳은 AsyncFunction("finish") 안 한 곳뿐(하나 더 심거나 옮기면 잡힌다)', () => {
+    const s = swift();
+    expect(finishOk(s)).toBe(true);
+    expect(finishOk(cut(s, 'case .success(let r):', 'case .success(let r): await r.unsafePayloadValue.finish();'))).toBe(false); // 구매 성공에서 스스로 끝냄
+    expect(finishOk(cut(s, 'await t.finish()', 'await t.finish(); await t.finish()'))).toBe(false);
+  });
+
+  test('REQ-23 · 네이티브 구매는 연결값을 구매 옵션에 싣는다(옵션을 빼거나 UUID 검사를 빼면 잡힌다)', () => {
+    const s = swift();
+    expect(tokenOk(s)).toBe(true);
+    expect(tokenOk(cut(s, 'purchase(confirmIn: scene, options: options)', 'purchase(confirmIn: scene)'))).toBe(false);
+    expect(tokenOk(cut(s, 'throw BadTokenException()', 'return ["status": "cancelled"]'))).toBe(false);
+  });
 });
