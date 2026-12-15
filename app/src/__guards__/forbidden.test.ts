@@ -47,7 +47,7 @@ const ROWS: Row[] = [
     skip: [],
     planted: 'request(`/api/study/books/${id}/session-goal`)',
   },
-  // v1에 결제는 없다(v1 REQ-40 둘째 이름 · R-10) — 화면 · 문자열에 결제 · 구독 · 프리미엄 문구가 없다. 주석의 「구독」(이벤트 구독)은 걸리지 않는다.
+  // 돈을 받고 여는 기능은 없다(v1 REQ-40 둘째 이름 · R-10 — 2026-12-15 개정: 1.4.0 응원 · 1.4.1 모임 참가권은 「응원」 · 「구매」 · 「참가권」으로 쓴다) — 화면 · 문자열에 결제 · 구독 · 프리미엄 · 유료 낱말이 없다. 주석의 「구독」(이벤트 구독)은 걸리지 않는다.
   { id: 'REQ-40 결제', pattern: /결제|구독|프리미엄|유료/, skip: [], planted: '<Txt v="B2">프리미엄으로 질문 더 받기</Txt>', strip: true },
   // RNHostView matchContents 양 축이면 너비를 RN 글에서 받아 줄바꿈 없이 시트 밖으로 잘린다 — false 아니면 { vertical: true }만(T-274).
   // 앵커는 <RNHostView 여는 태그 안([^<]) — Host matchContents(SwiftUI 내용 맞춤)는 다른 방향이라 걸지 않는다.
@@ -79,6 +79,8 @@ const ROWS: Row[] = [
   },
   // 앱 측정의 시작은 서버에 보내지 않는다(타이머 오프라인 Q1) — 기기 원장에 적고, 끝나면 마감 문으로만 올린다. 서버 시작은 비멱등이라 지하에서 유령 측정을 남긴다.
   { id: 'REQ-377', pattern: /\/api\/(?:sessions|study)\/start\b/, skip: [], planted: "request('/api/sessions/start', { body: { bookId } })", strip: true },
+  // 응원은 자선이 아니다(3.2.2(iv) 오해 방지 · 설계 2026-12-16 REQ-09) — 화면 · 문자열에 기부 · 후원 낱말이 없다.
+  { id: '응원 REQ-09 기부 · 후원', pattern: /기부|후원/, skip: [], planted: '<Txt v="B2">개발자 후원하기</Txt>', strip: true },
 ];
 
 // 블록 주석 · 줄 주석을 걷는다. URL의 //(앞이 :)는 주석이 아니다.
@@ -1816,5 +1818,14 @@ describe('1.4.0 응원 (설계 2026-12-16)', () => {
     expect(tokenOk(s)).toBe(true);
     expect(tokenOk(cut(s, 'purchase(confirmIn: scene, options: options)', 'purchase(confirmIn: scene)'))).toBe(false);
     expect(tokenOk(cut(s, 'throw BadTokenException()', 'return ["status": "cancelled"]'))).toBe(false);
+  });
+
+  test('응원 REQ-09 · 앱 문구에 기부 · 후원이 없다(3.2.2(iv) 자선 오해 — 심은 견본은 잡힌다)', () => {
+    const row = ROWS.find((r) => r.id === '응원 REQ-09 기부 · 후원');
+    expect(row).toBeDefined();
+    expect(hits(row!)).toEqual([]);
+    // 갈래마다 양성 대조 — 「기부」를 패턴에서 빼면 여기서 걸린다. 주석의 낱말은 걸리지 않는다
+    expect(hits(row!, [{ rel: join('app', 'planted.tsx'), text: "const TIP = '기부하기';" }])).toHaveLength(1);
+    expect(hits(row!, [{ rel: join('app', 'planted.tsx'), text: '// 기부 · 후원이라 쓰지 않는다' }])).toEqual([]);
   });
 });
