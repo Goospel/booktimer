@@ -2,6 +2,8 @@ package com.booktimer.blog;
 
 import com.booktimer.blog.BlogViews.CommentView;
 import com.booktimer.block.BlockService;
+import com.booktimer.circle.CircleAccess;
+import com.booktimer.circle.CircleAccess.Scope;
 import com.booktimer.security.RateLimitAction;
 import com.booktimer.security.RateLimitService;
 import com.booktimer.user.User;
@@ -39,11 +41,13 @@ public class BlogCommentService {
     private final BlockService blockService;
     private final RateLimitService rateLimitService;
     private final BlogReportRepository reportRepository;
+    private final CircleAccess circleAccess;
 
     public BlogCommentService(BlogPostRepository postRepository, BlogSentenceRepository sentenceRepository,
                               BlogCommentRepository commentRepository, BlogPostService postService, BlogAccess access,
                               BlogIdentityService identity, BlockService blockService, RateLimitService rateLimitService,
-                              BlogReportRepository reportRepository) {
+                              BlogReportRepository reportRepository, CircleAccess circleAccess) {
+        this.circleAccess = circleAccess;
         this.postRepository = postRepository;
         this.sentenceRepository = sentenceRepository;
         this.commentRepository = commentRepository;
@@ -65,8 +69,9 @@ public class BlogCommentService {
             throw notFound(NO_SENTENCE);
         }
         String target = sentences.end(sid);
+        Scope scope = circleAccess.scope(viewer, post.getCircleId());
         List<BlogComment> rows = new ArrayList<>(commentRepository.findForSheet(post.getId(), sentences.group(target),
-                viewer.getId(), PageRequest.of(0, SHEET_MAX)));
+                viewer.getId(), scope.all(), scope.authors(), scope.hostId(), PageRequest.of(0, SHEET_MAX)));
         Collections.reverse(rows);
         return rows.stream().map(c -> view(c, post, viewer, target)).toList();
     }
@@ -82,9 +87,13 @@ public class BlogCommentService {
         if (!rateLimitService.allow(RateLimitAction.BLOG_COMMENT, user.getId())) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "댓글을 너무 자주 달았어요 — 잠시 뒤 다시 해 주세요");
         }
-        BlogPost post = postRepository.findById(postId).filter(BlogPost::quotable)
+        BlogPost post = postRepository.findById(postId).filter(BlogPost::live)
                 .orElseThrow(() -> notFound(BlogPostService.NOT_FOUND));
-        if (!isAuthor(user, post) && blockService.isBlockedBetween(user, post.getUser())) {
+        Scope scope = circleAccess.scope(user, post.getCircleId());
+        if (!scope.allows(post.getUser().getId())) { // 모임 글이 안 보이는 사람(모임 설계 REQ-03 · 08) — 공개 글은 늘 참
+            throw notFound(BlogPostService.NOT_FOUND);
+        }
+        if (!isAuthor(user, post) && !scope.blockExempt(user.getId()) && blockService.isBlockedBetween(user, post.getUser())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이 글에는 댓글을 달 수 없어요");
         }
         if (reportRepository.existsByReporterAndTargetTypeAndTargetId(user, BlogReport.Target.POST, post.getId())) {

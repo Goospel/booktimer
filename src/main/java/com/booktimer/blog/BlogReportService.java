@@ -76,7 +76,7 @@ public class BlogReportService {
         if (reportRepository.existsByReporterAndTargetTypeAndTargetId(user, type, targetId)) {
             return;
         }
-        User author = targets.publicAuthor(type, targetId)
+        User author = targets.publicAuthor(user, type, targetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신고할 대상을 찾을 수 없어요"));
         if (Objects.equals(author.getId(), user.getId())) {
             throw new IllegalArgumentException("내 글이나 댓글은 신고할 수 없어요");
