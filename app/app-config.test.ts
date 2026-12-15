@@ -390,9 +390,13 @@ describe('1.4.0 응원 (설계 2026-12-16)', () => {
     const src = swift.toString('utf8');
     for (const lit of ['public class StoreKitBridgeModule: Module', 'Name("StoreKitBridge")', 'Events("onTransaction")', 'self.sendEvent("onTransaction"',
       'AsyncFunction("products")', 'AsyncFunction("purchase")', 'AsyncFunction("unfinished")', 'AsyncFunction("finish")', 'AsyncFunction("entitlements")', 'AsyncFunction("sync")',
-      'for await r in Transaction.updates', 'OnDestroy']) {
+      'for await r in StoreKit.Transaction.updates', 'OnDestroy']) {
       expect([lit, src.includes(lit)]).toEqual([lit, true]);
     }
+    // ExpoModulesCore가 SwiftUI를 함께 들여와 맨 `Transaction`은 SwiftUI.Transaction과 모호하다 — 1차 EAS 빌드가 이걸로 실패했다
+    const bare = (s: string) => (s.replace(/\/\/.*$/gm, '').match(/(?<![\w.])Transaction\b/g) ?? []).length;
+    expect([bare('for await r in Transaction.updates'), bare('actor PendingTransactions'), bare('Events("onTransaction")')]).toEqual([1, 0, 0]);
+    expect(bare(src)).toBe(0);
     for (const lit of ["requireOptionalNativeModule<NativeStoreKit>('StoreKitBridge')", "'onTransaction'", 'purchase(id: string, token: string | null)']) {
       expect([lit, ts.includes(lit)]).toEqual([lit, true]);
     }

@@ -7,9 +7,9 @@ import UIKit
 
 /// 끝내지 않은 거래를 id로 쥔다 — finish(id)가 여기서 꺼낸다(갱신 · 구매 · drain이 동시에 닿으니 actor)
 actor PendingTransactions {
-  private var map: [UInt64: Transaction] = [:]
-  func put(_ t: Transaction) { map[t.id] = t }
-  func take(_ id: UInt64) -> Transaction? { map.removeValue(forKey: id) }
+  private var map: [UInt64: StoreKit.Transaction] = [:]
+  func put(_ t: StoreKit.Transaction) { map[t.id] = t }
+  func take(_ id: UInt64) -> StoreKit.Transaction? { map.removeValue(forKey: id) }
 }
 
 final class NoSceneException: Exception, @unchecked Sendable {
@@ -31,7 +31,7 @@ public class StoreKitBridgeModule: Module {
     // 켤 때부터 듣는다(Apple 권장 — 끝내지 않은 거래를 켤 때 한 번 준다). JS가 아직 안 붙어 이벤트가 버려져도 거래는 끝나지 않았으니 drain이 다시 줍는다
     OnCreate {
       self.updates = Task {
-        for await r in Transaction.updates {
+        for await r in StoreKit.Transaction.updates {
           self.sendEvent("onTransaction", await self.keep(r))
         }
       }
@@ -65,7 +65,7 @@ public class StoreKitBridgeModule: Module {
 
     AsyncFunction("unfinished") { () async -> [[String: Any]] in
       var out: [[String: Any]] = []
-      for await r in Transaction.unfinished { out.append(await self.keep(r)) }
+      for await r in StoreKit.Transaction.unfinished { out.append(await self.keep(r)) }
       return out
     }
 
@@ -73,7 +73,7 @@ public class StoreKitBridgeModule: Module {
       guard let n = UInt64(id) else { return false }
       var t = await self.pending.take(n)
       if t == nil {
-        for await r in Transaction.unfinished where r.unsafePayloadValue.id == n {
+        for await r in StoreKit.Transaction.unfinished where r.unsafePayloadValue.id == n {
           t = r.unsafePayloadValue
           break
         }
@@ -86,7 +86,7 @@ public class StoreKitBridgeModule: Module {
     // 비소모성 복원(경계 a · f) — 1.4.0 JS는 쓰지 않는다. 1.4.1 모임 「참가권 불러오기」가 쓴다(나중에 더하면 네이티브 빌드 · version 올림)
     AsyncFunction("entitlements") { () async -> [[String: Any]] in
       var out: [[String: Any]] = []
-      for await r in Transaction.currentEntitlements { out.append(Self.describe(r)) }
+      for await r in StoreKit.Transaction.currentEntitlements { out.append(Self.describe(r)) }
       return out
     }
 
@@ -103,12 +103,12 @@ public class StoreKitBridgeModule: Module {
   }
 
   /// 판단 없이 넘기고, 나중에 finish(id)가 찾도록 쥔다
-  private func keep(_ r: VerificationResult<Transaction>) async -> [String: Any] {
+  private func keep(_ r: VerificationResult<StoreKit.Transaction>) async -> [String: Any] {
     await pending.put(r.unsafePayloadValue)
     return Self.describe(r)
   }
 
-  private static func describe(_ r: VerificationResult<Transaction>) -> [String: Any] {
+  private static func describe(_ r: VerificationResult<StoreKit.Transaction>) -> [String: Any] {
     let t = r.unsafePayloadValue
     let verified: Bool
     if case .verified = r { verified = true } else { verified = false }
