@@ -2,7 +2,31 @@
 import { Share } from 'react-native';
 
 import { joinText, sendTurn } from './chat';
-import { bookSourceLine, buildExport, buildNoteExport, shouldMarkExported } from './exportText';
+import { APP_STORE_URL, bookSourceLine, buildExport, buildNoteExport, CREDIT_KEY, creditOn, shouldMarkExported, withCredit } from './exportText';
+
+// 1.4.0 유입(설계 2026-12-16 §5.7 · T3) — 출처 줄은 공유 시트로 내보낼 때만 · 기본 꺼짐
+describe('1.4.0 응원 (설계 2026-12-16) · 출처 붙이기', () => {
+  const credit = `— Hootnote에서 씀\n${APP_STORE_URL}`;
+
+  test('REQ-12 · 출처가 꺼져 있으면 글 그대로 · 켜져 있으면 빈 줄 뒤에 「— Hootnote에서 씀」과 App Store 주소 두 줄', () => {
+    const note = '「옮긴 문장」\n『데미안』 · 헤르만 헤세\n\n생각';
+    for (const t of [note, '', '  들여쓴 인용\n\n\n', '\n \n']) expect(withCredit(t, false)).toBe(t); // 한 글자도 안 바뀐다
+    expect(withCredit(note, true)).toBe(`${note}\n\n— Hootnote에서 씀\nhttps://apps.apple.com/kr/app/id6824505237`);
+  });
+
+  test('REQ-12 · 글 끝 빈 줄은 하나로 접고 글 앞 공백은 그대로 — 빈 글이면 출처 두 줄만', () => {
+    expect(withCredit('  들여쓴 인용\n\n\n', true)).toBe(`  들여쓴 인용\n\n${credit}`);
+    expect(withCredit('', true)).toBe(credit);
+    expect(withCredit('\n \n', true)).toBe(credit);
+  });
+
+  test("REQ-12 · 스위치 값은 기기 칸이 '1'일 때만 켬(없으면 꺼짐)", async () => {
+    const kv = (v: string | null) => ({ getItem: async (k: string) => (k === CREDIT_KEY ? v : null) });
+    expect(await creditOn(kv('1'))).toBe(true);
+    expect(await creditOn(kv(null))).toBe(false);
+    expect(await creditOn(kv('0'))).toBe(false);
+  });
+});
 
 describe('REQ-227 · 쪽지 내보내기 글자(C8 · J78)', () => {
   const question = '이 문장을 다시 읽었을 때 무엇이 먼저 떠올랐나요?';

@@ -16,6 +16,7 @@ import { base, Button, Notice, Row, RowGroup, SectionLabel, SwitchRow, Txt, useS
 import { kakaoLogout } from '../../lib/auth/kakao';
 import { buildInfoLine } from '../../lib/buildInfo';
 import { deleteVia } from '../../lib/deleteVia';
+import { CREDIT_KEY, creditOn } from '../../lib/exportText';
 import { clearAll, pendingAll } from '../../lib/draftSync';
 import { dateLabel } from '../../lib/format';
 import { logout } from '../../lib/logout';
@@ -103,6 +104,16 @@ export default function Settings() {
       if (!tipsOn) void loadTips(tipStore).then((p) => setTipsOn(entryVisible(p)));
     }, [tipsOn]),
   );
+
+  // 내보낼 때 출처 붙이기(1.4.0 REQ-12) — 기기 설정 · 기본 꺼짐
+  const [credit, setCredit] = useState(false);
+  useEffect(() => {
+    void creditOn(AsyncStorage).then(setCredit);
+  }, []);
+  async function setCreditOn(on: boolean) {
+    setCredit(on);
+    await AsyncStorage.setItem(CREDIT_KEY, on ? '1' : '0');
+  }
 
   async function toggle(next: boolean) {
     setNotice(null);
@@ -247,6 +258,10 @@ export default function Settings() {
               {consented ? <Button kind="outline" label="동의 거두기" onPress={withdraw} /> : null}
             </View>
           )}
+        </Group>
+
+        <Group title="내보내기">
+          <SwitchRow label="내보낼 때 출처 붙이기" value={credit} onChange={(v) => void setCreditOn(v)} help="쪽지를 내보내면 글 끝에 「— Hootnote에서 씀」과 앱 주소가 붙어요" />
         </Group>
 
         <Group title="안내" notice={at('info')}>

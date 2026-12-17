@@ -21,6 +21,21 @@ export function bookSourceLine(b: { title: string; author: string | null }): str
   return `『${b.title}』${b.author ? ` · ${b.author}` : ''}`;
 }
 
+export const APP_STORE_URL = 'https://apps.apple.com/kr/app/id6824505237'; // eas.json submit.ascAppId
+export const CREDIT_KEY = 'export.credit'; // '1' = 켬. 기기 설정(계정과 무관)
+
+/** 출처 줄(1.4.0 · 설계 2026-12-16 §5.7) — 공유 시트로 내보낼 때만 붙인다(옮겨 담기엔 안 붙는다 — REQ-13). 꺼져 있으면 글 그대로. 글 앞 공백 · 들여쓰기는 건드리지 않는다(인용 들여쓰기) */
+export function withCredit(text: string, on: boolean): string {
+  if (!on) return text;
+  const credit = `— Hootnote에서 씀\n${APP_STORE_URL}`;
+  return text.trim() === '' ? credit : `${text.trimEnd()}\n\n${credit}`;
+}
+
+/** 칸은 부르는 쪽이 넘긴다(AsyncStorage) — 이 파일은 옮겨 담기(marginSave)도 쓰므로 네이티브 모듈을 끌어오지 않는다(jest에서 그 시험들이 깨진다) */
+export async function creditOn(store: { getItem(k: string): Promise<string | null> }): Promise<boolean> {
+  return (await store.getItem(CREDIT_KEY)) === '1';
+}
+
 /** 공유 시트가 「보냄」을 돌려줄 때만 내보낸 표시를 남긴다 — 시트를 연 것만으로는 아니다(비평 1-5). */
 export function shouldMarkExported(r: { action: string }): boolean {
   return r.action === Share.sharedAction;

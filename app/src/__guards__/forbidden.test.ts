@@ -656,7 +656,7 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
     n: 1,
     mutant: "if (!res.ok) setNotice({ message: failText(res.cause, SAVE_FAIL), tone: 'error' })",
   },
-  { id: 'REQ-399 지운 쪽지에 「여백을 남겼어요」 없음', rel: NOTE, needle: 'edited.current && !gone.current) savedNotice.mark()', n: 1, mutant: 'edited.current) savedNotice.mark()' },
+  { id: 'REQ-399 지운 쪽지에 「여백을 남겼어요」 없음', rel: NOTE, needle: 'edited.current && !gone.current) {', n: 1, mutant: 'edited.current) {' }, // 1.4.0 T3: 한 줄 → 블록(리뷰 요청이 같은 조건 안에 들어왔다 — 돌연변이는 그대로 !gone 빼기)
   // 2차 리뷰 반영(addendum-2 §6.F — R24 · R25). 문구 글자는 잠그지 않는다
   { id: 'REQ-399 지운 쪽지 표시의 처음 값(거짓)', rel: NOTE, needle: 'const gone = useRef(false);', n: 1, mutant: 'const gone = useRef(true);' },
   { id: 'REQ-399 지운 쪽지 알림의 돌아가기 단추', rel: NOTE, needle: 'onPress: () => router.back() } };', n: 1, mutant: '};' },
@@ -694,7 +694,43 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: '응원 두 번 누름 막기 · 검사', rel: join('app', 'tip.tsx'), needle: 'if (lock.current) return;', n: 1, mutant: '' },
   { id: '응원 두 번 누름 막기 · 걸기', rel: join('app', 'tip.tsx'), needle: 'lock.current = true;', n: 1, mutant: '' },
   { id: '응원 두 번 누름 막기 · 풀기', rel: join('app', 'tip.tsx'), needle: 'lock.current = false;', n: 1, mutant: '' },
+  // 1.4.0 유입(설계 2026-12-16 §5.7 · §5.8 · T3) — 출처 줄은 공유 시트 자리에서만 · 리뷰 요청은 새 쪽지 · 남기고 나옴 · 홈 정지 세 자리
+  { id: '응원 REQ-12 내보내기 = withCredit(buildNoteExport(…), 스위치)', rel: NOTE, needle: 'withCredit(buildNoteExport(', n: 1, mutant: '(buildNoteExport(' },
+  { id: '응원 REQ-12 출처 스위치 = 기기 칸 creditOn()', rel: NOTE, needle: 'await creditOn(AsyncStorage))', n: 1, mutant: 'false)' },
+  { id: '응원 REQ-12 설정 스위치 줄', rel: join('app', '(tabs)', 'settings.tsx'), needle: '<SwitchRow label="내보낼 때 출처 붙이기" value={credit}', n: 1, mutant: '' },
+  { id: '응원 REQ-14 새 쪽지 수 = createFirst 성공 뒤 noteMade', rel: NOTE, needle: 'void noteMade();', n: 1, mutant: '' },
+  { id: '응원 REQ-14 쪽지 남기고 나올 때 리뷰 요청', rel: NOTE, needle: 'void maybeAskReview(0);', n: 1, mutant: '' },
+  { id: '응원 REQ-14 홈 정지 성공 뒤 리뷰 요청(목표 연속)', rel: join('app', '(tabs)', 'index.tsx'), needle: 'void maybeAskReview(progress?.streak ?? 0);', n: 1, mutant: 'void maybeAskReview(0);' },
+  { id: '응원 REQ-14 홈 리뷰 요청은 정지 성공 갈래만', rel: join('app', '(tabs)', 'index.tsx'), needle: 'if (!r.error) void maybeAskReview(', n: 1, mutant: 'void maybeAskReview(' },
 ];
+
+// 1.4.0 유입 T3 — 출처 줄은 「옮겨 담기」 글에 붙지 않는다(REQ-13). marginSave가 buildNoteExport를 쓰는 것은 양성 대조(그 파일을 실제로 읽고 있다)
+test('응원 REQ-13 · 옮겨 담기(marginSave)에는 출처 줄이 없다 — withCredit 0 · buildNoteExport는 있다', () => {
+  const s = srcOf(join('lib', 'marginSave.ts'));
+  expect(count(s, 'buildNoteExport(')).toBeGreaterThan(0);
+  expect(count(s, 'withCredit')).toBe(0);
+  expect(count(cut(s, 'buildNoteExport(', 'withCredit(buildNoteExport('), 'withCredit')).not.toBe(0); // 심으면 잡힌다
+});
+
+// 1.4.0 유입 T3 — 홈은 stop() 안 결과 줄 뒤(시작에선 부르지 않는다) · 쪽지는 「남겼어요」 표시와 같은 조건 블록 안(버린 쪽지 · 안 고친 쪽지에선 부르지 않는다)
+test('응원 REQ-14 · 홈 리뷰 요청은 stop()의 정지 결과 뒤 · 쪽지 리뷰 요청은 savedNotice.mark()와 같은 블록(밖으로 빼면 잡힌다)', () => {
+  const ASK_HOME = 'void maybeAskReview(progress?.streak ?? 0);';
+  const stopOk = (t: string) => {
+    const b = bodyOf(t, 'async function stop(');
+    return b.indexOf(ASK_HOME) > b.indexOf('await stopMeasure(') && b.indexOf('await stopMeasure(') >= 0;
+  };
+  const home = srcOf(join('app', '(tabs)', 'index.tsx'));
+  expect(stopOk(home)).toBe(true);
+  expect(stopOk(cut(cut(home, ASK_HOME, ''), 'if (busy || !gate()) return;', `${ASK_HOME} if (busy || !gate()) return;`))).toBe(false); // 시작 쪽으로 옮긴 견본
+  const ASK_NOTE = 'void maybeAskReview(0);';
+  const markOk = (t: string) => {
+    const b = bodyOf(t, 'edited.current && !gone.current)');
+    return count(b, 'savedNotice.mark();') === 1 && count(b, ASK_NOTE) === 1;
+  };
+  const note = srcOf(NOTE);
+  expect(markOk(note)).toBe(true);
+  expect(markOk(cut(cut(note, ASK_NOTE, ''), 'savedNotice.mark();', 'savedNotice.mark(); }\n ' + ASK_NOTE + ' {'))).toBe(false); // 블록 밖으로 뺀 견본
+});
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);
   expect(count(s, needle)).toBe(n);
