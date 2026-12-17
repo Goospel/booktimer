@@ -163,8 +163,9 @@ export function Badge(p: { label: string; kind?: 'tint' | 'outline' | 'solid' })
   );
 }
 
-/** AI가 만든 질문 표시(v1 REQ-39 · R-12) — 질문을 그리는 자리마다 붙는다(소스 가드가 QuestionBand · QuestionSheet에서 찾는다). */
-export const AiBadge = () => <Badge kind="outline" label="AI 질문" />;
+/** AI가 만든 질문 표시(v1 REQ-39 · R-12) — 질문을 그리는 자리마다 붙는다(소스 가드가 OwlTurn 본문에서 찾는다 — REQ-727).
+ *  short = 「AI」(올빼미 차례 머리 — 이름 「올빼미」 옆이라 「질문」을 되풀이하지 않는다 · 여백 채팅 설계 §5.4). 목록 줄은 「AI 질문」 그대로 */
+export const AiBadge = ({ short }: { short?: boolean } = {}) => <Badge kind="outline" label={short ? 'AI' : 'AI 질문'} />;
 
 // ── 화면 틀 ───────────────────────────────────────────────────────────────
 // 쌓는 화면(stacked)은 유리 머리(headerTransparent) 밑 y=0부터 그려진다 — 위 안전 영역 대신 머리 높이(상태바 포함)만큼 띄운다(U-60).
