@@ -702,7 +702,59 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: '응원 REQ-14 쪽지 남기고 나올 때 리뷰 요청', rel: NOTE, needle: 'void maybeAskReview(0);', n: 1, mutant: '' },
   { id: '응원 REQ-14 홈 정지 성공 뒤 리뷰 요청(목표 연속)', rel: join('app', '(tabs)', 'index.tsx'), needle: 'void maybeAskReview(progress?.streak ?? 0);', n: 1, mutant: 'void maybeAskReview(0);' },
   { id: '응원 REQ-14 홈 리뷰 요청은 정지 성공 갈래만', rel: join('app', '(tabs)', 'index.tsx'), needle: 'if (!r.error) void maybeAskReview(', n: 1, mutant: 'void maybeAskReview(' },
+  // T3 PR 리뷰 — 설정 스위치의 쓰기 쪽(켬 = '1' · 꺼짐 = '0' — creditOn이 '1'만 켬으로 읽는다) · 누름이 쓰기에 닿는다
+  { id: "응원 REQ-12 설정 스위치 쓰기 = 켬 '1' · 끔 '0'", rel: join('app', '(tabs)', 'settings.tsx'), needle: "AsyncStorage.setItem(CREDIT_KEY, on ? '1' : '0')", n: 1, mutant: "AsyncStorage.setItem(CREDIT_KEY, on ? 'true' : 'false')" },
+  { id: '응원 REQ-12 설정 스위치 누름 = setCreditOn(v)', rel: join('app', '(tabs)', 'settings.tsx'), needle: 'onChange={(v) => void setCreditOn(v)}', n: 1, mutant: 'onChange={() => undefined}' },
 ];
+
+// T3 PR 리뷰 — 패키지 JS(expo-store-review)는 import 때 requireNativeModule로 던진다. 모듈이 없는 바이너리(1.4.0 전 개발 클라이언트)에서
+// 홈 · 쪽지가 빨간 화면이 되지 않게, 앱 소스는 그 패키지를 값으로 읽지 않고 lib/reviewAsk.ts가 네이티브 모듈을 선택으로 한 번만 읽는다(말로 쓰기 REQ-513과 같은 꼴)
+const REVIEW_ASK = join('lib', 'reviewAsk.ts');
+const RV_VALUE = /\b(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+['"]expo-store-review['"]|\bimport\s+['"]expo-store-review|\brequire\(\s*['"]expo-store-review|\bimport\(\s*['"]expo-store-review/;
+const RV_REQUIRED = /\brequireNativeModule(?:<[^>]*>)?\(\s*['"]ExpoStoreReview['"]/;
+const RV_OPTIONAL = /requireOptionalNativeModule(?:<[^>]*>)?\(\s*['"]ExpoStoreReview['"]/g;
+const reviewModuleOk = (all: { rel: string; text: string }[]) => {
+  const src = all.filter((f) => !f.rel.startsWith(SELF) && !f.rel.endsWith('.test.ts')).map((f) => ({ rel: f.rel, s: stripComments(f.text) }));
+  const optional = src.flatMap((f) => (f.s.match(RV_OPTIONAL) ?? []).map(() => f.rel));
+  return src.every((f) => !RV_VALUE.test(f.s) && !RV_REQUIRED.test(f.s)) && optional.length === 1 && optional[0] === REVIEW_ASK;
+};
+test("응원 REQ-15 · 리뷰 모듈이 없는 바이너리에서도 홈 · 쪽지가 뜬다 — 앱 소스에 expo-store-review 값 import 0 · requireOptionalNativeModule('ExpoStoreReview')는 lib/reviewAsk.ts에 한 번(심은 견본은 잡힌다)", () => {
+  const withRel = (rel: string, f: (t: string) => string) => ALL.map((x) => (x.rel === rel ? { ...x, text: f(x.text) } : x));
+  expect(reviewModuleOk(ALL)).toBe(true);
+  expect(reviewModuleOk(withRel(REVIEW_ASK, (t) => `import * as StoreReview from 'expo-store-review';\n${t}`))).toBe(false);
+  expect(reviewModuleOk(withRel(NOTE, (t) => `${t}\nconst M = require('expo-store-review');`))).toBe(false);
+  expect(reviewModuleOk(withRel(REVIEW_ASK, (t) => t.replace('requireOptionalNativeModule<Review>(', 'requireNativeModule<Review>(')))).toBe(false);
+  expect(reviewModuleOk(withRel(NOTE, (t) => `${t}\nconst R = requireOptionalNativeModule('ExpoStoreReview');`))).toBe(false); // 두 곳에서 읽는다
+  expect(reviewModuleOk(withRel(REVIEW_ASK, (t) => `import type { requestReview } from 'expo-store-review';\n${t}`))).toBe(true); // 음성 대조 — 타입만
+});
+
+// T3 PR 리뷰 — 새 쪽지 수는 만들기 요청이 성공한 뒤에만 센다(try 앞 · catch 안이면 실패한 만들기도 센다). 한 줄 WIRES는 순서를 못 본다
+test('응원 REQ-14 · noteMade는 createFirst에서 margins.add 성공 뒤(catch 블록 뒤)에만 — try 앞으로 옮기면 잡힌다', () => {
+  const NOTE_MADE = 'void noteMade();';
+  const madeAfterAdd = (t: string) => {
+    const b = bodyOf(t, 'function createFirst(');
+    const add = b.indexOf('await margins.add(');
+    const caught = b.indexOf('} catch (e) {');
+    const lastCatchLine = b.indexOf("return { kind: 'error'", caught); // catch의 마지막 줄 — noteMade는 그 뒤
+    return count(b, NOTE_MADE) === 1 && add >= 0 && caught > add && lastCatchLine > caught && b.indexOf(NOTE_MADE) > lastCatchLine;
+  };
+  const note = srcOf(NOTE);
+  expect(madeAfterAdd(note)).toBe(true);
+  expect(madeAfterAdd(cut(cut(note, NOTE_MADE, ''), 'let v: MarginView;', `let v: MarginView; ${NOTE_MADE}`))).toBe(false); // try 앞
+  expect(madeAfterAdd(cut(cut(note, NOTE_MADE, ''), "if (e instanceof NetworkError) return { kind: 'offline' };", `${NOTE_MADE} if (e instanceof NetworkError) return { kind: 'offline' };`))).toBe(false); // catch 안
+});
+
+// REQ-399 — 「여백을 남겼어요」(savedNotice.mark)는 지운 쪽지(!gone)가 아닐 때의 블록 안에서만, 파일에 한 곳. 1.4.0 T3에서 한 줄 → 블록이 되며 WIRES needle이 바뀌어 이 축을 따로 잠근다
+test('REQ-399 · savedNotice.mark()는 「edited && !gone」 조건 블록 바로 안 한 곳뿐(조건에서 !gone을 빼거나 블록 밖으로 빼면 잡힌다)', () => {
+  const COND = 'edited.current && !gone.current) {';
+  const markInside = (t: string) =>
+    count(t, 'savedNotice.mark()') === 1 && count(t, COND) === 1 && count(bodyOf(t, 'edited.current && !gone.current)'), 'savedNotice.mark();') === 1;
+  const note = srcOf(NOTE);
+  expect(markInside(note)).toBe(true);
+  expect(markInside(cut(note, COND, 'edited.current) {'))).toBe(false); // !gone 빼기
+  expect(markInside(`${cut(note, 'savedNotice.mark();', '')}\nsavedNotice.mark();`)).toBe(false); // 블록 밖으로
+  expect(markInside(`${note}\nsavedNotice.mark();`)).toBe(false); // 다른 자리에 하나 더
+});
 
 // 1.4.0 유입 T3 — 출처 줄은 「옮겨 담기」 글에 붙지 않는다(REQ-13). marginSave가 buildNoteExport를 쓰는 것은 양성 대조(그 파일을 실제로 읽고 있다)
 test('응원 REQ-13 · 옮겨 담기(marginSave)에는 출처 줄이 없다 — withCredit 0 · buildNoteExport는 있다', () => {

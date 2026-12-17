@@ -1,7 +1,15 @@
 // 1.4.0 유입(설계 2026-12-16 §5.8 · T3) — Apple 리뷰 창은 쪽지 3개+ 또는 목표 연속 7일+에서 평생 한 번. 못 쓰는 환경이면 부르지도 기록하지도 않는다.
-import { ASKED_KEY, maybeAskReview, noteMade, NOTES_KEY, shouldAsk } from './reviewAsk';
+import { ASKED_KEY, maybeAskReview, noteMade, NOTES_KEY, reviewOf, shouldAsk } from './reviewAsk';
 
-jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, setItem: jest.fn(), removeItem: jest.fn() })); // 기본값 자리만 — 시험은 가짜 칸을 넘긴다
+// 기본 경로(deps 없이)용 — 기기 칸과 리뷰 네이티브 모듈 자리. 나머지 시험은 가짜 칸 · 가짜 창을 넘긴다
+const mockKv = new Map<string, string>();
+const mockNative: { current: unknown } = { current: null };
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: async (k: string) => mockKv.get(k) ?? null,
+  setItem: async (k: string, v: string) => void mockKv.set(k, v),
+  removeItem: async (k: string) => void mockKv.delete(k),
+}));
+jest.mock('expo', () => ({ requireOptionalNativeModule: (name: string) => (name === 'ExpoStoreReview' ? mockNative.current : null) }));
 
 const kv = (init: Record<string, string> = {}) => {
   const m = new Map(Object.entries(init));
@@ -65,5 +73,20 @@ describe('1.4.0 응원 (설계 2026-12-16) · 리뷰 요청', () => {
     const store = kv({ [NOTES_KEY]: '3' });
     const review = { isAvailableAsync: async () => true, requestReview: () => Promise.reject(new Error('no scene')) };
     await expect(maybeAskReview(0, { store, review })).resolves.toBeUndefined();
+    expect(store.m.has(ASKED_KEY)).toBe(false); // 창을 못 띄웠으면 「불렀음」도 없다
+  });
+
+  test('REQ-15 · 리뷰 네이티브 모듈이 없는 바이너리 — 기본 경로는 던지지 않고 부르지도 기록하지도 않는다 · 있으면 그 모듈로 부른다', async () => {
+    mockNative.current = null;
+    mockKv.clear();
+    mockKv.set(NOTES_KEY, '5');
+    await expect(maybeAskReview(9)).resolves.toBeUndefined();
+    expect(mockKv.has(ASKED_KEY)).toBe(false);
+    expect(await reviewOf(null).isAvailableAsync()).toBe(false);
+    const native = fakeReview(true); // 양성 대조 — 모듈이 있으면 같은 기본 경로가 그 모듈을 부르고 기록한다
+    mockNative.current = native;
+    await maybeAskReview(9);
+    expect(native.calls).toBe(1);
+    expect(mockKv.has(ASKED_KEY)).toBe(true);
   });
 });
