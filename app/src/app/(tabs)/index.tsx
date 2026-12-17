@@ -31,6 +31,7 @@ import { SWAP } from '../../lib/motion';
 import { SPACE } from '../../lib/names';
 import { haptic, kindOf, pickOne } from '../../lib/haptics';
 import { goalNoticeStep } from '../../lib/reminders';
+import { maybeAskReview } from '../../lib/reviewAsk';
 import { useMeasureDashboard } from '../../lib/useMeasureDashboard';
 import { useMeasureShortcut } from '../../lib/useMeasureShortcut';
 import { useWidgetIntent } from '../../lib/useWidgetIntent';
@@ -79,6 +80,7 @@ export default function Home() {
     setNotice(null); // 앞 실패 띠(오프라인)가 이번 정지 성공 뒤에 남지 않게 — 공부 화면과 같다
     const r = await stopMeasure({ ...deps, serverStop: reading.stop }, 'reading');
     if (!r.error) haptic('rigid');
+    if (!r.error) void maybeAskReview(progress?.streak ?? 0); // 목표 연속 7일+에서 멈춘 좋은 순간(1.4.0 REQ-14) — 위젯 · ⌥P 정지도 여기를 지난다
     if (r.error) setNotice({ message: r.error, tone: 'error' });
     else if (r.info) setNotice({ message: r.info });
     setBusy(false);

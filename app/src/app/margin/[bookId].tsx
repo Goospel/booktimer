@@ -51,7 +51,7 @@ import {
   startNewNote,
   type SyncDoc,
 } from '../../lib/draftSync';
-import { bookSourceLine, buildNoteExport, shouldMarkExported } from '../../lib/exportText';
+import { bookSourceLine, buildNoteExport, creditOn, shouldMarkExported, withCredit } from '../../lib/exportText';
 import {
   cachedBook,
   cachedHead,
@@ -77,6 +77,7 @@ import { SWAP, transitionFor } from '../../lib/motion';
 import { openUrl } from '../../lib/openUrl';
 import { againArgs, bandHint, pickPatch, waitingText } from '../../lib/questions';
 import { quoteOnlyBand } from '../../lib/quoteOnlyBand';
+import { maybeAskReview, noteMade } from '../../lib/reviewAsk';
 import { useDictation } from '../../lib/useDictation';
 import { quoteLineLabel, type WriteFocus, writeMode } from '../../lib/writeMode';
 import { color, layout, space, stageStyle } from '../../theme/tokens';
@@ -308,7 +309,10 @@ export default function MarginNote() {
           { dropNewSlot, createFirst, del: margins.delete, drop: s.drop, flush: (n) => s.flush(n), noteId: () => noteId.current, local: s.local, seen: unreadTheirs.current ? null : (serverRef.current?.revision ?? null) },
         ),
       );
-      if (!(empty && !waitingRef.current) && edited.current && !gone.current) savedNotice.mark(); // 버린 글을 남겼다고 하지 않는다(REQ-399)
+      if (!(empty && !waitingRef.current) && edited.current && !gone.current) {
+        savedNotice.mark(); // 버린 글을 남겼다고 하지 않는다(REQ-399)
+        void maybeAskReview(0); // 쪽지를 남기고 나올 때(1.4.0 REQ-14) — 쓰는 도중엔 띄우지 않는다
+      }
     };
   }, []);
 
@@ -359,6 +363,7 @@ export default function MarginNote() {
         if (e instanceof NetworkError) return { kind: 'offline' };
         return { kind: 'error', message: failText(e, SAVE_FAIL), cause: e };
       }
+      void noteMade(); // 새 쪽지가 생긴 순간만 센다(1.4.0 리뷰 요청 — REQ-14)
       await newSlotChain.current;
       // adopt를 기다리기 전에 넘긴다 — 그사이 편집은 큐에서 일찍 빠지고(새 쪽지 칸을 되살리지 않는다) 아래 「더 쓴 것」 대조가 id 칸에 얹는다(A1 리뷰 6)
       const lid = localId.current;
@@ -600,7 +605,8 @@ export default function MarginNote() {
     const saved = await save();
     // 책 줄 = 서버 스냅샷(책을 지운 쪽지 포함) — 아직 저장 전이면 책 쪽지는 책 줄을 만든다
     const source = serverRef.current?.quoteSource ?? head?.quoteSource ?? head?.bookLine ?? null;
-    const r = await Share.share({ message: buildNoteExport({ quote: quoteRef.current, quoteSource: source, text: textRef.current }) });
+    // 출처 줄은 여기서만 붙인다 — 옮겨 담기(marginSave)는 같은 buildNoteExport를 쓰지만 붙이지 않는다(1.4.0 REQ-13)
+    const r = await Share.share({ message: withCredit(buildNoteExport({ quote: quoteRef.current, quoteSource: source, text: textRef.current }), await creditOn(AsyncStorage)) });
     // ponytail: 내보낸 표시는 지표뿐이라 실패해도 조용히 넘긴다 — onOutcome을 거치지 않는다
     const id = noteId.current;
     if (shouldMarkExported(r) && id !== null && (saved?.kind === 'saved' || saved?.kind === 'mismatch'))

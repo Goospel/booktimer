@@ -1,5 +1,5 @@
 // 설정(PR-I · 피그마 R7 「PR-I 설정」 확정 — S-SET · S-SET-TIME · S-SET-PERM · S-SET-AI · S-SET-LOGOUT).
-// 무리 넷 「알림 → AI 질문 → 안내 → 계정」 + 그림 출처 · 빌드 줄. 검정 알약 0 · 진입 직후 덮는 것 0 — 권한 창은 스위치를 켤 때만 뜬다.
+// 무리 다섯 「알림 → AI 질문 → 내보내기 → 안내 → 계정」(내보내기는 1.4.0 출처 붙이기) + 그림 출처 · 빌드 줄. 검정 알약 0 · 진입 직후 덮는 것 0 — 권한 창은 스위치를 켤 때만 뜬다.
 // U7 — 언어 3.8 · 시안 G-settings: 묶은 목록 판 없이 바탕 위 섹션 라벨 + 줄(줄 사이에만 hairline — RowGroup). 채움 키 0 · 빨강은 「계정 삭제」 글자에만.
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,6 +16,7 @@ import { base, Button, Notice, Row, RowGroup, SectionLabel, SwitchRow, Txt, useS
 import { kakaoLogout } from '../../lib/auth/kakao';
 import { buildInfoLine } from '../../lib/buildInfo';
 import { deleteVia } from '../../lib/deleteVia';
+import { CREDIT_KEY, creditOn } from '../../lib/exportText';
 import { clearAll, pendingAll } from '../../lib/draftSync';
 import { dateLabel } from '../../lib/format';
 import { logout } from '../../lib/logout';
@@ -103,6 +104,16 @@ export default function Settings() {
       if (!tipsOn) void loadTips(tipStore).then((p) => setTipsOn(entryVisible(p)));
     }, [tipsOn]),
   );
+
+  // 내보낼 때 출처 붙이기(1.4.0 REQ-12) — 기기 설정 · 기본 꺼짐
+  const [credit, setCredit] = useState(false);
+  useEffect(() => {
+    void creditOn(AsyncStorage).then(setCredit);
+  }, []);
+  async function setCreditOn(on: boolean) {
+    setCredit(on);
+    await AsyncStorage.setItem(CREDIT_KEY, on ? '1' : '0');
+  }
 
   async function toggle(next: boolean) {
     setNotice(null);
@@ -247,6 +258,10 @@ export default function Settings() {
               {consented ? <Button kind="outline" label="동의 거두기" onPress={withdraw} /> : null}
             </View>
           )}
+        </Group>
+
+        <Group title="내보내기">
+          <SwitchRow label="내보낼 때 출처 붙이기" value={credit} onChange={(v) => void setCreditOn(v)} help="쪽지를 내보내면 글 끝에 「— Hootnote에서 씀」과 앱 주소가 붙어요" />
         </Group>
 
         <Group title="안내" notice={at('info')}>
