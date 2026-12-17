@@ -734,29 +734,33 @@ test("응원 REQ-15 · 리뷰 모듈이 없는 바이너리에서도 홈 · 쪽�
   expect(reviewModuleOk(withRel(NOTE, (t) => `import type { requestReview } from 'expo-store-review/build/StoreReview';\n${t}`))).toBe(true);
 });
 
-/** head가 나오는 자리마다 그 뒤 첫 { 부터 짝 맞는 } 까지 — catch · finally(.finally 콜백 포함) 블록 */
-const blocksAfter = (s: string, head: RegExp) =>
+/** head가 나오는 자리마다 그 뒤 첫 여는 글자부터 짝 맞는 닫는 글자까지 — catch · finally 블록과 콜백({ }), .then 인자 전체(( )) */
+const blocksAfter = (s: string, head: RegExp, o = '{', c = '}') =>
   [...s.matchAll(new RegExp(head.source, 'g'))].map((m) => {
-    const open = s.indexOf('{', m.index! + m[0].length - 1);
+    const open = s.indexOf(o, m.index! + m[0].length - 1);
+    if (open < 0) return '';
     let depth = 0;
     for (let i = open; i < s.length; i++) {
-      if (s[i] === '{') depth++;
-      else if (s[i] === '}' && --depth === 0) return s.slice(open, i + 1);
+      if (s[i] === o) depth++;
+      else if (s[i] === c && --depth === 0) return s.slice(open, i + 1);
     }
     return '';
   });
 
 // T3 PR 리뷰 — 새 쪽지 수는 만들기 요청이 성공했을 때만 센다(설계 「성공한 첫 저장만」). 자리는 add 뒤 · 성공 return 앞이고 catch · finally 안이 아니다.
-// try 안 add 바로 뒤(의미가 같은 리팩터)는 지나간다 — 순서와 갈래만 본다
-test('응원 REQ-14 · noteMade는 createFirst에서 margins.add 성공 뒤에만 — try 앞 · catch 안 · finally 안 · 성공 return 뒤로 옮기면 잡힌다', () => {
+// try 안 add 바로 뒤(의미가 같은 리팩터)는 지나간다 — 순서 · 갈래 · 「제 문장인가(조건으로 감싸지 않았나)」만 본다
+test('응원 REQ-14 · noteMade는 createFirst에서 margins.add 성공 뒤에만 — try 앞 · catch 안 · finally 안 · 약속 콜백 · 조건 감싸기로 옮기면 잡힌다', () => {
   const NOTE_MADE = 'void noteMade();';
   const madeAfterAdd = (t: string) => {
     const b = bodyOf(t, 'function createFirst(');
     const made = b.indexOf(NOTE_MADE);
     const add = b.indexOf('await margins.add(');
     const saved = b.indexOf("return { kind: 'saved'");
-    const inFailOrAlways = blocksAfter(b, /\bcatch\b(?:\s*\([^)]*\))?\s*\{|\bfinally\b/).some((x) => x.includes(NOTE_MADE));
-    return count(b, NOTE_MADE) === 1 && add >= 0 && made > add && saved > made && !inFailOrAlways;
+    // catch 문 · .catch 콜백 · finally 문 · .finally 콜백 · .then 인자 전체(둘째 인자 = 실패 콜백) 안이면 실패 갈래 또는 늘 도는 갈래
+    const inFailOrAlways =
+      blocksAfter(b, /\bcatch\b|\bfinally\b/).some((x) => x.includes(NOTE_MADE)) || blocksAfter(b, /\.then\b/, '(', ')').some((x) => x.includes(NOTE_MADE));
+    const ownStatement = /[;}]\s*$/.test(b.slice(0, made)); // 바로 앞이 문장 끝 — if (…) 로 감싸면(한 줄 · 블록) 잡힌다
+    return count(b, NOTE_MADE) === 1 && add >= 0 && made > add && saved > made && !inFailOrAlways && ownStatement;
   };
   const note = srcOf(NOTE);
   const without = cut(note, NOTE_MADE, '');
@@ -765,7 +769,13 @@ test('응원 REQ-14 · noteMade는 createFirst에서 margins.add 성공 뒤에�
   expect(madeAfterAdd(cut(without, "if (e instanceof NetworkError) return { kind: 'offline' };", `${NOTE_MADE} if (e instanceof NetworkError) return { kind: 'offline' };`))).toBe(false); // catch 안
   expect(madeAfterAdd(cut(without, /(SAVE_FAIL\), cause: e \};\s*\})/, `$1 finally { ${NOTE_MADE} }`))).toBe(false); // finally 블록(성공 · 실패 모두)
   expect(madeAfterAdd(cut(without, 'void run.finally(() => {', `void run.finally(() => { ${NOTE_MADE}`))).toBe(false); // 약속의 finally 콜백
+  expect(madeAfterAdd(cut(without, /(v = await margins\.add\([^;]*);/, `$1.catch((e) => { ${NOTE_MADE} throw e; });`))).toBe(false); // 약속의 .catch 콜백
+  expect(madeAfterAdd(cut(without, /(v = await margins\.add\([^;]*);/, `$1.catch((e) => { console.warn(e); ${NOTE_MADE} throw e; });`))).toBe(false); // .catch 콜백 — 여러 문장(바로 앞이 ;)
+  expect(madeAfterAdd(cut(without, /(v = await margins\.add\([^;]*);/, `$1.then((x) => x, (e) => { console.warn(e); ${NOTE_MADE} throw e; });`))).toBe(false); // .then(ok, fail)의 실패 콜백
+  expect(madeAfterAdd(cut(note, NOTE_MADE, `if (route.bookId) ${NOTE_MADE}`))).toBe(false); // 조건 감싸기 — 한 줄
+  expect(madeAfterAdd(cut(note, NOTE_MADE, `if (route.bookId) { ${NOTE_MADE} }`))).toBe(false); // 조건 감싸기 — 블록
   expect(madeAfterAdd(cut(without, /(v = await margins\.add\([^;]*;)/, `$1 ${NOTE_MADE}`))).toBe(true); // 음성 대조 — try 안 add 바로 뒤(같은 뜻)
+  expect(madeAfterAdd(cut(note, NOTE_MADE, `if (route.bookId) { console.warn(route.bookId); } ${NOTE_MADE}`))).toBe(true); // 음성 대조 — 앞 문장이 블록으로 끝나도 문장 끝
 });
 
 // REQ-399 — 「여백을 남겼어요」(savedNotice.mark)는 지운 쪽지(!gone)가 아닐 때의 블록 안에서만, 파일에 한 곳. 1.4.0 T3에서 한 줄 → 블록이 되며 WIRES needle이 바뀌어 이 축을 따로 잠근다
