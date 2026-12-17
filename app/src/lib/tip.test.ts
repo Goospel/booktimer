@@ -1,6 +1,6 @@
 import { DUMMY_STORE } from '../api/devFixtures';
 import { defaultStore, type Store, type StoreProduct, TIP_IDS, type Tx } from './iap';
-import { afterBuy, entryVisible, loadTips, pickStore, tipRows } from './tip';
+import { afterBuy, buyTip, entryVisible, loadTips, pickStore, tipRows } from './tip';
 
 // 응원 화면의 판정 — 화면은 이 결과를 그대로 그린다(설계 2026-12-16 §5.4).
 
@@ -40,6 +40,22 @@ describe('1.4.0 응원 (설계 2026-12-16)', () => {
     expect(afterBuy({ status: 'pending' })).toBe('waiting');
     expect(afterBuy({ status: 'unavailable' })).toBe('failed');
     expect(afterBuy('error')).toBe('failed');
+  });
+
+  test('REQ-03 · 줄을 누른 뒤 — 성공이면 응원 거래를 끝내고 감사 · 취소 idle · 대기는 끝내지 않고 waiting · 상점이 던지면 failed', async () => {
+    const finished: string[] = [];
+    const buyWith = (purchase: Store['purchase']): Store => ({ ...DUMMY_STORE, purchase, finish: async (id) => (finished.push(id), true) });
+    expect(await buyTip(buyWith(async () => ({ status: 'success', tx: { ...okTx, id: 't1', verified: false } })), TIP_IDS[0])).toBe('thanks');
+    expect(finished).toEqual(['t1']); // 응원 처리기가 끝낸다(검증 무관 — REQ-04)
+    expect(await buyTip(buyWith(async () => ({ status: 'cancelled' })), TIP_IDS[0])).toBe('idle');
+    expect(await buyTip(buyWith(async () => ({ status: 'pending' })), TIP_IDS[0])).toBe('waiting');
+    expect(await buyTip(buyWith(async () => ({ status: 'unavailable' })), TIP_IDS[0])).toBe('failed');
+    expect(await buyTip(buyWith(async () => Promise.reject(new Error('store down'))), TIP_IDS[0])).toBe('failed');
+    expect(finished).toEqual(['t1']); // 성공 말고는 끝낼 거래가 없다
+    // 누른 줄의 id로 산다
+    const asked: string[] = [];
+    await buyTip(buyWith(async (id) => (asked.push(id), { status: 'cancelled' })), TIP_IDS[2]);
+    expect(asked).toEqual([TIP_IDS[2]]);
   });
 
   test("REQ-11 · 가짜 상점은 개발 바이너리이고 플래그가 '1'일 때만", async () => {

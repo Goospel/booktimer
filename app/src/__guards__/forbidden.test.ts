@@ -454,10 +454,10 @@ test('다크 머리 · 머리를 쓰는 스택 화면은 headerUserInterfaceStyl
   const HEAD = /const head = \{ \.\.\.stacked, headerUserInterfaceStyle: scheme \} as const;/;
   const uses = (t: string) => (t.match(/options=\{head\}/g) ?? []).length;
   expect(HEAD.test(s)).toBe(true);
-  expect(uses(s)).toBe(4);
+  expect(uses(s)).toBe(5); // 1.4.0 응원 화면 tip도 head를 쓴다(개수 갱신 — 약화 아님)
   expect(s.includes('options={stacked}')).toBe(false);
   expect(HEAD.test(cut(s, ', headerUserInterfaceStyle: scheme', ''))).toBe(false);
-  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(3);
+  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(4);
   // 새 쌓는 화면을 `options={{ ...stacked, … }}`로 넣어도 모드 칸이 빠진다 — stacked를 펴는 곳은 head 한 곳뿐(리뷰 Minor 2 · M5)
   const spreads = (t: string) => (t.match(/\.\.\.stacked\b/g) ?? []).length;
   expect(spreads(s)).toBe(1);
@@ -684,6 +684,12 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: 'REQ-275 시작하면 홈으로', rel: BOOK, needle: "else if (r.started) router.dismissTo('/')", n: 1, mutant: 'else if (r.started) undefined' },
   // 1.4.0 응원(설계 2026-12-16 §5.3) — 로그인과 무관하게 켤 때 한 번 훑고 갱신을 듣는다. 로그인 시작 effect 밖이라는 것은 위 START 정규식이 본다(본문 고정)
   { id: '응원 REQ-06 _layout은 startIap를 한 번 부른다', rel: join('app', '_layout.tsx'), needle: 'useEffect(() => startIap(), []);', n: 1, mutant: '' },
+  // 1.4.0 응원 화면(설계 2026-12-16 §5.4 · §6 T2) — 약속 줄 · 입구 노출 · 구매 판정 · 구매 중 세 줄 잠금
+  { id: '응원 R-10 약속 줄 = TIP_NOTE', rel: join('app', 'tip.tsx'), needle: '{TIP_NOTE}', n: 1, mutant: '' },
+  { id: '응원 REQ-02 설정 입구 = entryVisible', rel: join('app', '(tabs)', 'settings.tsx'), needle: 'entryVisible(', n: 1, mutant: 'Boolean(' },
+  { id: '응원 REQ-03 줄 누름 = buyTip(끝내기 · 상태)', rel: join('app', 'tip.tsx'), needle: 'await buyTip(tipStore, id)', n: 1, mutant: "'thanks' as TipState" },
+  { id: '응원 구매 중 세 줄 잠금', rel: join('app', 'tip.tsx'), needle: 'disabled={busy}', n: 1, mutant: 'disabled={false}' },
+  { id: '응원 두 번 누름 막기', rel: join('app', 'tip.tsx'), needle: 'if (lock.current) return;', n: 1, mutant: '' },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);

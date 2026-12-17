@@ -1,7 +1,7 @@
 // 개발자 응원하기 — 화면은 이 판정 · 문구를 그대로 그린다(설계 2026-12-16 §5.4). 로그는 찍지 않는다([iap] 로그는 lib/iap.ts만).
 // 문구에 금지 낱말(REQ-40 결제 · 응원 REQ-09 — forbidden.test)이 없다. 응원해도 달라지는 기능은 없다(R-10 개정).
 import { DUMMY_STORE, dummyBlogOn } from '../api/devFixtures';
-import { type BuyResult, defaultStore, type Store, type StoreProduct, TIP_IDS } from './iap';
+import { type BuyResult, defaultStore, settle, type Store, type StoreProduct, TIP_IDS } from './iap';
 
 type TipId = (typeof TIP_IDS)[number];
 
@@ -46,6 +46,18 @@ export function afterBuy(r: BuyResult | 'error'): TipState {
   return 'failed';
 }
 
+/** 줄을 누른 뒤(§5.4 구매 흐름) — 성공이면 응원 처리기가 거래를 끝낸 뒤 상태를 돌려준다. 던지지 않는다(reject는 'error') */
+export async function buyTip(store: Store, id: string): Promise<TipState> {
+  let r: BuyResult;
+  try {
+    r = await store.purchase(id);
+  } catch {
+    return afterBuy('error');
+  }
+  if (r.status === 'success') await settle(store, r.tx); // settle은 던지지 않는다(처리기가 던지면 keep)
+  return afterBuy(r);
+}
+
 /** 응원 세 상품을 묻는다 — 던지면 불러온 것이 없다(입구가 숨는다) */
 export async function loadTips(store: Store): Promise<StoreProduct[]> {
   try {
@@ -57,3 +69,6 @@ export async function loadTips(store: Store): Promise<StoreProduct[]> {
 
 /** 가짜 상점은 개발 바이너리이고 플래그가 '1'일 때만(REQ-11). 부르는 쪽: pickStore(__DEV__, process.env.EXPO_PUBLIC_DUMMY_BLOG) — Expo가 빌드 때 이 리터럴을 바꿔 넣는다 */
 export const pickStore = (dev: boolean, flag: string | undefined): Store => (dummyBlogOn(dev, flag) ? DUMMY_STORE : defaultStore);
+
+/** 설정 입구 · 응원 화면이 함께 쓰는 상점 하나 */
+export const tipStore = pickStore(__DEV__, process.env.EXPO_PUBLIC_DUMMY_BLOG);
