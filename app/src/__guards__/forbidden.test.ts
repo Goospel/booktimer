@@ -686,10 +686,14 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: '응원 REQ-06 _layout은 startIap를 한 번 부른다', rel: join('app', '_layout.tsx'), needle: 'useEffect(() => startIap(), []);', n: 1, mutant: '' },
   // 1.4.0 응원 화면(설계 2026-12-16 §5.4 · §6 T2) — 약속 줄 · 입구 노출 · 구매 판정 · 구매 중 세 줄 잠금
   { id: '응원 R-10 약속 줄 = TIP_NOTE', rel: join('app', 'tip.tsx'), needle: '{TIP_NOTE}', n: 1, mutant: '' },
-  { id: '응원 REQ-02 설정 입구 = entryVisible', rel: join('app', '(tabs)', 'settings.tsx'), needle: 'entryVisible(', n: 1, mutant: 'Boolean(' },
+  { id: '응원 REQ-02 설정 입구 보임 = entryVisible 결과', rel: join('app', '(tabs)', 'settings.tsx'), needle: 'setTipsOn(entryVisible(p))', n: 1, mutant: 'setTipsOn(true)' },
+  { id: '응원 REQ-02 설정 입구 줄은 tipsOn일 때만', rel: join('app', '(tabs)', 'settings.tsx'), needle: '{tipsOn ? <Row title={TIP_ENTRY}', n: 1, mutant: '{true ? <Row title={TIP_ENTRY}' },
+  { id: '응원 REQ-11 상점 = pickStore(개발 바이너리 · 플래그)', rel: join('lib', 'tip.ts'), needle: 'export const tipStore = pickStore(__DEV__, process.env.EXPO_PUBLIC_DUMMY_BLOG);', n: 1, mutant: 'export const tipStore = DUMMY_STORE;' },
   { id: '응원 REQ-03 줄 누름 = buyTip(끝내기 · 상태)', rel: join('app', 'tip.tsx'), needle: 'await buyTip(tipStore, id)', n: 1, mutant: "'thanks' as TipState" },
   { id: '응원 구매 중 세 줄 잠금', rel: join('app', 'tip.tsx'), needle: 'disabled={busy}', n: 1, mutant: 'disabled={false}' },
-  { id: '응원 두 번 누름 막기', rel: join('app', 'tip.tsx'), needle: 'if (lock.current) return;', n: 1, mutant: '' },
+  { id: '응원 두 번 누름 막기 · 검사', rel: join('app', 'tip.tsx'), needle: 'if (lock.current) return;', n: 1, mutant: '' },
+  { id: '응원 두 번 누름 막기 · 걸기', rel: join('app', 'tip.tsx'), needle: 'lock.current = true;', n: 1, mutant: '' },
+  { id: '응원 두 번 누름 막기 · 풀기', rel: join('app', 'tip.tsx'), needle: 'lock.current = false;', n: 1, mutant: '' },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);
@@ -697,6 +701,31 @@ test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연�
   const mutated = s.replace(needle, mutant); // 첫 자리 하나만 — 둘인 줄은 하나만 바뀌어도 잡혀야 한다
   expect(mutated).not.toBe(s); // 심기가 실제로 들어갔다
   expect(count(mutated, needle)).not.toBe(n);
+});
+
+// 1.4.0 응원 PR 리뷰 — 두 번 누름 잠금은 「검사 → 걸기 → 사기 → 풀기」 순서여야 한다(풀기가 사기 앞이면 구매 중 두 번째 누름이 다시 산다). 한 줄 WIRES는 순서를 못 본다
+test('응원 두 번 누름 · buy()는 검사 → 걸기 → buyTip → 풀기 순서(풀기를 앞당기면 잡힌다)', () => {
+  const STEPS = ['if (lock.current) return;', 'lock.current = true;', 'await buyTip(tipStore, id)', 'lock.current = false;'];
+  const ordered = (t: string) => {
+    const b = bodyOf(t, 'async function buy(');
+    const at = STEPS.map((x) => b.indexOf(x));
+    return at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1]));
+  };
+  const s = srcOf(join('app', 'tip.tsx'));
+  expect(ordered(s)).toBe(true);
+  expect(ordered(cut(cut(s, 'lock.current = false;', ''), 'lock.current = true;', 'lock.current = true; lock.current = false;'))).toBe(false);
+});
+
+// 1.4.0 응원 PR 리뷰 — 공유 Row의 잠금(누름 막기)과 읽기 라벨의 값 몫. Button도 `disabled={off}`를 써서 파일 전체 WIRES로는 Row 것을 가리지 못한다 — Row 본문만 본다
+test('응원 · 공유 Row는 disabled · busy면 누름을 막고 읽기 라벨에 값을 넣는다(빼면 잡힌다)', () => {
+  const rowOf = (t: string) => t.slice(t.indexOf('export function Row('), t.indexOf('export function RowGroup('));
+  const NEEDLES = ['const off = p.disabled || p.busy;', 'disabled={off}', "accessibilityLabel={[p.title, p.meta, p.value].filter(Boolean).join(', ')}"];
+  const locks = (r: string) => NEEDLES.every((x) => count(r, x) === 1);
+  const r = rowOf(srcOf(join('components', 'ui.tsx')));
+  expect(locks(r)).toBe(true);
+  expect(locks(cut(r, 'const off = p.disabled || p.busy;', 'const off = p.busy;'))).toBe(false);
+  expect(locks(cut(r, 'disabled={off}', 'disabled={false}'))).toBe(false);
+  expect(locks(cut(r, '[p.title, p.meta, p.value]', '[p.title, p.meta]'))).toBe(false);
 });
 
 // 여백 오프라인 열기(설계 2026-11-10 §5.1 · §5.2 · §5.3 · §5.4) — 갈래 본문 · 순서는 한 줄 WIRES로 못 본다
