@@ -710,7 +710,7 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
 // T3 PR 리뷰 — 패키지 JS(expo-store-review)는 import 때 requireNativeModule로 던진다. 모듈이 없는 바이너리(1.4.0 전 개발 클라이언트)에서
 // 홈 · 쪽지가 빨간 화면이 되지 않게, 앱 소스는 그 패키지를 값으로 읽지 않고 lib/reviewAsk.ts가 네이티브 모듈을 선택으로 한 번만 읽는다(말로 쓰기 REQ-513과 같은 꼴)
 const REVIEW_ASK = join('lib', 'reviewAsk.ts');
-const RV_VALUE = /\b(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+['"]expo-store-review['"]|\bimport\s+['"]expo-store-review|\brequire\(\s*['"]expo-store-review|\bimport\(\s*['"]expo-store-review/;
+const RV_VALUE = /\b(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+['"]expo-store-review[^'"]*['"]|\bimport\s+['"]expo-store-review|\brequire\(\s*['"]expo-store-review|\bimport\(\s*['"]expo-store-review/;
 const RV_REQUIRED = /\brequireNativeModule(?:<[^>]*>)?\(\s*['"]ExpoStoreReview['"]/;
 const RV_OPTIONAL = /requireOptionalNativeModule(?:<[^>]*>)?\(\s*['"]ExpoStoreReview['"]/g;
 const reviewModuleOk = (all: { rel: string; text: string }[]) => {
@@ -726,34 +726,82 @@ test("응원 REQ-15 · 리뷰 모듈이 없는 바이너리에서도 홈 · 쪽�
   expect(reviewModuleOk(withRel(REVIEW_ASK, (t) => t.replace('requireOptionalNativeModule<Review>(', 'requireNativeModule<Review>(')))).toBe(false);
   expect(reviewModuleOk(withRel(NOTE, (t) => `${t}\nconst R = requireOptionalNativeModule('ExpoStoreReview');`))).toBe(false); // 두 곳에서 읽는다
   expect(reviewModuleOk(withRel(REVIEW_ASK, (t) => `import type { requestReview } from 'expo-store-review';\n${t}`))).toBe(true); // 음성 대조 — 타입만
+  // 하위 경로 — 값 import는 잡고(패키지 JS를 그대로 싣는다) 타입 import는 지나간다
+  expect(RV_VALUE.test("import StoreReview from 'expo-store-review/build/ExpoStoreReview';")).toBe(true);
+  expect(RV_VALUE.test("import { requestReview } from 'expo-store-review/build/StoreReview';")).toBe(true);
+  expect(RV_VALUE.test("import type { requestReview } from 'expo-store-review/build/StoreReview';")).toBe(false);
+  expect(reviewModuleOk(withRel(NOTE, (t) => `import StoreReview from 'expo-store-review/build/ExpoStoreReview';\n${t}`))).toBe(false);
+  expect(reviewModuleOk(withRel(NOTE, (t) => `import type { requestReview } from 'expo-store-review/build/StoreReview';\n${t}`))).toBe(true);
 });
 
-// T3 PR 리뷰 — 새 쪽지 수는 만들기 요청이 성공한 뒤에만 센다(try 앞 · catch 안이면 실패한 만들기도 센다). 한 줄 WIRES는 순서를 못 본다
-test('응원 REQ-14 · noteMade는 createFirst에서 margins.add 성공 뒤(catch 블록 뒤)에만 — try 앞으로 옮기면 잡힌다', () => {
+/** head가 나오는 자리마다 그 뒤 첫 { 부터 짝 맞는 } 까지 — catch · finally(.finally 콜백 포함) 블록 */
+const blocksAfter = (s: string, head: RegExp) =>
+  [...s.matchAll(new RegExp(head.source, 'g'))].map((m) => {
+    const open = s.indexOf('{', m.index! + m[0].length - 1);
+    let depth = 0;
+    for (let i = open; i < s.length; i++) {
+      if (s[i] === '{') depth++;
+      else if (s[i] === '}' && --depth === 0) return s.slice(open, i + 1);
+    }
+    return '';
+  });
+
+// T3 PR 리뷰 — 새 쪽지 수는 만들기 요청이 성공했을 때만 센다(설계 「성공한 첫 저장만」). 자리는 add 뒤 · 성공 return 앞이고 catch · finally 안이 아니다.
+// try 안 add 바로 뒤(의미가 같은 리팩터)는 지나간다 — 순서와 갈래만 본다
+test('응원 REQ-14 · noteMade는 createFirst에서 margins.add 성공 뒤에만 — try 앞 · catch 안 · finally 안 · 성공 return 뒤로 옮기면 잡힌다', () => {
   const NOTE_MADE = 'void noteMade();';
   const madeAfterAdd = (t: string) => {
     const b = bodyOf(t, 'function createFirst(');
+    const made = b.indexOf(NOTE_MADE);
     const add = b.indexOf('await margins.add(');
-    const caught = b.indexOf('} catch (e) {');
-    const lastCatchLine = b.indexOf("return { kind: 'error'", caught); // catch의 마지막 줄 — noteMade는 그 뒤
-    return count(b, NOTE_MADE) === 1 && add >= 0 && caught > add && lastCatchLine > caught && b.indexOf(NOTE_MADE) > lastCatchLine;
+    const saved = b.indexOf("return { kind: 'saved'");
+    const inFailOrAlways = blocksAfter(b, /\bcatch\b(?:\s*\([^)]*\))?\s*\{|\bfinally\b/).some((x) => x.includes(NOTE_MADE));
+    return count(b, NOTE_MADE) === 1 && add >= 0 && made > add && saved > made && !inFailOrAlways;
   };
   const note = srcOf(NOTE);
+  const without = cut(note, NOTE_MADE, '');
   expect(madeAfterAdd(note)).toBe(true);
-  expect(madeAfterAdd(cut(cut(note, NOTE_MADE, ''), 'let v: MarginView;', `let v: MarginView; ${NOTE_MADE}`))).toBe(false); // try 앞
-  expect(madeAfterAdd(cut(cut(note, NOTE_MADE, ''), "if (e instanceof NetworkError) return { kind: 'offline' };", `${NOTE_MADE} if (e instanceof NetworkError) return { kind: 'offline' };`))).toBe(false); // catch 안
+  expect(madeAfterAdd(cut(without, 'let v: MarginView;', `let v: MarginView; ${NOTE_MADE}`))).toBe(false); // try 앞
+  expect(madeAfterAdd(cut(without, "if (e instanceof NetworkError) return { kind: 'offline' };", `${NOTE_MADE} if (e instanceof NetworkError) return { kind: 'offline' };`))).toBe(false); // catch 안
+  expect(madeAfterAdd(cut(without, /(SAVE_FAIL\), cause: e \};\s*\})/, `$1 finally { ${NOTE_MADE} }`))).toBe(false); // finally 블록(성공 · 실패 모두)
+  expect(madeAfterAdd(cut(without, 'void run.finally(() => {', `void run.finally(() => { ${NOTE_MADE}`))).toBe(false); // 약속의 finally 콜백
+  expect(madeAfterAdd(cut(without, /(v = await margins\.add\([^;]*;)/, `$1 ${NOTE_MADE}`))).toBe(true); // 음성 대조 — try 안 add 바로 뒤(같은 뜻)
 });
 
 // REQ-399 — 「여백을 남겼어요」(savedNotice.mark)는 지운 쪽지(!gone)가 아닐 때의 블록 안에서만, 파일에 한 곳. 1.4.0 T3에서 한 줄 → 블록이 되며 WIRES needle이 바뀌어 이 축을 따로 잠근다
-test('REQ-399 · savedNotice.mark()는 「edited && !gone」 조건 블록 바로 안 한 곳뿐(조건에서 !gone을 빼거나 블록 밖으로 빼면 잡힌다)', () => {
+/** 블록의 바로 안 문장들 — 안쪽 { } 는 비워 접고 ; 로 나눈다(중첩 if 블록 · 콜백 안 문장은 바로 안이 아니다) */
+const topStatements = (block: string) => {
+  let inner = block.slice(1, -1);
+  for (let prev = ''; prev !== inner; ) [prev, inner] = [inner, inner.replace(/\{[^{}]*\}/g, '{}')];
+  return inner.split(';').map((x) => x.trim());
+};
+test('REQ-399 · savedNotice.mark()는 「edited && !gone」 조건 블록의 바로 안 문장 한 곳뿐(!gone 빼기 · 블록 밖 · 중첩 조건 · 삼항이면 잡힌다)', () => {
   const COND = 'edited.current && !gone.current) {';
   const markInside = (t: string) =>
-    count(t, 'savedNotice.mark()') === 1 && count(t, COND) === 1 && count(bodyOf(t, 'edited.current && !gone.current)'), 'savedNotice.mark();') === 1;
+    count(t, 'savedNotice.mark()') === 1 && count(t, COND) === 1 && topStatements(bodyOf(t, 'edited.current && !gone.current)')).includes('savedNotice.mark()');
   const note = srcOf(NOTE);
   expect(markInside(note)).toBe(true);
   expect(markInside(cut(note, COND, 'edited.current) {'))).toBe(false); // !gone 빼기
   expect(markInside(`${cut(note, 'savedNotice.mark();', '')}\nsavedNotice.mark();`)).toBe(false); // 블록 밖으로
   expect(markInside(`${note}\nsavedNotice.mark();`)).toBe(false); // 다른 자리에 하나 더
+  expect(markInside(cut(note, 'savedNotice.mark();', 'if (gone.current) savedNotice.mark();'))).toBe(false); // 중첩 조건(한 줄)
+  expect(markInside(cut(note, 'savedNotice.mark();', 'if (gone.current) { savedNotice.mark(); }'))).toBe(false); // 중첩 조건(블록)
+  expect(markInside(cut(note, 'savedNotice.mark();', 'gone.current ? savedNotice.mark() : null;'))).toBe(false); // 삼항
+});
+
+// T3 PR 리뷰 2회차 — 설정 스위치의 읽기(처음 그릴 때 기기 칸 → 화면) · 누름(화면 상태 = 누른 값 · 기기 칸 = 켬 '1' / 끔 '0'). 본문을 통째로 고정해 지우기 · 반전 · 조건 감싸기를 잡는다
+const CREDIT_READ = /useEffect\(\(\) => \{\s*void creditOn\(AsyncStorage\)\.then\(setCredit\);\s*\}, \[\]\);/;
+const CREDIT_WRITE = /async function setCreditOn\(on: boolean\) \{\s*setCredit\(on\);\s*await AsyncStorage\.setItem\(CREDIT_KEY, on \? '1' : '0'\);\s*\}/;
+test("응원 REQ-12 · 설정 출처 스위치 — 처음에 기기 칸을 읽어 화면에 · 누르면 화면 = 누른 값 · 칸 = '1'/'0'(지우기 · 반전 · 조건 감싸기는 잡힌다)", () => {
+  const ok = (t: string) => CREDIT_READ.test(t) && CREDIT_WRITE.test(t);
+  const s = srcOf(join('app', '(tabs)', 'settings.tsx'));
+  expect(ok(s)).toBe(true);
+  expect(ok(cut(s, 'void creditOn(AsyncStorage).then(setCredit);', ''))).toBe(false); // 읽기 지움
+  expect(ok(cut(s, 'void creditOn(AsyncStorage).then(setCredit);', 'if (tipsOn) void creditOn(AsyncStorage).then(setCredit);'))).toBe(false); // 조건 감싸기
+  expect(ok(cut(s, 'void creditOn(AsyncStorage).then(setCredit);', 'void creditOn(AsyncStorage).then((v) => setCredit(!v));'))).toBe(false); // 읽은 값 반전
+  expect(ok(cut(s, 'setCredit(on);', 'setCredit(!on);'))).toBe(false); // 화면 반전
+  expect(ok(cut(s, 'setCredit(on);', 'if (on) setCredit(on);'))).toBe(false); // 화면 조건 감싸기
+  expect(ok(cut(s, 'setCredit(on);', ''))).toBe(false); // 화면 갱신 지움
 });
 
 // 1.4.0 유입 T3 — 출처 줄은 「옮겨 담기」 글에 붙지 않는다(REQ-13). marginSave가 buildNoteExport를 쓰는 것은 양성 대조(그 파일을 실제로 읽고 있다)
