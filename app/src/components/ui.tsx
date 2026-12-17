@@ -438,22 +438,36 @@ export function Row(p: {
   w?: Weight;
   /** 오른쪽 꼬리 아이콘 16 text2(설정 안내 줄의 바깥 화살 · 메일 · 갈매기 — 언어 3.8) */
   icon?: SFSymbol;
+  /** 오른쪽 값(응원 가격 — 행 단계 400 ink · 고정폭 숫자). 큰 글자면 이름 아래 왼쪽으로 내려간다 */
+  value?: string;
+  /** 누를 수 없음 — 내용을 0.4로 흐린다(Button과 같은 값). busy 줄은 흐리지 않는다 */
+  disabled?: boolean;
+  /** 진행 중 — 값 앞에 시스템 표시 · 누를 수 없음 */
+  busy?: boolean;
 }) {
   const del = p.onDelete;
+  const under = useStacked();
+  const off = p.disabled || p.busy;
+  const value = p.value ? (
+    <Txt v="row" w={400} style={{ fontVariant: ['tabular-nums'] }}>
+      {p.value}
+    </Txt>
+  ) : null;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={p.meta ? `${p.title}, ${p.meta}` : p.title}
+      accessibilityLabel={[p.title, p.meta, p.value].filter(Boolean).join(', ')}
       accessibilityHint={p.accessibilityHint}
-      accessibilityState={{ selected: !!p.selected }}
+      accessibilityState={{ selected: !!p.selected, disabled: !!off, busy: !!p.busy }}
       accessibilityActions={del ? [{ name: 'delete', label: '지우기' }] : undefined}
       onAccessibilityAction={del ? (e) => e.nativeEvent.actionName === 'delete' && del() : undefined}
       onLongPress={del}
       onPress={p.onPress}
+      disabled={off}
       onLayout={hitCheck(p.title)}
       style={({ pressed }) => [base.row, pressed && { backgroundColor: color.pressInk }]}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], opacity: p.disabled && !p.busy ? 0.4 : 1 }}>
         <View style={{ flex: 1 }}>
           <Txt v="row" w={p.selected ? 600 : p.w} numberOfLines={2} style={p.tone === 'danger' ? { color: color.danger } : undefined}>
             {p.title}
@@ -463,7 +477,10 @@ export function Row(p: {
               {p.meta}
             </Txt>
           ) : null}
+          {under ? value : null}
         </View>
+        {p.busy ? <ActivityIndicator color={color.text2} /> : null}
+        {under ? null : value}
         {/* 굵은 텍스트면 보통 행도 600이라 굵기만으로는 고른 행이 갈리지 않는다 — 체크 표시를 함께 */}
         {p.selected ? <Icon name="checkmark" /> : p.icon ? <Icon name={p.icon} tint={color.text2} /> : null}
       </View>
