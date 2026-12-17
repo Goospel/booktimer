@@ -47,7 +47,7 @@ const ROWS: Row[] = [
     skip: [],
     planted: 'request(`/api/study/books/${id}/session-goal`)',
   },
-  // v1에 결제는 없다(v1 REQ-40 둘째 이름 · R-10) — 화면 · 문자열에 결제 · 구독 · 프리미엄 문구가 없다. 주석의 「구독」(이벤트 구독)은 걸리지 않는다.
+  // 돈을 받고 여는 기능은 없다(v1 REQ-40 둘째 이름 · R-10 — 2026-12-15 개정: 1.4.0 응원 · 1.4.1 모임 참가권은 「응원」 · 「구매」 · 「참가권」으로 쓴다) — 화면 · 문자열에 결제 · 구독 · 프리미엄 · 유료 낱말이 없다. 주석의 「구독」(이벤트 구독)은 걸리지 않는다.
   { id: 'REQ-40 결제', pattern: /결제|구독|프리미엄|유료/, skip: [], planted: '<Txt v="B2">프리미엄으로 질문 더 받기</Txt>', strip: true },
   // RNHostView matchContents 양 축이면 너비를 RN 글에서 받아 줄바꿈 없이 시트 밖으로 잘린다 — false 아니면 { vertical: true }만(T-274).
   // 앵커는 <RNHostView 여는 태그 안([^<]) — Host matchContents(SwiftUI 내용 맞춤)는 다른 방향이라 걸지 않는다.
@@ -79,6 +79,8 @@ const ROWS: Row[] = [
   },
   // 앱 측정의 시작은 서버에 보내지 않는다(타이머 오프라인 Q1) — 기기 원장에 적고, 끝나면 마감 문으로만 올린다. 서버 시작은 비멱등이라 지하에서 유령 측정을 남긴다.
   { id: 'REQ-377', pattern: /\/api\/(?:sessions|study)\/start\b/, skip: [], planted: "request('/api/sessions/start', { body: { bookId } })", strip: true },
+  // 응원은 자선이 아니다(3.2.2(iv) 오해 방지 · 설계 2026-12-16 REQ-09) — 화면 · 문자열에 기부 · 후원 낱말이 없다.
+  { id: '응원 REQ-09 기부 · 후원', pattern: /기부|후원/, skip: [], planted: '<Txt v="B2">개발자 후원하기</Txt>', strip: true },
 ];
 
 // 블록 주석 · 줄 주석을 걷는다. URL의 //(앞이 :)는 주석이 아니다.
@@ -452,10 +454,10 @@ test('다크 머리 · 머리를 쓰는 스택 화면은 headerUserInterfaceStyl
   const HEAD = /const head = \{ \.\.\.stacked, headerUserInterfaceStyle: scheme \} as const;/;
   const uses = (t: string) => (t.match(/options=\{head\}/g) ?? []).length;
   expect(HEAD.test(s)).toBe(true);
-  expect(uses(s)).toBe(4);
+  expect(uses(s)).toBe(5); // 1.4.0 응원 화면 tip도 head를 쓴다(개수 갱신 — 약화 아님)
   expect(s.includes('options={stacked}')).toBe(false);
   expect(HEAD.test(cut(s, ', headerUserInterfaceStyle: scheme', ''))).toBe(false);
-  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(3);
+  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(4);
   // 새 쌓는 화면을 `options={{ ...stacked, … }}`로 넣어도 모드 칸이 빠진다 — stacked를 펴는 곳은 head 한 곳뿐(리뷰 Minor 2 · M5)
   const spreads = (t: string) => (t.match(/\.\.\.stacked\b/g) ?? []).length;
   expect(spreads(s)).toBe(1);
@@ -682,6 +684,16 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: 'REQ-275 시작하면 홈으로', rel: BOOK, needle: "else if (r.started) router.dismissTo('/')", n: 1, mutant: 'else if (r.started) undefined' },
   // 1.4.0 응원(설계 2026-12-16 §5.3) — 로그인과 무관하게 켤 때 한 번 훑고 갱신을 듣는다. 로그인 시작 effect 밖이라는 것은 위 START 정규식이 본다(본문 고정)
   { id: '응원 REQ-06 _layout은 startIap를 한 번 부른다', rel: join('app', '_layout.tsx'), needle: 'useEffect(() => startIap(), []);', n: 1, mutant: '' },
+  // 1.4.0 응원 화면(설계 2026-12-16 §5.4 · §6 T2) — 약속 줄 · 입구 노출 · 구매 판정 · 구매 중 세 줄 잠금
+  { id: '응원 R-10 약속 줄 = TIP_NOTE', rel: join('app', 'tip.tsx'), needle: '{TIP_NOTE}', n: 1, mutant: '' },
+  { id: '응원 REQ-02 설정 입구 보임 = entryVisible 결과', rel: join('app', '(tabs)', 'settings.tsx'), needle: 'setTipsOn(entryVisible(p))', n: 1, mutant: 'setTipsOn(true)' },
+  { id: '응원 REQ-02 설정 입구 줄은 tipsOn일 때만', rel: join('app', '(tabs)', 'settings.tsx'), needle: '{tipsOn ? <Row title={TIP_ENTRY}', n: 1, mutant: '{true ? <Row title={TIP_ENTRY}' },
+  { id: '응원 REQ-11 상점 = pickStore(개발 바이너리 · 플래그)', rel: join('lib', 'tip.ts'), needle: 'export const tipStore = pickStore(__DEV__, process.env.EXPO_PUBLIC_DUMMY_BLOG);', n: 1, mutant: 'export const tipStore = DUMMY_STORE;' },
+  { id: '응원 REQ-03 줄 누름 = buyTip(끝내기 · 상태)', rel: join('app', 'tip.tsx'), needle: 'await buyTip(tipStore, id)', n: 1, mutant: "'thanks' as TipState" },
+  { id: '응원 구매 중 세 줄 잠금', rel: join('app', 'tip.tsx'), needle: 'disabled={busy}', n: 1, mutant: 'disabled={false}' },
+  { id: '응원 두 번 누름 막기 · 검사', rel: join('app', 'tip.tsx'), needle: 'if (lock.current) return;', n: 1, mutant: '' },
+  { id: '응원 두 번 누름 막기 · 걸기', rel: join('app', 'tip.tsx'), needle: 'lock.current = true;', n: 1, mutant: '' },
+  { id: '응원 두 번 누름 막기 · 풀기', rel: join('app', 'tip.tsx'), needle: 'lock.current = false;', n: 1, mutant: '' },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);
@@ -689,6 +701,31 @@ test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연�
   const mutated = s.replace(needle, mutant); // 첫 자리 하나만 — 둘인 줄은 하나만 바뀌어도 잡혀야 한다
   expect(mutated).not.toBe(s); // 심기가 실제로 들어갔다
   expect(count(mutated, needle)).not.toBe(n);
+});
+
+// 1.4.0 응원 PR 리뷰 — 두 번 누름 잠금은 「검사 → 걸기 → 사기 → 풀기」 순서여야 한다(풀기가 사기 앞이면 구매 중 두 번째 누름이 다시 산다). 한 줄 WIRES는 순서를 못 본다
+test('응원 두 번 누름 · buy()는 검사 → 걸기 → buyTip → 풀기 순서(풀기를 앞당기면 잡힌다)', () => {
+  const STEPS = ['if (lock.current) return;', 'lock.current = true;', 'await buyTip(tipStore, id)', 'lock.current = false;'];
+  const ordered = (t: string) => {
+    const b = bodyOf(t, 'async function buy(');
+    const at = STEPS.map((x) => b.indexOf(x));
+    return at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1]));
+  };
+  const s = srcOf(join('app', 'tip.tsx'));
+  expect(ordered(s)).toBe(true);
+  expect(ordered(cut(cut(s, 'lock.current = false;', ''), 'lock.current = true;', 'lock.current = true; lock.current = false;'))).toBe(false);
+});
+
+// 1.4.0 응원 PR 리뷰 — 공유 Row의 잠금(누름 막기)과 읽기 라벨의 값 몫. Button도 `disabled={off}`를 써서 파일 전체 WIRES로는 Row 것을 가리지 못한다 — Row 본문만 본다
+test('응원 · 공유 Row는 disabled · busy면 누름을 막고 읽기 라벨에 값을 넣는다(빼면 잡힌다)', () => {
+  const rowOf = (t: string) => t.slice(t.indexOf('export function Row('), t.indexOf('export function RowGroup('));
+  const NEEDLES = ['const off = p.disabled || p.busy;', 'disabled={off}', "accessibilityLabel={[p.title, p.meta, p.value].filter(Boolean).join(', ')}"];
+  const locks = (r: string) => NEEDLES.every((x) => count(r, x) === 1);
+  const r = rowOf(srcOf(join('components', 'ui.tsx')));
+  expect(locks(r)).toBe(true);
+  expect(locks(cut(r, 'const off = p.disabled || p.busy;', 'const off = p.busy;'))).toBe(false);
+  expect(locks(cut(r, 'disabled={off}', 'disabled={false}'))).toBe(false);
+  expect(locks(cut(r, '[p.title, p.meta, p.value]', '[p.title, p.meta]'))).toBe(false);
 });
 
 // 여백 오프라인 열기(설계 2026-11-10 §5.1 · §5.2 · §5.3 · §5.4) — 갈래 본문 · 순서는 한 줄 WIRES로 못 본다
@@ -1816,5 +1853,14 @@ describe('1.4.0 응원 (설계 2026-12-16)', () => {
     expect(tokenOk(s)).toBe(true);
     expect(tokenOk(cut(s, 'purchase(confirmIn: scene, options: options)', 'purchase(confirmIn: scene)'))).toBe(false);
     expect(tokenOk(cut(s, 'throw BadTokenException()', 'return ["status": "cancelled"]'))).toBe(false);
+  });
+
+  test('응원 REQ-09 · 앱 문구에 기부 · 후원이 없다(3.2.2(iv) 자선 오해 — 심은 견본은 잡힌다)', () => {
+    const row = ROWS.find((r) => r.id === '응원 REQ-09 기부 · 후원');
+    expect(row).toBeDefined();
+    expect(hits(row!)).toEqual([]);
+    // 갈래마다 양성 대조 — 「기부」를 패턴에서 빼면 여기서 걸린다. 주석의 낱말은 걸리지 않는다
+    expect(hits(row!, [{ rel: join('app', 'planted.tsx'), text: "const TIP = '기부하기';" }])).toHaveLength(1);
+    expect(hits(row!, [{ rel: join('app', 'planted.tsx'), text: '// 기부 · 후원이라 쓰지 않는다' }])).toEqual([]);
   });
 });

@@ -122,6 +122,8 @@ export default function RootLayout() {
           <Stack.Screen name="margin/[bookId]" options={head} />
           {/* 계정 삭제(PR-I — 결정 A ① 쌓는 화면) */}
           <Stack.Screen name="account-delete" options={head} />
+          {/* 개발자 응원하기(1.4.0 — 설정 「안내」 맨 끝에서 연다 · 제목은 화면이 단다) */}
+          <Stack.Screen name="tip" options={head} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)/login" />

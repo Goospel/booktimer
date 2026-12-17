@@ -25,6 +25,7 @@ import { askPermission, permission, type PermissionState, reminderStore, syncRem
 import { openUrl } from '../../lib/openUrl';
 import { clampTime, DEFAULT_REMINDER, type ReminderSetting } from '../../lib/reminders';
 import { syncSurfacesNow } from '../../lib/surfaceSync';
+import { entryVisible, loadTips, TIP_ENTRY, tipStore } from '../../lib/tip';
 import { color, layout, palette, space } from '../../theme/tokens';
 
 // 맨 아래 줄은 지금 뜬 JS가 무엇인지 기기에서 읽는 자리다(앞당김 보충 REQ-72 · U-40).
@@ -94,6 +95,13 @@ export default function Settings() {
     useCallback(() => {
       void load();
     }, [load]),
+  );
+  // 응원 입구는 상품을 하나라도 불러왔을 때만(REQ-02). 아직 못 불러왔으면 포커스마다 다시 묻는다
+  const [tipsOn, setTipsOn] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!tipsOn) void loadTips(tipStore).then((p) => setTipsOn(entryVisible(p)));
+    }, [tipsOn]),
   );
 
   async function toggle(next: boolean) {
@@ -245,6 +253,7 @@ export default function Settings() {
           <Row title="처리방침" w={400} icon="arrow.up.right" accessibilityHint="웹 페이지를 열어요" onPress={() => void openUrl('https://booktimer.app/privacy')} />
           <Row title="이용약관" w={400} icon="arrow.up.right" accessibilityHint="웹 페이지를 열어요" onPress={() => void openUrl('https://booktimer.app/terms')} />
           <Row title="문의하기" w={400} icon="envelope" accessibilityHint="메일 앱을 열어요" onPress={() => void mail()} />
+          {tipsOn ? <Row title={TIP_ENTRY} w={400} icon="chevron.right" accessibilityHint="응원 화면을 열어요" onPress={() => router.push('/tip')} /> : null}
         </Group>
 
         <Group
