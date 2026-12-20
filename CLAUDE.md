@@ -217,7 +217,7 @@ Red(구현 전 실패 테스트를 **실제로 실행해** 「의도한 이유�
 > **구체 예 2건(필수)** — ① 발견/노출/목록 기능엔 **null-state 엔티티(예: 온보딩 전 `login_id=null`)를 일부러 만들어
 > 결과에서 빠지는지** 경계 테스트로 단언한다(완성된 픽스처만으론 영영 못 잡음 — 전문은 [N-055](claude-docs/learning-notes.md)).
 > ② 부모 엔티티 삭제 경로엔 **자식 픽스처를 가진 부모를 만들어 실 H2 통합 테스트**로 FK 제약 위반 없이 삭제되는지
-> 단언한다(mock은 FK를 검증 못 함 — 전문은 [T-023·T-029](claude-docs/troubleshooting.md)).
+> 단언한다(mock은 FK를 검증 못 함 — 전문은 [T-023](claude-docs/troubleshooting/archive/T-023.md)·[T-029](claude-docs/troubleshooting/archive/T-029.md)).
 
 ### 강제 (커밋 시 테스트 게이트)
 
@@ -288,18 +288,19 @@ esc 는 이미 뜬 gradle 자식·데몬을 안 죽여 **다음 커밋도 또 ha
 
 ## 🧯 트러블슈팅 활용 — `claude-docs/troubleshooting/T-###.md`
 
-함정과 해결법은 항목 1건 = 파일 1개로 누적한다(허브 [claude-docs/troubleshooting.md](claude-docs/troubleshooting.md)는 자동 목차 — 손대지 않는다). 쓰기 규칙은 글로벌 CLAUDE.md 「작업 추적 3종」이 정한다: 먼저 가드로 막고 `summary:`+`guard:` 두 줄, 문서로만 막을 수 있을 때만 4필드, 2회차는 새 번호 대신 그 파일 끝 `- **N회차**` 줄 + `/hookify`.
+함정과 해결법은 항목 1건 = 파일 1개로 누적한다(허브 [claude-docs/troubleshooting.md](claude-docs/troubleshooting.md)는 자동 목차 — 손대지 않는다). 쓰기 규칙은 글로벌 CLAUDE.md 「작업 추적 3종」이 정한다: 먼저 가드로 막고 **막았으면 T 파일 대신 [claude-docs/guards.md](claude-docs/guards.md)에 한 줄**(키 · 함정 · 강제 수단 · 양성 대조 · 근거), 못 막았을 때만 T 파일 4필드, 2회차는 새 번호 대신 그 파일 끝 `- **N회차**` 줄 + `/hookify`. guards.md 행이 있는 함정이 다시 나면 가드가 샌 것이다 — T를 쓰지 말고 가드를 고친 뒤 그 행을 갱신한다(강제 수단이 「문서」·「없음·문서」뿐인 행은 막지 않은 것 — archive/ 원문을 `git mv`로 되돌려 회차 줄을 더하고 그 행의 근거 경로를 고친다).
+`claude-docs/troubleshooting/archive/` = 2026-12 정리로 옮긴 닫힌 항목(guards.md 행으로 바뀐 51개)과 1회차 옛 항목 — 목차에 없고, 번호로 찾으면 나온다.
 
 ### 작업 시작 / 디버깅 전 — 먼저 검색
 
-- 빌드·git·PowerShell·테스트 등에서 막히면 **추측하기 전에** `summary:`를 검색한다 — `Select-String -Path claude-docs/troubleshooting/T-*.md -Pattern '^summary:' | Select-String '<증상 키워드>'`. 허브는 Read하지 않는다(목차뿐, 길다).
+- 빌드·git·PowerShell·테스트 등에서 막히면 **추측하기 전에** `summary:`와 가드 표를 검색한다 — `Select-String -Path claude-docs/troubleshooting/T-*.md, claude-docs/troubleshooting/archive*/T-*.md -Pattern '^summary:' | Select-String '<증상 키워드>'` · `Select-String -Path claude-docs/guards*.md -Pattern '<증상 키워드>'`(guards.md 행이 나오면 가드가 샌 것 — 단 「문서」·「없음·문서」 행은 막지 않은 함정). 코드 주석의 `T-###`는 `git grep -n "T-###" -- claude-docs/`로 guards.md 행과 archive/ 원문이 함께 나온다. 허브는 Read하지 않는다(목차뿐, 길다).
 - 이미 기록된 트랩이면 그 해법을 그대로 적용한다.
-- 옛 개념 노트 `claude-docs/learning-notes.md`는 **아카이브**다(2026-08-18 폐기) — 검색해 읽는 건 유용하니 막지 않되 새로 쓰지 않는다. 그 안의 `troubleshooting.md#t-###` 앵커 링크는 이관(2026-09-25)으로 깨져 있다 — 번호로 `troubleshooting/T-###.md`를 연다.
+- 옛 개념 노트 `claude-docs/learning-notes.md`는 **아카이브**다(2026-08-18 폐기) — 검색해 읽는 건 유용하니 막지 않되 새로 쓰지 않는다. 그 안의 `troubleshooting.md#t-###` 앵커 링크는 이관(2026-09-25)으로 깨져 있다 — 번호로 `troubleshooting/T-###.md` 또는 `troubleshooting/archive/T-###.md`를 연다.
 
 ### 디버깅 후
 
-- 해결 직후 답변 끝에 **"🧯 troubleshooting 추가 후보 — `<한 줄 요약>`. 박을까?"**를 짧게 제안한다. OK면 `claude-docs/troubleshooting/T-###.md`를 만들고 `powershell -ExecutionPolicy Bypass -File scripts/rebuild-troubleshooting-index.ps1 -HubPath claude-docs/troubleshooting.md`로 목차를 재생성한다(커밋 훅 `require-troubleshooting-toc.ps1`이 자동으로 해 주지만, 형식이 틀리면 그 훅이 커밋을 막는다). 훅의 검사기는 스테이징이 아니라 워킹 트리를 읽으니 미완성 T 파일은 커밋 전에 치우거나 함께 커밋한다. 번호는 `git ls-tree --name-only origin/main claude-docs/troubleshooting/ | tail -1` 다음 번호.
-- **2회 이상 재발한 트랩은 승격**한다 — prose 한 줄보다 하드픽스(훅·스크립트) 우선(사용자 합의 2026-06-22). 하드픽스가 안 되는 이 레포 고유의 예방 규칙·행동 트리거는 이 `CLAUDE.md`(항상 로드)의 해당 섹션에 둔다(T-276·T-277의 `guard:`가 가리키는 줄이 그런 예다). 배경·수치·경위는 참조 문서로, 그 밖의 배치는 `/hookify`의 배치 사다리로 정한다. 승격했으면 그 파일 frontmatter에 `promoted:`(또는 `guard:`)를 단다.
+- 해결 직후 답변 끝에 짧게 제안한다 — 가드로 막았으면 **"🧯 guards.md 한 줄 — `<함정>` ↔ `<가드>`. 박을까?"**, 못 막았으면 **"🧯 troubleshooting 추가 후보 — `<한 줄 요약>`. 박을까?"**. OK면 막은 것은 같은 PR에서 `claude-docs/guards.md`에 한 줄을 더하고(키는 강제 수단의 이름 — 새 번호를 만들지 않는다), 못 막은 것은 `claude-docs/troubleshooting/T-###.md`를 만들고 `powershell -ExecutionPolicy Bypass -File scripts/rebuild-troubleshooting-index.ps1 -HubPath claude-docs/troubleshooting.md`로 목차를 재생성한다(커밋 훅 `require-troubleshooting-toc.ps1`이 자동으로 해 주지만, 형식이 틀리면 그 훅이 커밋을 막는다). 훅의 검사기는 스테이징이 아니라 워킹 트리를 읽으니 미완성 T 파일은 커밋 전에 치우거나 함께 커밋한다. 번호는 `git fetch origin` 뒤 `git ls-tree -r --name-only origin/main claude-docs/troubleshooting/ | grep -o 'T-[0-9]*' | sort -V | tail -1` 다음 번호(`-r` — `archive/`의 번호까지 센다).
+- **2회 이상 재발한 트랩은 승격**한다 — prose 한 줄보다 하드픽스(훅·스크립트) 우선(사용자 합의 2026-06-22). 하드픽스가 안 되는 이 레포 고유의 예방 규칙·행동 트리거는 이 `CLAUDE.md`(항상 로드)의 해당 섹션에 둔다(guards.md의 T-276·T-277 행이 가리키는 줄이 그런 예다). 배경·수치·경위는 참조 문서로, 그 밖의 배치는 `/hookify`의 배치 사다리로 정한다. 승격했으면 그 파일 frontmatter에 `promoted:`(또는 `guard:`)를 단다.
 - 옛 「🔁 재발·승격 트래커」 표는 [claude-docs/troubleshooting-tracker.md](claude-docs/troubleshooting-tracker.md)에 동결(참고용). 재발 카운팅은 표가 아니라 **회차 줄**이다.
 - 이관 항목(`legacy:`)은 원문 한 줄 그대로다 — 그 파일을 만질 일이 있으면 그때 4필드로 다듬는다(강제 아님).
 
