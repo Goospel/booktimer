@@ -67,7 +67,20 @@
   },
   "private": true,
   "jest": {
-    "preset": "jest-expo",
-    "resolver": "react-native-reanimated/jest/resolver"
+    "projects": [
+      {
+        "displayName": "app",
+        "preset": "jest-expo",
+        "resolver": "react-native-reanimated/jest/resolver",
+        "testPathIgnorePatterns": ["/node_modules/", "/src/studyNotes/"]
+      },
+      {
+        "displayName": "studyNotes-dom",
+        "testEnvironment": "jsdom",
+        "testMatch": ["**/src/studyNotes/**/*.test.ts"],
+        "transform": { "\\.[jt]sx?$": ["babel-jest", { "presets": ["babel-preset-expo"] }] },
+        "moduleNameMapper": { "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js" }
+      }
+    ]
   }
 }
