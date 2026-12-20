@@ -6,12 +6,14 @@ jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async (
 // 로컬 알림 예약(notify)은 expo-notifications 네이티브 모듈을 끌고 온다 — 판정은 reminders.test가 본다
 jest.mock('./notify', () => ({ syncReminders: jest.fn(async () => {}), cancelReminders: jest.fn(async () => {}) }));
 jest.mock('../api/client', () => ({ session: { token: jest.fn() } }));
+jest.mock('./pipSync', () => ({ clearPip: jest.fn() }));
 
 import { Platform } from 'react-native';
 
 import ReadingWidget from '../../widgets/ReadingWidget';
 import { session } from '../api/client';
 import type { Dashboard } from '../api/types';
+import { clearPip } from './pipSync';
 import { clearSurfaces, syncSurfaces } from './surfaces';
 
 const token = session.token as jest.Mock;
@@ -92,4 +94,10 @@ test('REQ-186 · 로그인 화면이 되면 단추 · 목표 칸 없는 값으�
   const p = (ReadingWidget.updateSnapshot as jest.Mock).mock.calls[0][0];
   expect(Object.keys(p).sort()).toEqual(['dateLabel', 'mode', 'todayMinutes']);
   expect(p).toMatchObject({ todayMinutes: 0, mode: 'reading' });
+});
+
+test('PiP REQ-11 · clearSurfaces는 clearPip을 부른다', async () => {
+  (clearPip as jest.Mock).mockClear();
+  await clearSurfaces();
+  expect(clearPip).toHaveBeenCalledTimes(1);
 });

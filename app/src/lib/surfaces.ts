@@ -10,6 +10,7 @@ import { session } from '../api/client';
 import type { Dashboard } from '../api/types';
 import { activityTimes, knownActivity, liveActivityAction, type LocalActivity } from './liveActivity';
 import { cancelReminders, syncReminders } from './notify';
+import { clearPip } from './pipSync';
 import { signedOutWidget, widgetTimeline } from './widgetPayload';
 
 const KEY = 'booktimer.liveActivity';
@@ -57,6 +58,7 @@ export async function syncSurfaces(d: Dashboard, now = new Date()): Promise<void
 
 /** 로그인 화면이 되면(로그아웃 · 탈퇴 · 401) — 예약 알림 전부 취소 · LA 끝 · 위젯 0분. 로그아웃한 폰에 책 제목 · 시간이 남지 않게. */
 export async function clearSurfaces(): Promise<void> {
+  clearPip(); // PiP 창 닫기 · 자동 시작 끔(PiP REQ-11) — 첫 await 전에
   try {
     await cancelReminders();
   } catch (e) {

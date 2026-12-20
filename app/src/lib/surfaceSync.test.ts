@@ -13,6 +13,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 jest.mock('./notify', () => ({ syncReminders: jest.fn(async () => {}), cancelReminders: jest.fn(async () => {}) }));
 jest.mock('../api/client', () => ({ session: { token: jest.fn() } }));
+// PiP 창(설계 2026-12-20 T5) — 판정은 pipSync.test가 본다. 여기는 한 판마다 불리는지만
+jest.mock('./pipSync', () => ({ syncPip: jest.fn(), clearPip: jest.fn() }));
 
 import { Platform } from 'react-native';
 
@@ -23,6 +25,7 @@ import type { KV } from './draftSync';
 import { begin, end } from './measureLedger';
 import { measureStore } from './measureSync';
 import { syncReminders } from './notify';
+import { syncPip } from './pipSync';
 import { startSurfaceSync, stopSurfaceSync, syncSurfacesNow } from './surfaceSync';
 import { syncSurfaces } from './surfaces';
 import type { Base } from './visibleDashboard';
@@ -190,4 +193,31 @@ test('REQ-363 · (T2) 원장에 시작을 적으면 표면을 그 시작 시각�
   const off = reminders.mock.calls.at(-1)![0] as Dashboard;
   expect(off).toMatchObject({ hasActiveSession: false, activeStartedAt: null });
   expect(mockInstances).toHaveLength(0); // 활동이 끝났다
+});
+
+// ── PiP 창(설계 2026-12-20 T5) — 창은 위젯 · LA와 같은 판 · 같은 값 · 같은 시각으로 맞춘다 ──
+test('PiP REQ-01 · 한 판마다 syncPip을 같은 대시보드 · 같은 시각으로 부른다(iOS) · iOS 밖에선 부르지 않는다', async () => {
+  const pip = (syncPip as jest.Mock).mockClear();
+  await setBase(baseOf(dash(12 * 60)));
+  await syncSurfacesNow();
+  expect(pip).toHaveBeenCalledTimes(1);
+  const [d, t] = pip.mock.calls[0];
+  expect(d.todayReadSeconds).toBe(12 * 60);
+  // 위젯에 넘긴 값 · 시각과 같다 — 창 숫자와 위젯 숫자가 다른 판에서 갈리지 않게
+  expect(reminders.mock.calls[0][0]).toBe(d);
+  expect(reminders.mock.calls[0][1].getTime()).toBe(t);
+  jest.replaceProperty(Platform, 'OS', 'android');
+  pip.mockClear();
+  await syncSurfacesNow();
+  expect(pip).toHaveBeenCalledTimes(0);
+});
+
+test('PiP REQ-01 · syncSurfaces가 던져도 syncPip은 불린다(먼저 부른다)', async () => {
+  const pip = (syncPip as jest.Mock).mockClear();
+  token.mockRejectedValue(new Error('locked')); // 잠긴 기기 — 키체인 읽기가 던진다
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await setBase(baseOf(dash(5 * 60)));
+  await syncSurfacesNow();
+  expect(timeline).toHaveBeenCalledTimes(0); // 그 판의 위젯은 빠졌다
+  expect(pip).toHaveBeenCalledTimes(1);
 });
