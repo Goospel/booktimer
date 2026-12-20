@@ -31,11 +31,14 @@
 #                   every entry keeps the hook timeout (tests 1800 · bundle 600 -- a missing one = harness
 #                   default, shorter than the gate budget, and a hook timeout fails OPEN: T-235)
 #   [REQ-25 npm]    block-npm-over-junction: one entry, no `if`, args unchanged
-#   [ctrl]          every one of the 10 test files reached the wrapper; capture saw denies for all 8 hooks
+#   [ctrl]          every one of the 10 test files reached the wrapper; one fixed deny sent the
+#                   `env VAR=x timeout N powershell.exe` way is captured; capture saw denies for all 8 hooks
 #                   incl. a literal from test-block-main-push; a fixture filter `Bash(*COMMIT*)` IS reported
 #                   as missing (the checker can fail)
 # Run from the repo root. Heavy (it reruns 10 hook test files, ~9-10 min): run it alone. The Bash tool moves
-# a command to the background after 180 s -- give it run_in_background and wait for the notification.
+# a command to the background after 180 s. Main session: run_in_background and wait for the notification.
+# Subagent: a background task never wakes you -- start it detached with output to a file and poll that file
+# in short foreground waits (under 180 s each) until the last line is the exit summary.
 
 SETTINGS="${SETTINGS:-.claude/settings.json}"   # overridable: run against a mutated copy
 TESTS_DIR="${TESTS_DIR:-.claude/hooks/tests}"
@@ -94,6 +97,13 @@ for t in $HOOK_TESTS; do
     REQ25_TAG="$t" bash "$TESTS_DIR/$t.sh" < /dev/null > /dev/null 2>&1
     echo "    (ran $t.sh: exit $? · hooked calls $(grep -cx "$t" "$CALLS"))"
 done
+# fixed ctrl: one known deny sent the `env VAR=x timeout N powershell.exe` way must reach the capture.
+# Per-file counts cannot see a test file whose calls only PARTLY bypass the wrapper (review 2 of PR #1520).
+CTRL_LOG=$(mktemp); TMPS+=("$CTRL_LOG")
+CTRL_JSON=$(printf '{"tool_input":{"command":"git push origin main"},"cwd":"%s"}' "$(cygpath -w "$PWD" | sed 's/\\/\\\\/g')")
+printf '%s' "$CTRL_JSON" | REQ25_LOG="$(cygpath -w "$CTRL_LOG")" REQ25_TAG=ctrl-env \
+    env REQ25_CTRL=1 timeout 60 powershell.exe -NoProfile -File .claude/hooks/block-main-push.ps1 >/dev/null 2>&1
+ctrl_env="rc=$? logged=$(grep -c '"hook":"block-main-push"' "$CTRL_LOG")"
 unset -f powershell.exe timeout env
 reached=0; for t in $HOOK_TESTS; do grep -qx "$t" "$CALLS" && reached=$((reached+1)); done
 
@@ -141,7 +151,7 @@ for (const hook of Object.keys(HOOK8)) {
     if (JSON.stringify(want) !== JSON.stringify(got)) out.push(`FORM ${hook} ${tool} if: want ${JSON.stringify(want)} got ${JSON.stringify(got)}`);
   }
   for (const e of es) {
-    if (TIMEOUT[hook] !== undefined && e.h.timeout !== TIMEOUT[hook]) out.push(`FORM ${hook} ${e.h.if}: timeout want ${TIMEOUT[hook]} got ${e.h.timeout}`);
+    if (TIMEOUT[hook] !== undefined && e.h.timeout !== TIMEOUT[hook]) out.push(`FORM ${hook} ${e.h.if}: timeout want ${TIMEOUT[hook]} got ${JSON.stringify(e.h.timeout)}`);
     const a = e.h.args, tail = e.h.if && e.h.if.startsWith('Bash(') ? 'bash' : 'ps';
     if (e.h.if === undefined) out.push(`FORM ${hook} entry without if`);
     else if (e.h.command !== 'powershell.exe' || a.length !== 5 || a[0] !== '-NoProfile' || a[3] !== '-Via' || !String(a[4]).startsWith(tail))
@@ -164,6 +174,7 @@ res=$(node "$(cygpath -w "$EVAL")" "$(cygpath -w "$SETTINGS")" "$(cygpath -w "$L
 printf '%s\n' "$res" | grep -E '^(DENY|MISS|LSFIRE|FORM|NPM)' | head -60 | sed 's/^/    /'
 
 check "[ctrl] all 10 hook test files reached the wrapper (none bypassed the capture)" 10 "$reached"
+check "[ctrl] a deny sent as 'env VAR=x timeout N powershell.exe' is captured (env wrapper in place)" "rc=2 logged=1" "$ctrl_env"
 nz=0; for h in $HOOK8; do n=$(printf '%s\n' "$res" | sed -n "s/^DENY $h //p"); [ "${n:-0}" -gt 0 ] 2>/dev/null && nz=$((nz+1)); done
 check "[ctrl] capture saw deny inputs for all 8 hooks" 8 "$nz"
 check "[ctrl] capture holds the literal 'git push origin main' from test-block-main-push" yes "$(printf '%s\n' "$res" | sed -n 's/^LIT //p')"
