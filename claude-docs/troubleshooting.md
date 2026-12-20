@@ -17,7 +17,7 @@
 
 2026-09-25 단일 파일(810KB · T-001~T-256, 결번 T-024·T-025·T-026)을 분할했다. 이관 항목은 frontmatter `legacy:`로 표시되어 4필드 검사를 면제받는다(원문 그대로 — 헤딩형 126 · 표 행형 127). 옛 「🔁 재발·승격 트래커」 표는 [troubleshooting-tracker.md](troubleshooting-tracker.md)에 **동결** — 이후 회차는 각 T 파일 끝의 `- **N회차**` 줄, 승격은 `promoted:`/`guard:`. 변환 스크립트: `scripts/migrate-troubleshooting-split.ps1`.
 
-2026-12-20 정리: 닫힌 항목 51개(`guard:` 32 · `promoted:` 19)는 [guards.md](guards.md) 행이 됐고, 그 파일들과 열림·1회차 이하 214개는 `git mv`로 `troubleshooting/archive/`에 옮겼다(이름만 바뀜 — 코드 주석의 `T-###`는 그대로 풀린다). 목차에는 열림이고 2회차 이상이거나 60일 안에 생긴 항목만 남는다. 설계: `~/.claude/docs/2026-12-17-slim-guards-design.md` §5.5.
+2026-12-20 정리: 닫힌 항목 51개(`guard:` 32 · `promoted:` 19)는 [guards.md](guards.md) 행이 됐고, 그 파일들과 열림·1회차 이하 214개는 `git mv`로 `troubleshooting/archive/`에 옮겼다(이름만 바뀜 — 코드 주석의 `T-###`는 그대로 풀린다). 목차에는 열림이고 2회차 이상이거나 60일 안에 생긴 항목만 남겼다(1회 정리 — 이후 자동으로 옮기지 않는다). 설계: `~/.claude/docs/2026-12-17-slim-guards-design.md` §5.5.
 
 ## 항목 목차 (자동 생성 — 직접 편집 금지)
 
