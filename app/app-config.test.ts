@@ -97,9 +97,9 @@ test('REQ-103 · iPad를 지원하고 전체 화면을 강제하지 않으며 iP
   expect(c.orientation).toBe('portrait');
 });
 
-test('REQ-188 · REQ-192 · REQ-634 · 응원 REQ-16 · version은 1.4.0이고 지문 잠금 파일의 version과 같다', () => {
-  expect(configWith(undefined).version).toBe('1.4.0');
-  expect(require('./fingerprint.lock.json').version).toBe('1.4.0');
+test('REQ-188 · REQ-192 · REQ-634 · 응원 REQ-16 · PiP REQ-16 · version은 1.3.5이고 지문 잠금 파일의 version과 같다', () => {
+  expect(configWith(undefined).version).toBe('1.3.5');
+  expect(require('./fingerprint.lock.json').version).toBe('1.3.5');
 });
 
 // ── 여백 말로 쓰기 1단계 네이티브(U1b · 1.3.1) ──
@@ -491,4 +491,75 @@ test('REQ-161 · eas.json — development 프로필만 APP_VARIANT=development, 
   for (const [name, p] of Object.entries(build)) {
     if (name !== 'development' && name !== 'production') expect([name, p.env?.APP_VARIANT]).toEqual([name, undefined]);
   }
+});
+
+// ── PiP 창(설계 2026-12-20 §5.3 · §5.7) — 네이티브 모듈 pip. Swift는 이 PC에서 컴파일하지 못한다(EAS 빌드 · 기기가 잰다) ──
+describe('PiP (설계 2026-12-20)', () => {
+  const dir = join(__dirname, 'modules/pip');
+  const SWIFT = ['ios/PipModule.swift', 'ios/PipController.swift', 'ios/PipRenderer.swift'];
+  const swiftSrc = () => SWIFT.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  /** Swift 소스에 따옴표째 없는 신호 이름 — 이름이 갈리면 JS 판정(pipDropReason)이 조용히 0이 된다 */
+  const missingSignals = (names: readonly string[], src: string) => names.filter((n) => !src.includes(`"${n}"`));
+  /** 사설 API — KVC controlsStyle(심사 2.5.1). 주석도 본다(남긴 흔적도 잡는다) */
+  const privateApi = (src: string) => (src.match(/controlsStyle/g) ?? []).length;
+
+  test('PiP REQ-16 · 두 변형 모두 ios.infoPlist.UIBackgroundModes가 정확히 [\'audio\']다', () => {
+    for (const v of [undefined, 'development']) {
+      expect([v ?? 'production', configWith(v).ios?.infoPlist?.UIBackgroundModes]).toEqual([v ?? 'production', ['audio']]);
+    }
+  });
+
+  test('PiP REQ-16 · pip 모듈 이름 · 설정 · podspec · JS 표면이 같고 ios/ 줄끝이 LF다', () => {
+    expect(JSON.parse(readFileSync(join(dir, 'expo-module.config.json'), 'utf8'))).toEqual({
+      platforms: ['apple'],
+      apple: { modules: ['PipModule'] },
+    });
+    const src = swiftSrc();
+    for (const lit of [
+      'public final class PipModule: Module',
+      'Name("Pip")',
+      'Events("onToggle", "onRestore", "onState")',
+      'Function("isSupported")',
+      'AsyncFunction("configure")',
+      'AsyncFunction("update")',
+      'AsyncFunction("reassertAudio")',
+      '}.runOnQueue(.main)',
+      'OnDestroy',
+      'canStartPictureInPictureAutomaticallyFromInline',
+      'restoreUserInterfaceForPictureInPictureStop',
+      'pictureInPictureControllerShouldProhibitBackgroundAudioPlayback',
+      'isPictureInPictureSuspended',
+      '.mixWithOthers',
+      'interruptionNotification',
+      'didBecomeActiveNotification',
+      'protectedDataWillBecomeUnavailableNotification',
+      'invalidatePlaybackState()',
+      'scaleBy(x: 1, y: -1)', // Quartz 원점은 왼쪽 아래 — 빠지면 글이 뒤집힌다(설계 §5.3 검토 #14)
+    ]) {
+      expect([lit, src.includes(lit)]).toEqual([lit, true]);
+    }
+    const ts = readFileSync(join(dir, 'index.ts'), 'utf8');
+    for (const lit of ["requireOptionalNativeModule<NativePip>('Pip')", "'onToggle'", "'onRestore'", "'onState'"]) {
+      expect([lit, ts.includes(lit)]).toEqual([lit, true]);
+    }
+    const pod = readFileSync(join(dir, 'ios/Pip.podspec'), 'utf8');
+    expect(pod).toMatch(/s\.name\s*=\s*'Pip'/);
+    expect(pod).toMatch(/s\.platforms\s*=\s*\{ :ios => '17\.0' \}/);
+    expect(pod).toMatch(/s\.swift_version\s*=\s*'5\.9'/);
+    // ios/ 폴더는 지문 dir 원천(바이트째) — CR 바이트가 있으면 Windows 로컬 지문이 CI와 갈린다
+    for (const f of [...SWIFT, 'ios/Pip.podspec']) expect([f, readFileSync(join(dir, f)).includes(0x0d)]).toEqual([f, false]);
+  });
+
+  test('PiP REQ-16 · 신호 이름 표(PIP_SIGNALS)의 글자가 모두 Swift 소스에 따옴표째 있다 — 빠진 이름은 잡힌다', () => {
+    const { PIP_SIGNALS } = require('./src/lib/pip') as typeof import('./src/lib/pip');
+    const src = swiftSrc();
+    expect(missingSignals(PIP_SIGNALS, src)).toEqual([]);
+    // 양성 대조 — 표에 없는 이름은 같은 검사기가 잡는다
+    expect(missingSignals([...PIP_SIGNALS, 'no-such-signal'], src)).toEqual(['no-such-signal']);
+  });
+
+  test('PiP REQ-16 · 사설 API controlsStyle이 ios/ 소스에 없다 — 심은 줄은 잡힌다', () => {
+    expect(privateApi(swiftSrc())).toBe(0);
+    expect(privateApi('controller.setValue(1, forKey: "controlsStyle")')).toBe(1); // 양성 대조
+  });
 });

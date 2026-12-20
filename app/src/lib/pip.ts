@@ -1,0 +1,181 @@
+// PiP 창 값 · 판정(설계 2026-12-20 §5.2). 순수 함수만 — 네이티브(modules/pip)는 그리기 · 시계 · 신호만 하고 판정하지 않는다.
+// 판정 규칙(누름 버리기 · 돌아가기 가르기 · 실험 설정)은 여기만 고치면 된다 — 네이티브 빌드 없이 OTA로.
+import type { NativeOptions } from '../../modules/pip';
+import type { Dashboard } from '../api/types';
+import { durationLabel } from './format';
+import { nextMidnightOf, SESSION_CAP_MS } from './goalProgress';
+import { noteHref } from './marginSave';
+import type { MeasureMode } from './measureLedger';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface PipFrame {
+  mode: MeasureMode;
+  /** 돌아가기 · ▶ 대상(네이티브엔 안 보냄) */
+  bookId: number | null;
+  /** ▶ 다시 시작에 넘김(네이티브엔 안 보냄) */
+  bookTitle: string | null;
+  /** 창 첫 줄 — 독서 = 책 제목(없으면 ''), 공부 = 늘 ''(결정 5 — 시간만) */
+  title: string;
+  footer: string;
+  running: boolean;
+  /** 시계 = base + max(0, floor((min(t, cap) − origin) / 1000)) */
+  baseSeconds: number;
+  originMs: number;
+  capMs: number;
+  /** > 0 이면 막대(독서만) */
+  goalSeconds: number;
+}
+
+/** 네이티브 신호 이름 — Swift 소스에 따옴표째 같은 글자가 있어야 한다(PiP REQ-16 시험). 뜻은 설계 §5.3 신호 표 */
+export const PIP_SIGNALS = ['possible-on', 'possible-off', 'suspended-on', 'suspended-off', 'will-start', 'started', 'failed',
+  'will-stop', 'stopped', 'restore', 'stop-call', 'set-playing-on', 'set-playing-off', 'resign', 'background', 'foreground',
+  'active', 'protected-off', 'protected-on', 'interrupt-began', 'interrupt-ended', 'audio-failed', 'prohibit-asked'] as const;
+export type PipSignal = (typeof PIP_SIGNALS)[number];
+/** 신호 → 마지막으로 찍힌 시각(ms) */
+export type PipMarks = Readonly<Partial<Record<string, number>>>;
+export interface PipPolicy {
+  deferMs: number;
+  preMs: number;
+  cancel: readonly string[];
+}
+/** 이보다 늦게 도착한 누름은 버린다(잠든 JS가 늦게 받은 ‖가 앱을 연 시각으로 정지하지 않게 — REQ-13) */
+export const PIP_STALE_MS = 10_000;
+// 잠정 기본값 — 스파이크(U-561 · U-562 · U-564 · U-565 · U-568) 뒤 확정한다(설계 §7 게이트)
+export const PIP_POLICY: PipPolicy = { deferMs: 1500, preMs: 1000, cancel: ['will-stop', 'stopped', 'suspended-on', 'protected-off', 'interrupt-began'] };
+// 잠정 기본값 — 스파이크(U-561 · U-562 · U-566 · U-568 · U-569) 뒤 확정한다
+export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false };
+
+/** 시작 시각(ms) — 못 읽으면 null(그 모드는 재지 않는 것으로 본다) */
+function startOf(open: boolean | undefined, startedAt: string | null | undefined): number | null {
+  if (!open || !startedAt) return null;
+  const t = Date.parse(startedAt);
+  return Number.isFinite(t) ? t : null;
+}
+
+/** 지금 창 값 — 독서가 먼저(widgetPayload와 같은 순서). 아무것도 안 재면 앞 창을 「멈춤」으로 잇고, 앞 창도 없으면 null */
+export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipFrame | null {
+  const midnight = nextMidnightOf(now);
+  const goalTail = (goal: number) => (goal > 0 ? ` · 목표 ${durationLabel(goal)}` : '');
+  const reading = startOf(d.hasActiveSession, d.activeStartedAt);
+  if (reading !== null) {
+    const goal = d.todayGoalSeconds;
+    return {
+      mode: 'reading',
+      bookId: d.activeBook?.id ?? null,
+      bookTitle: d.activeBook?.title ?? null,
+      title: d.activeBookTitle ?? '',
+      footer: `읽는 중 · 오늘${goalTail(goal)}`,
+      running: true,
+      baseSeconds: d.todayReadSeconds,
+      originMs: Math.max(reading, midnight - DAY_MS),
+      capMs: Math.min(reading + SESSION_CAP_MS, midnight),
+      goalSeconds: goal,
+    };
+  }
+  const study = startOf(d.study?.hasActiveSession, d.study?.activeStartedAt);
+  if (study !== null) {
+    return {
+      mode: 'study',
+      bookId: d.study.activeBook?.id ?? null,
+      bookTitle: d.study.activeBook?.title ?? null,
+      title: '',
+      footer: '공부 중',
+      running: true,
+      baseSeconds: 0,
+      originMs: study,
+      capMs: study + SESSION_CAP_MS,
+      goalSeconds: 0,
+    };
+  }
+  if (!last) return null;
+  // shortcut: 멈춘 공부 창의 굳힌 값은 멈춤을 안 「판」의 시각으로 센다(창 ‖면 판정 미룸만큼 더) — 기록은 누른 시각이라 화면 숫자만 다르다
+  if (last.mode === 'study') return { ...last, footer: '멈춤', running: false, baseSeconds: pipSeconds(last, Math.min(now, last.capMs)), originMs: now, capMs: now };
+  const goal = d.todayGoalSeconds;
+  return { ...last, footer: `멈춤 · 오늘${goalTail(goal)}`, running: false, baseSeconds: d.todayReadSeconds, originMs: now, capMs: now, goalSeconds: goal };
+}
+
+/** 창 시계(초) — Swift PipValues.seconds와 같은 셈 */
+export function pipSeconds(f: PipFrame, t: number): number {
+  return f.baseSeconds + Math.max(0, Math.floor((Math.min(t, f.capMs) - f.originMs) / 1000));
+}
+
+/** 다시 맞출 시각 — 흐르는 창은 cap + 1초(독서 cap엔 자정이 들어 있다), 이미 지났으면 null(되풀이 0). 멈춘 창은 다음 자정 + 1초 */
+export function pipResyncAt(f: PipFrame, now: number): number | null {
+  if (!f.running) return nextMidnightOf(now) + 1000;
+  const t = f.capMs + 1000;
+  return t > now ? t : null;
+}
+
+/** 창 단추 누름 → 할 일. 사람이 누른 것인지는 pipDropReason이 따로 가른다 */
+export function pipToggle(f: PipFrame | null, playing: boolean, at: number, now: number): 'start' | 'stop' | null {
+  if (!f || now - at > PIP_STALE_MS) return null;
+  if (playing && !f.running) return 'start';
+  if (!playing && f.running) return 'stop';
+  return null;
+}
+
+/** 시스템이 부른 누름인가 — 끼어들기 중이었거나 누른 시각 앞 preMs ~ 뒤 deferMs에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것) */
+export function pipDropReason(at: number, marks: PipMarks, p: PipPolicy): string | null {
+  const began = marks['interrupt-began'];
+  const ended = marks['interrupt-ended'];
+  if (began !== undefined && began <= at && !(ended !== undefined && ended >= began && ended <= at)) return 'interrupted';
+  for (const s of p.cancel) {
+    const t = marks[s];
+    if (t !== undefined && t >= at - p.preMs && t <= at + p.deferMs) return s;
+  }
+  return null;
+}
+
+/** 돌아가기 → 열 주소. 앱이 이미 앞(active)이면 아이콘 · 전환기로 직접 돌아온 것이라 null(잠정 — U-564가 정한다). 공부는 PR-1에선 앱만 연다 */
+export function pipRestore(f: PipFrame | null, ev: { appState: string; at: number }): string | null {
+  if (!f || ev.appState === 'active') return null;
+  return f.mode === 'reading' ? noteHref(f.bookId) : null;
+}
+
+/** 맨 위가 여백 화면이면 바꿔 끼운다(쌓지 않는다 — REQ-07) */
+export function restoreNav(href: string | null, pathname: string): { method: 'replace' | 'push'; href: string } | null {
+  if (href === null) return null;
+  return { method: pathname.startsWith('/margin/') ? 'replace' : 'push', href };
+}
+
+/** 증거 로그 — since 이후 신호를 시각 순(같으면 이름 순)으로 쉼표 연결 */
+export function pipOrder(marks: PipMarks, since: number): string {
+  return Object.entries(marks)
+    .filter((e): e is [string, number] => e[1] !== undefined && e[1] >= since)
+    .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([k]) => k)
+    .join(',');
+}
+
+const BOOL_KEYS = ['back', 'mix', 'silent', 'linear', 'live', 'tb', 'prohibit'] as const;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const num = (v: string) => (/^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null);
+
+/** 실험 설정 — 개발 빌드에서만 EXPO_PUBLIC_PIP('back=0,size=2,defer=3000')를 읽는다. 모르는 키 · 깨진 값은 버리고 범위로 자른다 */
+export function pipOptions(raw: string | undefined, dev: boolean): { native: NativeOptions; policy: PipPolicy } {
+  const native: NativeOptions = { ...PIP_NATIVE_DEFAULTS };
+  const policy: PipPolicy = { ...PIP_POLICY };
+  if (!dev || !raw) return { native, policy };
+  for (const pair of raw.split(',')) {
+    const i = pair.indexOf('=');
+    if (i < 0) continue;
+    const k = pair.slice(0, i).trim();
+    const v = pair.slice(i + 1).trim();
+    if ((BOOL_KEYS as readonly string[]).includes(k)) {
+      if (v === '1' || v === '0') native[k as (typeof BOOL_KEYS)[number]] = v === '1';
+    } else if (k === 'cancel') {
+      const names = v.split('+').filter(Boolean);
+      const known = names.filter((n) => (PIP_SIGNALS as readonly string[]).includes(n));
+      if (names.length === 0 || known.length > 0) policy.cancel = known;
+    } else {
+      const n = num(v);
+      if (n === null) continue;
+      if (k === 'size') native.size = clamp(n, 1, 200);
+      else if (k === 'alpha') native.alpha = clamp(n, 0, 1);
+      else if (k === 'defer') policy.deferMs = clamp(n, 0, 15000);
+      else if (k === 'pre') policy.preMs = clamp(n, 0, 15000);
+    }
+  }
+  return { native, policy };
+}
