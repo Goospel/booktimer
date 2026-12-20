@@ -11,6 +11,7 @@ struct PipValues {
   let mode: String
   let title: String
   let footer: String
+  let goalLabel: String
   let running: Bool
   let baseSeconds: Double
   let originMs: Double
@@ -21,6 +22,7 @@ struct PipValues {
     mode = f.mode
     title = f.title
     footer = f.footer
+    goalLabel = f.goalLabel
     running = f.running
     baseSeconds = f.baseSeconds
     originMs = f.originMs

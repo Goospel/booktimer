@@ -27,6 +27,7 @@ const toNative = (f: PipFrame): NativeFrame => ({
   mode: f.mode,
   title: f.title,
   footer: f.footer,
+  goalLabel: f.goalLabel,
   running: f.running,
   baseSeconds: f.baseSeconds,
   originMs: f.originMs,

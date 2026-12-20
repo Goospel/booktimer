@@ -17,7 +17,10 @@ export interface PipFrame {
   bookTitle: string | null;
   /** 창 첫 줄 — 독서 = 책 제목(없으면 ''), 공부 = 늘 ''(결정 5 — 시간만) */
   title: string;
+  /** 상태 글 — 「읽는 중 · 오늘」 · 「멈춤 · 오늘」 · 「공부 중」 · 「멈춤」 */
   footer: string;
+  /** 오른쪽 목표 글 — 「목표 30분」 · 채웠으면 「목표 30분 채움」 · 목표 없음 · 공부면 ''(시안 12-21 §6) */
+  goalLabel: string;
   running: boolean;
   /** 시계 = base + max(0, floor((min(t, cap) − origin) / 1000)) */
   baseSeconds: number;
@@ -58,22 +61,24 @@ function startOf(open: boolean | undefined, startedAt: string | null | undefined
 /** 지금 창 값 — 독서가 먼저(widgetPayload와 같은 순서). 아무것도 안 재면 앞 창을 「멈춤」으로 잇고, 앞 창도 없으면 null */
 export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipFrame | null {
   const midnight = nextMidnightOf(now);
-  const goalTail = (goal: number) => (goal > 0 ? ` · 목표 ${durationLabel(goal)}` : '');
+  const goalLabel = (goal: number, seconds: number) => (goal > 0 ? `목표 ${durationLabel(goal)}${seconds >= goal ? ' 채움' : ''}` : '');
   const reading = startOf(d.hasActiveSession, d.activeStartedAt);
   if (reading !== null) {
     const goal = d.todayGoalSeconds;
-    return {
+    const f: PipFrame = {
       mode: 'reading',
       bookId: d.activeBook?.id ?? null,
       bookTitle: d.activeBook?.title ?? null,
       title: d.activeBookTitle ?? '',
-      footer: `읽는 중 · 오늘${goalTail(goal)}`,
+      footer: '읽는 중 · 오늘',
+      goalLabel: '',
       running: true,
       baseSeconds: d.todayReadSeconds,
       originMs: Math.max(reading, midnight - DAY_MS),
       capMs: Math.min(reading + SESSION_CAP_MS, midnight),
       goalSeconds: goal,
     };
+    return { ...f, goalLabel: goalLabel(goal, pipSeconds(f, now)) };
   }
   const study = startOf(d.study?.hasActiveSession, d.study?.activeStartedAt);
   if (study !== null) {
@@ -83,6 +88,7 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
       bookTitle: d.study.activeBook?.title ?? null,
       title: '',
       footer: '공부 중',
+      goalLabel: '',
       running: true,
       baseSeconds: 0,
       originMs: study,
@@ -94,7 +100,7 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
   // shortcut: 멈춘 공부 창의 굳힌 값은 멈춤을 안 「판」의 시각으로 센다(창 ‖면 판정 미룸만큼 더) — 기록은 누른 시각이라 화면 숫자만 다르다
   if (last.mode === 'study') return { ...last, footer: '멈춤', running: false, baseSeconds: pipSeconds(last, Math.min(now, last.capMs)), originMs: now, capMs: now };
   const goal = d.todayGoalSeconds;
-  return { ...last, footer: `멈춤 · 오늘${goalTail(goal)}`, running: false, baseSeconds: d.todayReadSeconds, originMs: now, capMs: now, goalSeconds: goal };
+  return { ...last, footer: '멈춤 · 오늘', goalLabel: goalLabel(goal, d.todayReadSeconds), running: false, baseSeconds: d.todayReadSeconds, originMs: now, capMs: now, goalSeconds: goal };
 }
 
 /** 창 시계(초) — Swift PipValues.seconds와 같은 셈 */
@@ -102,10 +108,15 @@ export function pipSeconds(f: PipFrame, t: number): number {
   return f.baseSeconds + Math.max(0, Math.floor((Math.min(t, f.capMs) - f.originMs) / 1000));
 }
 
-/** 다시 맞출 시각 — 흐르는 창은 cap + 1초(독서 cap엔 자정이 들어 있다), 이미 지났으면 null(되풀이 0). 멈춘 창은 다음 자정 + 1초 */
+/**
+ * 다시 맞출 시각 — 흐르는 창은 cap + 1초(독서 cap엔 자정이 들어 있다), 이미 지났으면 null(되풀이 0). 멈춘 창은 다음 자정 + 1초.
+ * 흐르는 창이 그보다 먼저 목표를 채우면 그 순간(목표 글을 「채움」으로 — 글 조립은 JS 몫이라 네이티브는 모른다)
+ */
 export function pipResyncAt(f: PipFrame, now: number): number | null {
   if (!f.running) return nextMidnightOf(now) + 1000;
   const t = f.capMs + 1000;
+  const goalAt = f.originMs + (f.goalSeconds - f.baseSeconds) * 1000;
+  if (f.goalSeconds > 0 && goalAt > now && goalAt < t) return goalAt;
   return t > now ? t : null;
 }
 

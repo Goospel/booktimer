@@ -541,6 +541,11 @@ describe('PiP (설계 2026-12-20)', () => {
       'self.prohibitAsked = false',
       // 신뢰 경계 — NaN · 무한대가 Int(Double)에서 앱을 죽이지 않게
       'allSatisfy(\\.isFinite)',
+      // 창 시안(12-21) — 목표 글은 JS가 조립해 넘기고, 램프 한 점 · 시계는 아래 띠 자리 고정
+      '@Field var goalLabel: String',
+      'fillEllipse(in: CGRect(x: 72, y: 283, width: 28, height: 28))',
+      'red: 0xF1 / 255, green: 0x83 / 255, blue: 0x36 / 255', // signal — 재는 중 램프에만
+      'baseline: 664',
     ]) {
       expect([lit, src.includes(lit)]).toEqual([lit, true]);
     }

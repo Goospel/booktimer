@@ -7,6 +7,8 @@ export interface NativeFrame {
   mode: 'reading' | 'study';
   title: string;
   footer: string;
+  /** 오른쪽 목표 글(JS가 조립 — 비면 안 그린다) */
+  goalLabel: string;
   running: boolean;
   baseSeconds: number;
   originMs: number;

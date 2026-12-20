@@ -8,6 +8,7 @@ struct PipFrame: Record {
   @Field var mode: String = "reading"
   @Field var title: String = ""
   @Field var footer: String = ""
+  @Field var goalLabel: String = ""
   @Field var running: Bool = false
   @Field var baseSeconds: Double = 0
   @Field var originMs: Double = 0

@@ -69,6 +69,7 @@ const readingFrame = (start = T - 60_000): PipFrame => ({
   bookTitle: '데미안',
   title: '데미안',
   footer: '읽는 중 · 오늘',
+  goalLabel: '',
   running: true,
   baseSeconds: 600,
   originMs: start,
@@ -156,14 +157,16 @@ test('PiP REQ-01 · syncPip은 처음 한 번만 configure(네이티브 설정�
   expect(mockNative!.update).toHaveBeenLastCalledWith({
     mode: 'reading',
     title: '데미안',
-    footer: '읽는 중 · 오늘 · 목표 1시간',
+    footer: '읽는 중 · 오늘',
+    goalLabel: '목표 1시간',
     running: true,
     baseSeconds: 600,
     originMs: start,
     capMs: midnight,
     goalSeconds: 3600,
   }); // bookId · bookTitle은 네이티브에 보내지 않는다
-  jest.advanceTimersByTime(midnight + 1000 - T - 1);
+  const goalAt = start + (3600 - 600) * 1000; // 목표를 채우는 순간 「채움」으로 다시 맞춘다
+  jest.advanceTimersByTime(goalAt - T - 1);
   expect(resync).not.toHaveBeenCalled();
   jest.advanceTimersByTime(1);
   expect(resync).toHaveBeenCalledTimes(1); // 두 번 맞췄어도 타이머는 하나
