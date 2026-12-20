@@ -185,10 +185,6 @@ export function noteScreen(d: {
   async function saveNow(): Promise<NoteSaveResult | null> {
     cancelSave?.();
     cancelSave = null;
-    if (state.kind === 'conflict') {
-      void conflict(); // 「다시 고르기」 — 사용자가 누를 때만 다시 묻는다
-      return null;
-    }
     const s = nextSaveState(state, { type: 'flush' });
     if (s.kind !== 'saving') return null;
     set(s);
@@ -335,6 +331,10 @@ export function noteScreen(d: {
       }
     },
     saveNow: async (): Promise<void> => void (await saveNow()),
+    /** 「다시 고르기」 단추만 — 자동저장 · 백그라운드 · 장 바꾸기의 저장은 충돌을 다시 묻지 않는다(지금 장이 아닌 창이 뜬다 — 재리뷰) */
+    rechoose(): void {
+      if (state.kind === 'conflict') void conflict();
+    },
     /** 목록 시트를 열 때마다 다시 — 실패면 던진다(시트가 말한다) */
     async refreshRows(): Promise<StudyNoteRow[]> {
       rows = (await d.api.list(d.bookId)).notes;
@@ -353,7 +353,9 @@ export function noteScreen(d: {
       d.commitNow();
       cancelSave?.();
       cancelSave = null;
-      if (nextSaveState(state, { type: 'flush' }).kind === 'saving') noteLeaving.add(d.ns.save());
+      const p = d.ns.page();
+      // 새 장이면 그 칸을 쥔다 — 저장이 끝나기 전엔 다음 화면이 같은 칸을 집어 한 번 더 만들지 않게(대기 상한 5초를 넘겨도)
+      if (nextSaveState(state, { type: 'flush' }).kind === 'saving') noteLeaving.add(d.ns.save(), 'localId' in p ? p.localId : undefined);
     },
   };
 }

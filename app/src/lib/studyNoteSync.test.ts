@@ -352,6 +352,10 @@ test('필기 REQ-08 · 둘 다 남기기 = 그쪽 판을 새 필기로 먼저 �
   expect(order).toEqual(['keep']);
   expect(same).toMatchObject({ ok: true, both: false });
 
+  // both = 사본을 만들었는가 — 덮기가 gone(고르는 사이 지워짐)이어도 사본은 섰다(재리뷰 — 안내가 죽은 코드였다)
+  const gone = await keepNoteConflict('both', server, { mine: async () => ({ title: '', body: '내 글' }), create: async () => undefined, keepMine: async () => ({ kind: 'gone' as const }) });
+  expect(gone).toEqual({ ok: true, r: { kind: 'gone' }, both: true });
+
   order.length = 0;
   await keepNoteConflict('mine', server, { mine: async () => ({ title: '', body: '내 글' }), create: async () => void order.push('create'), keepMine });
   expect(order).toEqual(['keep']);

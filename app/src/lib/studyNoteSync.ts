@@ -51,10 +51,16 @@ export const notePut =
 const parse = (raw: string | null): NewStudyNoteSlot | null => (raw === null ? null : (JSON.parse(raw) as NewStudyNoteSlot));
 
 /** 그 책의 dirty 새 장 칸 중 at이 가장 큰 것(REQ-02) — 다른 책 · 다른 사람 · dirty 아닌 칸은 고르지 않는다. */
-export async function pendingNewNote(kv: KV, userId: number, bookId: number): Promise<{ localId: string; slot: NewStudyNoteSlot } | null> {
+export async function pendingNewNote(
+  kv: KV,
+  userId: number,
+  bookId: number,
+  /** 앞 화면의 떠날 때 저장이 아직 만드는 칸 — 집지 않는다 */
+  held: (localId: string) => boolean = () => false,
+): Promise<{ localId: string; slot: NewStudyNoteSlot } | null> {
   const prefix = newNoteSlotKey(userId, '');
   let best: { localId: string; slot: NewStudyNoteSlot } | null = null;
-  for (const k of (await kv.getAllKeys()).filter((x) => x.startsWith(prefix))) {
+  for (const k of (await kv.getAllKeys()).filter((x) => x.startsWith(prefix) && !held(x.slice(prefix.length)))) {
     const slot = parse(await kv.getItem(k));
     if (slot && slot.bookId === bookId && slot.dirty && (best === null || slot.at > best.slot.at)) best = { localId: k.slice(prefix.length), slot };
   }
@@ -136,14 +142,16 @@ export function studyNoteSync(d: { kv: KV; userId: number; bookId: number; api: 
         await d.api.remove(id, slot.base);
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
-          // 지우기가 가는 사이 다시 쳤다 — 그쪽 판으로 덮으면 친 글이 사라진다. 세 선택으로 묻는다(리뷰 PR 1525)
-          if (await serial(async () => javaStrip(last.body) !== '')) return { kind: 'conflict' };
           try {
             const v = await d.api.get(id);
-            const s = await sync.takeTheirs(id, noteDoc(v));
-            await serial(async () => {
-              last = { title: s.title, body: s.body };
+            // 지우기 · 그쪽 판 받기 사이에 다시 쳤으면 덮지 않고 세 선택으로 — 검사와 덮기를 한 줄 칸에서(그 사이 친 글이 끼지 않게)
+            const s = await serial(async () => {
+              if (javaStrip(last.body) !== '') return null;
+              const t = await sync.takeTheirs(id, noteDoc(v));
+              last = { title: t.title, body: t.body };
+              return t;
             });
+            if (!s) return { kind: 'conflict' };
             return { kind: 'theirs', title: s.title, body: s.body };
           } catch (g) {
             if (!isGone(g)) return failed(g);
@@ -191,7 +199,7 @@ export function studyNoteSync(d: { kv: KV; userId: number; bookId: number; api: 
     start: (p: NotePage | 'new'): Promise<{ title: string; body: string; dirty: boolean }> =>
       serial(async () => {
         if (p === 'new') {
-          const left = await pendingNewNote(d.kv, d.userId, d.bookId);
+          const left = await pendingNewNote(d.kv, d.userId, d.bookId, noteLeaving.holds);
           pg = { localId: left?.localId ?? newLocalId() };
           last = left ? { title: left.slot.title, body: left.slot.body } : { title: '', body: '' };
           return { ...last, dirty: !!left };
@@ -316,16 +324,21 @@ export async function keepNoteConflict(
     }
   }
   const r = await d.keepMine();
-  return { ok: true, r, both: copy !== null && (r.kind === 'saved' || r.kind === 'mismatch') };
+  return { ok: true, r, both: copy !== null }; // both = 사본을 만들었는가(덮기 결과와 따로)
 }
 
 /** 앞 필기 화면의 떠날 때 저장이 끝난 뒤에 다음 필기 화면이 칸을 읽는다(같은 새 장 칸을 두 화면이 만들지 않게 — PiP PR-2의 바꿔 끼우기). */
 export const noteLeaving = (() => {
   let pending: Promise<unknown> = Promise.resolve();
+  const held = new Set<string>();
   return {
-    add(p: Promise<unknown>) {
-      pending = Promise.all([pending, p.catch(() => undefined)]);
+    /** localId = 그 저장이 만드는 새 장 칸 — 끝날 때까지 start('new')가 집지 않는다 */
+    add(p: Promise<unknown>, localId?: string) {
+      if (localId) held.add(localId);
+      const done = p.catch(() => undefined).then(() => void (localId && held.delete(localId)));
+      pending = Promise.all([pending, done]);
     },
     wait: (): Promise<void> => pending.then(() => undefined),
+    holds: (localId: string): boolean => held.has(localId),
   };
 })();

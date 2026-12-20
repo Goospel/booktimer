@@ -204,7 +204,13 @@ function NoteBody({ bookId, noteId, userId }: { bookId: number; noteId: number |
                 <Txt v="foot" accessibilityLiveRegion="polite" style={{ flex: 1, color: ui.status.tone === 'error' ? color.danger : color.text2 }}>
                   {ui.status.text}
                 </Txt>
-                {ui.status.retry ? <Button kind="text" label={ui.state.kind === 'conflict' ? '다시 고르기' : '다시 저장'} onPress={() => void ctl.saveNow()} /> : null}
+                {ui.status.retry ? (
+                  ui.state.kind === 'conflict' ? (
+                    <Button kind="text" label="다시 고르기" onPress={() => ctl.rechoose()} />
+                  ) : (
+                    <Button kind="text" label="다시 저장" onPress={() => void ctl.saveNow()} />
+                  )
+                ) : null}
               </View>
             ) : null}
             <Swap on={listening} dist={SWAP.still}>

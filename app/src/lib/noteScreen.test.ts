@@ -10,7 +10,7 @@ import type { StudyNoteView } from '../api/types';
 import { spokenMarkdown } from '../studyNotes/spoken';
 import type { KV } from './draftSync';
 import { LOAD_FAIL, NOTE_GONE, NOTE_GONE_KEPT, noteScreen, type NoteUi } from './noteScreen';
-import { BOOK_GONE, type NoteApi, noteLeaving, OFFLINE, studyNoteSync } from './studyNoteSync';
+import { BOOK_GONE, BOTH_KEPT, type NoteApi, noteLeaving, OFFLINE, studyNoteSync } from './studyNoteSync';
 
 function memoryKV(): KV & { map: Map<string, string> } {
   const map = new Map<string, string>();
@@ -318,6 +318,12 @@ test.each(['mine', 'both'] as const)('필기 REQ-08 · 충돌 창에서 %s를 �
   await flush();
   expect(s.asks).toHaveLength(1);
   expect(s.kv.map.has('note:1:70')).toBe(false);
+  // 다시 치기 전에 — 저장 층의 새 장 칸만으로 상태 · 예약이 서야 한다(재리뷰 m2: 다시 치면 error가 dirty로 덮여 이 가지가 안 잠겼다)
+  expect(s.ui().state).toEqual({ kind: 'dirty' });
+  expect(s.ui().status?.tone).not.toBe('error');
+  expect(s.pending(1500)).toBe(1);
+  expect(s.ui().notice).toBe(which === 'both' ? BOTH_KEPT : null); // 사본은 만들었다
+  expect(newSlots(s.kv).map((k) => JSON.parse(s.kv.map.get(k)!).body)).toEqual(['내 글']);
   s.ctl.change(s.lastKey(), '', '내 글 더');
   await flush();
   expect(newSlots(s.kv).map((k) => JSON.parse(s.kv.map.get(k)!).body)).toEqual(['내 글 더']);
@@ -442,6 +448,9 @@ test('필기 REQ-08 · 충돌 세 선택이 판을 맞춘다 — 이 기기 것 
 test('필기 REQ-08 · 다시 충돌하면 상태 줄이 「다시 고르기」를 주고, 누르면 창을 다시 연다', async () => {
   const s = setup({ noteId: 70, api: { update: async () => Promise.reject(new ApiError(409, '판')), get: async (id) => view({ id, revision: 5 }) } });
   await opened(s);
+  s.ctl.rechoose(); // 충돌이 아니면 아무것도 묻지 않는다
+  await flush();
+  expect(s.asks).toHaveLength(0);
   s.ctl.change(s.lastKey(), '', '내 글');
   s.fire(1500);
   await flush();
@@ -449,9 +458,63 @@ test('필기 REQ-08 · 다시 충돌하면 상태 줄이 「다시 고르기」�
   expect(s.ui().state?.kind).toBe('conflict');
   expect(s.ui().status).toMatchObject({ retry: true });
   expect(s.ui().locked).toBe(false);
+  // 저절로 다시 묻지 않는다 — 자동저장 · 백그라운드 · 장 바꾸기의 저장은 충돌 상태를 건드리지 않는다(재리뷰 회귀 P1 · P3)
+  s.ctl.change(s.lastKey(), '', '내 글 더');
+  s.fire(1500);
   await s.ctl.saveNow();
+  s.ctl.appState('background');
+  await flush();
+  expect(s.asks).toHaveLength(1);
+  s.ctl.rechoose(); // 「다시 고르기」 단추만
   await flush();
   expect(s.asks).toHaveLength(2);
+});
+
+test('필기 REQ-08 · 충돌 상태에서 다른 장을 열면 앞 장 창을 띄우지 않고, 앞 장 칸은 dirty로 남는다(재리뷰 회귀 P1)', async () => {
+  const s = setup({
+    noteId: 70,
+    api: {
+      update: async (id, b) => (id === 70 ? Promise.reject(new ApiError(409, '판')) : view({ id, body: b.body, revision: b.revision + 1 })),
+      get: async (id) => view({ id, body: id === 71 ? '71 글' : '서버 글', revision: 5 }),
+    },
+  });
+  await opened(s);
+  s.ctl.change(s.lastKey(), '', '내 글');
+  s.fire(1500);
+  await flush();
+  expect(s.ui().state?.kind).toBe('conflict');
+  const sw = s.ctl.open({ id: 71 });
+  await flush();
+  s.ctl.locked();
+  await sw;
+  await flush();
+  expect(s.asks).toHaveLength(1);
+  expect(s.ui().page).toEqual({ id: 71 });
+  expect(s.loads[s.loads.length - 1].slice(1)).toEqual(['', '71 글']);
+  expect(JSON.parse(s.kv.map.get('note:1:70')!)).toMatchObject({ body: '내 글', dirty: true });
+});
+
+test('필기 REQ-07 · 지우기 409 뒤 그쪽 판을 받는 사이 친 글이 있어도 덮지 않고 세 선택을 묻는다(재리뷰 P4)', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let gets = 0;
+  const s = setup({
+    noteId: 70,
+    api: {
+      remove: async () => Promise.reject(new ApiError(409, '판')),
+      get: async (id) => (++gets === 2 && (await gate), view({ id, body: gets > 1 ? '웹 판' : '서버 글', revision: gets > 1 ? 5 : 1 })),
+    },
+  });
+  await opened(s);
+  s.ctl.change(s.lastKey(), '', '');
+  s.fire(1500);
+  await flush(); // 둘째 get에서 선다
+  expect(gets).toBe(2);
+  expect(s.ctl.change(s.lastKey(), '', '409 뒤 친 글')).toBe('edit');
+  release();
+  await flush();
+  expect(s.asks).toHaveLength(1);
+  expect(s.sent('update')).toEqual([['update', 70, { title: '', body: '409 뒤 친 글', revision: 5, imageAware: true }]]);
 });
 
 test('필기 REQ-07 · 지우기가 가는 사이 친 글이 있으면 409에 그쪽 판으로 덮지 않고 세 선택을 묻는다', async () => {
@@ -540,4 +603,32 @@ test('필기 REQ-06 · 다음 필기 화면은 앞 화면의 떠날 때 저장 �
   expect(d.sent('list')).toHaveLength(1);
   unhang(); // 뒤 시험의 noteLeaving을 비운다
   await noteLeaving.wait();
+});
+
+test('필기 REQ-06 · 앞 화면의 새 장 만들기가 5초 넘게 걸려도 다음 화면은 그 새 장 칸을 집지 않는다 — 같은 글이 두 장이 되지 않는다(재리뷰 P5)', async () => {
+  let unhang!: () => void;
+  let n = 80;
+  const make = (b: { title: string; body: string }) => view({ id: ++n, title: b.title || null, body: b.body, revision: 0 });
+  const a = setup({ api: { create: async (b) => new Promise<StudyNoteView>((r) => (unhang = () => r(make(b)))) } });
+  await opened(a);
+  a.ctl.change(a.lastKey(), '', '앞 화면 글');
+  a.ctl.leave();
+  await flush();
+  const b = setup({ kv: a.kv, api: { create: async (x) => make(x) } });
+  const m = b.ctl.mount();
+  await flush();
+  b.fire(5000);
+  await m;
+  b.ctl.ready();
+  await flush();
+  expect(b.loads).toEqual([[1, '', '']]); // 걸린 새 장 칸은 앞 화면 몫
+  b.fire(1500);
+  unhang();
+  await noteLeaving.wait();
+  await flush();
+  expect([...a.sent('create'), ...b.sent('create')]).toHaveLength(1);
+  b.ctl.change(b.lastKey(), '', '새 글'); // 다음 화면의 새 장은 따로 만든다
+  b.fire(1500);
+  await flush();
+  expect(b.sent('create').map(([, x]) => (x as { body: string }).body)).toEqual(['새 글']);
 });

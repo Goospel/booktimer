@@ -99,7 +99,9 @@ const ROWS: Row[] = [
   // RN 쪽(lib · 화면)이 읽는 필기 파일 셋은 import 0 — spoken → ./web/pure 하나만(리뷰 PR 1525: 위 행은 studyNotes 폴더 전체를 건너뛰어 여기 tiptap이 들어와도 초록이었다)
   {
     id: '필기 REQ-13 RN이 읽는 필기 파일은 import 0',
-    pattern: /from ['"](?!\.\/web\/pure['"])[^'"]+['"]|require\(/,
+    // 이름 있는 · 부수효과 · 동적 import와 require 모두(재리뷰 g3 · g4)
+    pattern: /from ['"](?!\.\/web\/pure['"])[^'"]+['"]|^\s*import\s+['"]|\bimport\(|\brequire\(/m,
+    strip: true,
     skip: [],
     only: [join('studyNotes', 'web', 'pure.ts'), join('studyNotes', 'web', 'notes.ts'), join('studyNotes', 'spoken.ts')],
     planted: "import { Editor } from '@tiptap/core';",
@@ -281,6 +283,18 @@ test('필기 REQ-13 · 웹뷰 폴더 경계 — 접두가 실제로 있고 그 �
   expect(at(join('studyNotes', 'NoteEditor.tsx'), "import { View } from 'react-native';")).toHaveLength(1);
   expect(at(join('lib', 'planted.ts'), row.planted)).toEqual([]); // 폴더 밖은 이 행의 몫이 아니다
   expect(at(join('studyNotes', 'NoteEditor.tsx'), '// 네트워크는 RN이 한다 — fetch()를 부르지 않는다')).toEqual([]); // 주석의 「왜」는 남겨도 된다
+});
+
+test('필기 REQ-13 · RN이 읽는 필기 파일 셋이 실제로 있고 읽힌다 · 부수효과 · 동적 import도 잡는다 · 허용한 ./web/pure와 주석은 걸리지 않는다', () => {
+  const row = ROWS.find((r) => r.id === '필기 REQ-13 RN이 읽는 필기 파일은 import 0')!;
+  // 이름이 바뀌면 0개 파일을 읽고 초록이 된다 — 파일 하나하나가 있어야 한다(재리뷰 g2)
+  for (const p of row.only!) expect([p, ALL.some((f) => f.rel === p)]).toEqual([p, true]);
+  const at = (text: string) => hits(row, [{ rel: join('studyNotes', 'web', 'pure.ts'), text }]);
+  expect(at("import '@tiptap/core';")).toHaveLength(1); // 부수효과(g3)
+  expect(at("const m = await import('@tiptap/core');")).toHaveLength(1); // 동적(g4)
+  expect(at("import { Editor } from '@tiptap/core';")).toHaveLength(1);
+  expect(at("import { cleanMarkdown } from './web/pure';")).toEqual([]);
+  expect(at('// 편집기는 tiptap을 import()하지 않는다')).toEqual([]);
 });
 
 test('REQ-221 · 쪽지 화면 문구에 「이 글」 · 「내 글」 0 — 쪽지 화면 · 시트 · questions · aiStep · draftSync만(심은 픽스처는 잡힌다)', () => {
@@ -757,6 +771,7 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: '필기 REQ-06 앱 상태 = ctl.appState', rel: NOTES, needle: 'ctl.appState(', n: 1, mutant: 'void (' },
   // 리뷰 PR 1525 — 안내는 실제 편집에만 걷힌다 · 핸들 등록 전엔 편집기를 부르지 않는다 · 웹뷰 안 잠금 · 붙여넣기 거름 · `/` 선택 보이기
   { id: '필기 REQ-11 받아쓰기 실패 안내는 실제 편집에만 걷는다', rel: NOTES, needle: "if (ctl.change(k, title, body) === 'edit') setFailure(null);", n: 1, mutant: 'setFailure(null);' },
+  { id: '필기 REQ-08 「다시 고르기」 단추 = ctl.rechoose', rel: NOTES, needle: 'onPress={() => ctl.rechoose()}', n: 1, mutant: 'onPress={() => void ctl.saveNow()}' },
   { id: '필기 리뷰 핸들 등록 전 편집기 = null', rel: NOTES, needle: "typeof editorRef.current?.blur === 'function'", n: 1, mutant: 'true' },
   { id: '필기 REQ-03 웹뷰 잠금 = setLocked(prop)', rel: NOTE_EDITOR, needle: 'if (e) setLocked(e, p.locked);', n: 1, mutant: '' },
   { id: '필기 REQ-03 잠금 확인 = onLocked', rel: NOTE_EDITOR, needle: 'if (p.locked) void props.current.onLocked();', n: 1, mutant: '' },
