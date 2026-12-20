@@ -81,6 +81,21 @@ const ROWS: Row[] = [
   { id: 'REQ-377', pattern: /\/api\/(?:sessions|study)\/start\b/, skip: [], planted: "request('/api/sessions/start', { body: { bookId } })", strip: true },
   // 응원은 자선이 아니다(3.2.2(iv) 오해 방지 · 설계 2026-12-16 REQ-09) — 화면 · 문자열에 기부 · 후원 낱말이 없다.
   { id: '응원 REQ-09 기부 · 후원', pattern: /기부|후원/, skip: [], planted: '<Txt v="B2">개발자 후원하기</Txt>', strip: true },
+  // 공부 필기 편집기는 웹뷰(DOM 컴포넌트) 안에서 돈다(설계 2026-12-21 REQ-13) — 웹뷰 폴더는 네트워크 · 토큰 · 기기 저장소 · 앱 모듈을 만지지 않는다(전부 RN이 함수 prop으로).
+  {
+    id: '필기 REQ-13 웹뷰 폴더 경계',
+    pattern:
+      /\bfetch\(|XMLHttpRequest|Authorization|SecureStore|AsyncStorage|EXPO_PUBLIC_|from ['"](?:react-native|expo-secure-store|@react-native-async-storage\/async-storage)['"]|from ['"](?:\.\.\/)+(?:api|lib|theme|components)\//,
+    skip: [],
+    only: ['studyNotes'],
+    planted: "const r = await fetch('/api/study/notes');",
+    strip: true,
+  },
+  // Expo 모듈 다리를 켜면 웹뷰 번들이 호스트 JS를 부를 수 있다 — 켜지 않는다(REQ-13)
+  { id: '필기 REQ-13 Expo 모듈 다리 끔', pattern: /unstable_useExpoModulesBridge/, skip: [], planted: 'dom={{ unstable_useExpoModulesBridge: true }}' },
+  // tiptap은 네이티브 번들에 들어가지 않는다 — 웹뷰 폴더만 import한다(REQ-13)
+  { id: '필기 REQ-13 tiptap은 웹뷰 폴더만', pattern: /from ['"]@tiptap\//, skip: ['studyNotes'], planted: "import { Editor } from '@tiptap/core';" },
+  { id: '필기 REQ-13 편집기 모듈은 웹뷰 폴더만', pattern: /studyNotes\/(?:extensions|toolbar|editorCore|web\/extensions|web\/noteImage)['"]/, skip: ['studyNotes'], planted: "import { noteExtensions } from '../studyNotes/extensions';" },
 ];
 
 // 블록 주석 · 줄 주석을 걷는다. URL의 //(앞이 :)는 주석이 아니다.
@@ -238,6 +253,26 @@ test('REQ-223 · 앱 소스에 「공개 책이에요」 확인이 없다 — �
   const row = ROWS.find((r) => r.id === 'REQ-223');
   expect(row).toBeDefined();
   expect(hits(row!)).toEqual([]);
+});
+
+test.each(['필기 REQ-13 웹뷰 폴더 경계', '필기 REQ-13 Expo 모듈 다리 끔', '필기 REQ-13 tiptap은 웹뷰 폴더만', '필기 REQ-13 편집기 모듈은 웹뷰 폴더만'])(
+  '%s · 앱 소스에 0(심은 픽스처는 잡힌다)',
+  (id) => {
+    const row = ROWS.find((r) => r.id === id);
+    expect(row).toBeDefined();
+    expect(hits(row!)).toEqual([]);
+  },
+);
+
+test('필기 REQ-13 · 웹뷰 폴더 경계 — 접두가 실제로 있고 그 안 파일을 읽는다 · 앱 모듈 import · 기기 저장소도 잡는다', () => {
+  const row = ROWS.find((r) => r.id === '필기 REQ-13 웹뷰 폴더 경계')!;
+  for (const p of row.only!) expect([p, ALL.filter((f) => f.rel.startsWith(p)).length >= 4]).toEqual([p, true]);
+  const at = (rel: string, text: string) => hits(row, [{ rel, text }]);
+  expect(at(join('studyNotes', 'NoteEditor.tsx'), "import { studyNotes } from '../api/client';")).toHaveLength(1);
+  expect(at(join('studyNotes', 'NoteEditor.tsx'), "import AsyncStorage from '@react-native-async-storage/async-storage';")).toHaveLength(1);
+  expect(at(join('studyNotes', 'NoteEditor.tsx'), "import { View } from 'react-native';")).toHaveLength(1);
+  expect(at(join('lib', 'planted.ts'), row.planted)).toEqual([]); // 폴더 밖은 이 행의 몫이 아니다
+  expect(at(join('studyNotes', 'NoteEditor.tsx'), '// 네트워크는 RN이 한다 — fetch()를 부르지 않는다')).toEqual([]); // 주석의 「왜」는 남겨도 된다
 });
 
 test('REQ-221 · 쪽지 화면 문구에 「이 글」 · 「내 글」 0 — 쪽지 화면 · 시트 · questions · aiStep · draftSync만(심은 픽스처는 잡힌다)', () => {
