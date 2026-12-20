@@ -48,6 +48,8 @@ function NoteBody({ bookId, noteId, userId }: { bookId: number; noteId: number |
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const fontScale = Math.min(useWindowDimensions().fontScale, 2);
   const editorRef = useRef<NoteEditorHandle>(null);
+  // DOM 컴포넌트 ref는 첫 렌더부터 Proxy다 — 웹뷰가 핸들을 등록하기 전엔 메서드가 없어 부르면 TypeError(리뷰 PR 1525)
+  const editorNow = () => (typeof editorRef.current?.blur === 'function' ? editorRef.current : null);
   const dictRef = useRef<{ commitNow: () => void } | null>(null);
   const t0 = useRef(Date.now());
   const [ui, setUi] = useState<NoteUi>({ locked: true, state: { kind: 'idle' }, page: { localId: '' }, notice: null, book: null, rows: [], chips: false, status: null });
@@ -62,7 +64,7 @@ function NoteBody({ bookId, noteId, userId }: { bookId: number; noteId: number |
       ns: studyNoteSync({ kv: AsyncStorage, userId, bookId, api: studyNotes }),
       api: studyNotes,
       shelf: study.shelf,
-      editor: () => editorRef.current,
+      editor: editorNow,
       commitNow: () => dictRef.current?.commitNow(),
       ask: askConflict,
       ui: (patch) => setUi((u) => ({ ...u, ...patch })),
@@ -71,7 +73,7 @@ function NoteBody({ bookId, noteId, userId }: { bookId: number; noteId: number |
   );
 
   function askConflict(_server: StudyNoteView): Promise<'both' | 'mine' | 'theirs'> {
-    editorRef.current?.blur();
+    editorNow()?.blur();
     Keyboard.dismiss();
     return new Promise((resolve) =>
       Alert.alert(
@@ -112,14 +114,14 @@ function NoteBody({ bookId, noteId, userId }: { bookId: number; noteId: number |
   }, [ctl]);
 
   async function startDictation() {
-    editorRef.current?.blur();
+    editorNow()?.blur();
     Keyboard.dismiss();
     await nextTick();
     await dict.start();
   }
 
   async function openList() {
-    editorRef.current?.blur();
+    editorNow()?.blur();
     Keyboard.dismiss();
     setList('loading');
     try {
@@ -176,10 +178,8 @@ function NoteBody({ bookId, noteId, userId }: { bookId: number; noteId: number |
             }}
             onLocked={async () => ctl.locked()}
             onChange={async (k, title, body) => {
-              ctl.change(k, title, body);
-              // 안내는 다음 편집에 걷는다(여백이 칸 focus에 걷는 것과 같은 뜻)
-              setUi((u) => (u.notice ? { ...u, notice: null } : u));
-              setFailure(null);
+              // 안내는 다음 실제 편집에 걷는다 — 제어기가 notice를 걷고, 메아리(들은 말 · 잠금 · 같은 글)는 'echo'라 남는다
+              if (ctl.change(k, title, body) === 'edit') setFailure(null);
             }}
             onNotice={async (kind) => setUi((u) => ({ ...u, notice: kind === 'photo-paste' ? PHOTO_PASTE : PHOTO_LOCKED }))}
             onError={async (message) => console.warn('[note] dom error', message)}
@@ -204,7 +204,7 @@ function NoteBody({ bookId, noteId, userId }: { bookId: number; noteId: number |
                 <Txt v="foot" accessibilityLiveRegion="polite" style={{ flex: 1, color: ui.status.tone === 'error' ? color.danger : color.text2 }}>
                   {ui.status.text}
                 </Txt>
-                {ui.status.retry ? <Button kind="text" label="다시 저장" onPress={() => void ctl.saveNow()} /> : null}
+                {ui.status.retry ? <Button kind="text" label={ui.state.kind === 'conflict' ? '다시 고르기' : '다시 저장'} onPress={() => void ctl.saveNow()} /> : null}
               </View>
             ) : null}
             <Swap on={listening} dist={SWAP.still}>
@@ -226,7 +226,7 @@ function NoteBody({ bookId, noteId, userId }: { bookId: number; noteId: number |
                       tight
                       label="키보드 내리기"
                       onPress={() => {
-                        editorRef.current?.blur();
+                        editorNow()?.blur();
                         Keyboard.dismiss();
                       }}
                     />

@@ -96,6 +96,14 @@ const ROWS: Row[] = [
   // tiptap은 네이티브 번들에 들어가지 않는다 — 웹뷰 폴더만 import한다(REQ-13)
   { id: '필기 REQ-13 tiptap은 웹뷰 폴더만', pattern: /from ['"]@tiptap\//, skip: ['studyNotes'], planted: "import { Editor } from '@tiptap/core';" },
   { id: '필기 REQ-13 편집기 모듈은 웹뷰 폴더만', pattern: /studyNotes\/(?:extensions|toolbar|editorCore|web\/extensions|web\/noteImage)['"]/, skip: ['studyNotes'], planted: "import { noteExtensions } from '../studyNotes/extensions';" },
+  // RN 쪽(lib · 화면)이 읽는 필기 파일 셋은 import 0 — spoken → ./web/pure 하나만(리뷰 PR 1525: 위 행은 studyNotes 폴더 전체를 건너뛰어 여기 tiptap이 들어와도 초록이었다)
+  {
+    id: '필기 REQ-13 RN이 읽는 필기 파일은 import 0',
+    pattern: /from ['"](?!\.\/web\/pure['"])[^'"]+['"]|require\(/,
+    skip: [],
+    only: [join('studyNotes', 'web', 'pure.ts'), join('studyNotes', 'web', 'notes.ts'), join('studyNotes', 'spoken.ts')],
+    planted: "import { Editor } from '@tiptap/core';",
+  },
 ];
 
 // 블록 주석 · 줄 주석을 걷는다. URL의 //(앞이 :)는 주석이 아니다.
@@ -255,7 +263,7 @@ test('REQ-223 · 앱 소스에 「공개 책이에요」 확인이 없다 — �
   expect(hits(row!)).toEqual([]);
 });
 
-test.each(['필기 REQ-13 웹뷰 폴더 경계', '필기 REQ-13 Expo 모듈 다리 끔', '필기 REQ-13 tiptap은 웹뷰 폴더만', '필기 REQ-13 편집기 모듈은 웹뷰 폴더만'])(
+test.each(['필기 REQ-13 웹뷰 폴더 경계', '필기 REQ-13 Expo 모듈 다리 끔', '필기 REQ-13 tiptap은 웹뷰 폴더만', '필기 REQ-13 편집기 모듈은 웹뷰 폴더만', '필기 REQ-13 RN이 읽는 필기 파일은 import 0'])(
   '%s · 앱 소스에 0(심은 픽스처는 잡힌다)',
   (id) => {
     const row = ROWS.find((r) => r.id === id);
@@ -411,6 +419,7 @@ const bodyOf = (s: string, head: string) => {
 };
 const NOTE = join('app', 'margin', '[bookId].tsx');
 const NOTES = join('app', 'notes', '[bookId].tsx');
+const NOTE_EDITOR = join('studyNotes', 'NoteEditor.tsx');
 const BOOK = join('app', 'book', '[id].tsx');
 const LIBRARY = join('app', '(tabs)', 'library.tsx');
 
@@ -746,6 +755,15 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: '필기 REQ-06 필기 화면 정리 = ctl.leave()', rel: NOTES, needle: 'return () => ctl.leave();', n: 1, mutant: 'return () => undefined;' },
   { id: '필기 REQ-11 들은 말 = ctl.spoken', rel: NOTES, needle: 'onText: (t) => ctl.spoken(t)', n: 1, mutant: 'onText: () => undefined' },
   { id: '필기 REQ-06 앱 상태 = ctl.appState', rel: NOTES, needle: 'ctl.appState(', n: 1, mutant: 'void (' },
+  // 리뷰 PR 1525 — 안내는 실제 편집에만 걷힌다 · 핸들 등록 전엔 편집기를 부르지 않는다 · 웹뷰 안 잠금 · 붙여넣기 거름 · `/` 선택 보이기
+  { id: '필기 REQ-11 받아쓰기 실패 안내는 실제 편집에만 걷는다', rel: NOTES, needle: "if (ctl.change(k, title, body) === 'edit') setFailure(null);", n: 1, mutant: 'setFailure(null);' },
+  { id: '필기 리뷰 핸들 등록 전 편집기 = null', rel: NOTES, needle: "typeof editorRef.current?.blur === 'function'", n: 1, mutant: 'true' },
+  { id: '필기 REQ-03 웹뷰 잠금 = setLocked(prop)', rel: NOTE_EDITOR, needle: 'if (e) setLocked(e, p.locked);', n: 1, mutant: '' },
+  { id: '필기 REQ-03 잠금 확인 = onLocked', rel: NOTE_EDITOR, needle: 'if (p.locked) void props.current.onLocked();', n: 1, mutant: '' },
+  { id: '필기 REQ-03 새로 실은 편집기도 잠금을 따른다', rel: NOTE_EDITOR, needle: 'editable: !props.current.locked,', n: 1, mutant: 'editable: true,' },
+  { id: '필기 REQ-05 사진 파일 붙여넣기 거름', rel: NOTE_EDITOR, needle: 'if (pastedImages(event.clipboardData).length > 0) {', n: 1, mutant: 'if (false) {' },
+  { id: '필기 REQ-05 섞인 붙여넣기 안내는 붙여넣기 뒤', rel: NOTE_EDITOR, needle: "setTimeout(() => notice('photo-paste'), 0)", n: 1, mutant: "notice('photo-paste')" },
+  { id: '필기 REQ-04 / 메뉴 ↑↓ 고른 항목 보이기', rel: NOTE_EDITOR, needle: "scrollIntoView({ block: 'nearest' })", n: 1, mutant: '' },
 ];
 
 // T3 PR 리뷰 — 패키지 JS(expo-store-review)는 import 때 requireNativeModule로 던진다. 모듈이 없는 바이너리(1.4.0 전 개발 클라이언트)에서

@@ -17,7 +17,8 @@ export const PHOTO_PASTE = '사진은 웹(컴퓨터)에서 넣을 수 있어요'
 export const PHOTO_LOCKED = '사진은 웹에서 지울 수 있어요';
 export const CONFLICT_TITLE = '다른 기기에서 이 필기가 바뀌었어요';
 export const CONFLICT_BODY = '둘 다 남기면 그쪽 것은 새 필기로 남아요 — 한쪽만 고르면 다른 쪽 내용은 사라져요';
-export const BOTH_KEPT = '다른 기기에서 고친 것은 새 필기로 남겼어요';
+export const CONFLICT_RETRY = '다른 기기에서 이 필기가 바뀌었어요 — 「다시 고르기」로 남길 쪽을 골라 주세요';
+export const BOTH_KEPT ='다른 기기에서 고친 것은 새 필기로 남겼어요';
 
 export const newNoteSlotKey = (userId: number, localId: string) => `note:${userId}:new:${localId}`;
 /** 새 장 칸 — at = 처음 쓴 시각(그 책의 남은 새 장 중 가장 최근을 고른다) */
@@ -98,12 +99,16 @@ export function studyNoteSync(d: { kv: KV; userId: number; bookId: number; api: 
 
   async function saveNew(localId: string): Promise<NoteSaveResult> {
     const key = newNoteSlotKey(d.userId, localId);
-    const sent = parse(await serial(() => d.kv.getItem(key)));
+    // 읽기 · 빈 본문 판정 · 지우기를 한 줄 칸에서 — 둘로 나누면 그 사이 줄에 선 첫 글자를 지운다(리뷰 PR 1525)
+    const sent = await serial(async () => {
+      const s = parse(await d.kv.getItem(key));
+      if (s && s.dirty && javaStrip(s.body) === '') {
+        await d.kv.removeItem(key);
+        return null;
+      }
+      return s;
+    });
     if (!sent || !sent.dirty) return { kind: 'skip' };
-    if (javaStrip(sent.body) === '') {
-      await serial(() => d.kv.removeItem(key));
-      return { kind: 'skip' };
-    }
     if (sent.body.length > BODY_MAX) return { kind: 'skip' };
     let v: StudyNoteView;
     try {
@@ -131,6 +136,8 @@ export function studyNoteSync(d: { kv: KV; userId: number; bookId: number; api: 
         await d.api.remove(id, slot.base);
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
+          // 지우기가 가는 사이 다시 쳤다 — 그쪽 판으로 덮으면 친 글이 사라진다. 세 선택으로 묻는다(리뷰 PR 1525)
+          if (await serial(async () => javaStrip(last.body) !== '')) return { kind: 'conflict' };
           try {
             const v = await d.api.get(id);
             const s = await sync.takeTheirs(id, noteDoc(v));
@@ -200,6 +207,18 @@ export function studyNoteSync(d: { kv: KV; userId: number; bookId: number; api: 
         last = { title: s?.title ?? '', body: s?.body ?? '' };
         return { ...last, dirty: !!s?.dirty };
       }),
+    /** 충돌 「이 기기 것 · 둘 다」 — 그 사이 지워졌으면(gone — draftSync가 칸을 지웠다) 갱신 404처럼 마지막 글로 새 장을 시작한다 */
+    async keepMine(id: number, server: SyncDoc): Promise<SaveOutcome> {
+      const r = await sync.keepMine(id, server);
+      if (r.kind === 'gone') await serial(restartWithLast);
+      return r;
+    },
+    /** 이 글로 새 장을 시작한다(본문이 있으면 칸을 만든다) — 열려던 장이 지워졌을 때 못 보낸 글을 옮긴다 */
+    restartWith: (title: string, body: string): Promise<void> =>
+      serial(async () => {
+        last = { title, body };
+        await restartWithLast();
+      }),
     /** 칸 쓰기 줄 — 실행되는 때의 장에 쓴다 · 마지막 글을 기억한다 */
     edit: (title: string, body: string): Promise<void> =>
       serial(async () => {
@@ -251,7 +270,8 @@ export function afterSave(state: SaveState, r: NoteSaveResult): SaveState {
 export function noteStatus(state: SaveState, body: string): { text: string; tone: 'muted' | 'error'; retry: boolean } | null {
   const budget = bodyBudget(body);
   if (budget.over) return { text: `8000자를 ${-budget.remaining}자 넘었어요 — 줄여야 저장돼요.`, tone: 'error', retry: false };
-  if (state.kind === 'conflict' || state.kind === 'invalid') return { text: state.message, tone: 'error', retry: false };
+  if (state.kind === 'conflict') return { text: CONFLICT_RETRY, tone: 'error', retry: true }; // 고르는 사이 또 바뀌었다 — 사용자가 누를 때만 다시 묻는다
+  if (state.kind === 'invalid') return { text: state.message, tone: 'error', retry: false };
   if (state.kind === 'error') return { text: state.message, tone: 'error', retry: true };
   if (state.kind === 'saving') return { text: '저장 중…', tone: 'muted', retry: false };
   if (state.kind === 'saved') return { text: `저장됨 · ${savedAtLabel(state.at)}`, tone: 'muted', retry: false };

@@ -77,7 +77,7 @@
       {
         "displayName": "studyNotes-dom",
         "testEnvironment": "jsdom",
-        "testMatch": ["**/src/studyNotes/**/*.test.ts"],
+        "testMatch": ["**/src/studyNotes/**/*.test.ts?(x)"],
         "transform": { "\\.[jt]sx?$": ["babel-jest", { "presets": ["babel-preset-expo"] }] },
         "moduleNameMapper": { "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js" }
       }

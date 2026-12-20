@@ -154,7 +154,8 @@ export default function NoteEditor(p: Props) {
               notice('photo-paste');
               return true;
             }
-            if (foreignImageCount(event.clipboardData?.getData('text/html') ?? '') > 0) notice('photo-paste');
+            // 안내는 붙여넣기 뒤에 — 먼저 보내면 붙여넣기의 onChange(실제 편집)가 안내를 바로 걷는다
+            if (foreignImageCount(event.clipboardData?.getData('text/html') ?? '') > 0) setTimeout(() => notice('photo-paste'), 0);
             return false;
           },
           handleDrop: (_view, event, _slice, moved) => {
@@ -290,6 +291,8 @@ export default function NoteEditor(p: Props) {
               role="option"
               aria-selected={i === slash.index}
               className={i === slash.index ? 'is-on' : undefined}
+              // ↑↓로 고른 항목이 상자 아래(최대 220 · 행 44)로 숨지 않게
+              ref={i === slash.index ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
               onPointerDown={(ev) => {
                 ev.preventDefault();
                 slash.pick(item);

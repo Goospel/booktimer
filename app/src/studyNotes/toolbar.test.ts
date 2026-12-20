@@ -84,6 +84,19 @@ test('필기 REQ-04 · 들여쓰기 · 내어쓰기는 목록 안에서만 켜�
   expect(toolOn(e, 'h1')).toBe(false);
 });
 
+test('필기 REQ-04 · 체크 목록에서도 툴바 들여쓰기 · 내어쓰기가 먹는다(iPhone 소프트 키보드엔 Tab이 없다 — 리뷰 PR 1525)', () => {
+  const { e } = open('- [ ] 하나\n- [ ] 둘');
+  e.commands.setTextSelection(posOf(e, '둘'));
+  expect(toolEnabled(e, 'sink', false)).toBe(true);
+  runTool(e, 'sink');
+  const sunk = noteMarkdown(e);
+  expect(sunk).not.toBe('- [ ] 하나\n- [ ] 둘');
+  expect(sunk).toMatch(/\n {2,}- \[ \] 둘/);
+  e.commands.setTextSelection(posOf(e, '둘'));
+  runTool(e, 'lift');
+  expect(noteMarkdown(e)).toBe('- [ ] 하나\n- [ ] 둘');
+});
+
 test('필기 REQ-04 · 슬래시로 고른 항목은 「/검색어」를 지우고 블록을 바꾼다', () => {
   const { e, seen } = open('가나');
   e.commands.focus('end');

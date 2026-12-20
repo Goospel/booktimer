@@ -9,7 +9,7 @@ import { ApiError, NetworkError } from '../api/client';
 import type { StudyNoteView } from '../api/types';
 import { spokenMarkdown } from '../studyNotes/spoken';
 import type { KV } from './draftSync';
-import { LOAD_FAIL, NOTE_GONE, noteScreen, type NoteUi } from './noteScreen';
+import { LOAD_FAIL, NOTE_GONE, NOTE_GONE_KEPT, noteScreen, type NoteUi } from './noteScreen';
 import { BOOK_GONE, type NoteApi, noteLeaving, OFFLINE, studyNoteSync } from './studyNoteSync';
 
 function memoryKV(): KV & { map: Map<string, string> } {
@@ -279,10 +279,265 @@ test('필기 REQ-02 · ?note= 열기: 연결 실패면 기기 칸으로 · 404�
   expect(none.ui().notice).toBe(LOAD_FAIL);
   expect('localId' in none.ui().page!).toBe(true);
 
+  // 지워진 장: 이 기기에서 못 보낸 글이 있으면 새 장으로 옮겨 연다(리뷰 PR 1525 — 갱신 404의 recreate와 같은 규율) · 없으면 빈 새 장
   const gone = setup({ noteId: 70, kv, api: { get: async () => Promise.reject(new ApiError(404, '없음')) } });
   await opened(gone);
-  expect(gone.ui().notice).toBe(NOTE_GONE);
+  expect(gone.ui().notice).toBe(NOTE_GONE_KEPT);
   expect('localId' in gone.ui().page!).toBe(true);
-  expect(gone.loads).toEqual([[1, '', '']]);
-  expect(kv.map.has('note:1:70')).toBe(false); // 지워진 장의 칸은 버린다
+  expect(gone.loads).toEqual([[1, '기기 제목', '기기 글']]);
+  expect(kv.map.has('note:1:70')).toBe(false);
+  expect(newSlots(kv).map((k) => JSON.parse(kv.map.get(k)!))).toMatchObject([{ title: '기기 제목', body: '기기 글', dirty: true }]);
+  expect(gone.pending(1500)).toBe(1);
+
+  const clean = memoryKV();
+  clean.map.set('note:1:70', JSON.stringify({ title: '', body: '보낸 글', focus: null, base: 2, dirty: false }));
+  const gone2 = setup({ noteId: 70, kv: clean, api: { get: async () => Promise.reject(new ApiError(404, '없음')) } });
+  await opened(gone2);
+  expect(gone2.ui().notice).toBe(NOTE_GONE);
+  expect(gone2.loads).toEqual([[1, '', '']]);
+  expect(clean.map.size).toBe(0);
+});
+
+const newSlots = (kv: ReturnType<typeof memoryKV>) => [...kv.map.keys()].filter((k) => k.startsWith('note:1:new:'));
+
+// ── 리뷰 PR 1525 반영 ──
+
+test.each(['mine', 'both'] as const)('필기 REQ-08 · 충돌 창에서 %s를 고른 사이 그 장이 지워지면(갱신 404) 내 글로 새 장을 만들고 이어 친 글도 새 장 칸에 쓴다', async (which) => {
+  let ups = 0;
+  const s = setup({
+    noteId: 70,
+    api: {
+      update: async () => Promise.reject(new ApiError(++ups === 1 ? 409 : 404, '판')),
+      get: async (id) => view({ id, body: ups > 0 ? '그쪽 판' : '서버 글', revision: ups > 0 ? 5 : 1 }),
+    },
+  });
+  s.answer(which);
+  await opened(s);
+  s.ctl.change(s.lastKey(), '', '내 글');
+  s.fire(1500);
+  await flush();
+  expect(s.asks).toHaveLength(1);
+  expect(s.kv.map.has('note:1:70')).toBe(false);
+  s.ctl.change(s.lastKey(), '', '내 글 더');
+  await flush();
+  expect(newSlots(s.kv).map((k) => JSON.parse(s.kv.map.get(k)!).body)).toEqual(['내 글 더']);
+  s.fire(1500);
+  await flush();
+  expect(s.sent('create').map(([, b]) => (b as { body: string }).body)).toEqual(which === 'both' ? ['그쪽 판', '내 글 더'] : ['내 글 더']);
+});
+
+test('필기 REQ-11 · 들은 말 잘림 안내는 편집기 메아리에 지워지지 않고 다음 실제 편집에 걷힌다', async () => {
+  const s = setup({ noteId: 70 });
+  await opened(s);
+  const body = 'ㄱ'.repeat(7990);
+  expect(s.ctl.change(s.lastKey(), '', body)).toBe('edit');
+  s.ctl.spoken('가나다라마바사아자차카');
+  expect(s.ui().notice).toMatch(/넣지 못했어요/);
+  expect(s.ctl.change(s.lastKey(), '', spokenMarkdown(body, s.appends[0]))).toBe('echo'); // append의 메아리
+  expect(s.ui().notice).toMatch(/넣지 못했어요/);
+  expect(s.ctl.change(s.lastKey(), '', 'ㄱ')).toBe('edit');
+  expect(s.ui().notice).toBeNull();
+});
+
+/** 그 칸 읽기를 붙잡는 kv — arm() 뒤 첫 읽기가 release()까지 선다 */
+function gatedKV(slot: string) {
+  const kv = memoryKV();
+  let armed = false;
+  let release!: () => void;
+  const get = kv.getItem;
+  kv.getItem = async (k) => {
+    if (armed && k === slot) {
+      armed = false;
+      await new Promise<void>((r) => (release = r));
+    }
+    return get(k);
+  };
+  return { kv, arm: () => void (armed = true), release: () => release() };
+}
+
+test('필기 REQ-03 · 듣는 중 장을 바꾸면 들은 말은 앞 장에 넣어 보낸 뒤 바꾼다', async () => {
+  const s = setup({ noteId: 70 });
+  await opened(s);
+  s.hear('들은 말');
+  const sw = s.ctl.open({ id: 71 });
+  await flush();
+  s.ctl.locked();
+  await sw;
+  expect(s.sent('update')).toEqual([['update', 70, { title: '', body: '서버 글\n\n들은 말', revision: 1, imageAware: true }]]);
+  expect(JSON.parse(s.kv.map.get('note:1:71')!)).toMatchObject({ body: '서버 글', dirty: false });
+});
+
+test('필기 REQ-03 · 장을 싣는 사이 온 onChange는 새 장 칸에 쓰지 않고, 들은 말은 실은 뒤 새 장 끝에 넣는다', async () => {
+  const g = gatedKV('note:1:71');
+  const s = setup({ noteId: 70, kv: g.kv });
+  await opened(s);
+  const k1 = s.lastKey();
+  g.arm();
+  const sw = s.ctl.open({ id: 71 });
+  await flush();
+  s.ctl.locked();
+  await flush(); // 71 칸 읽기에서 선다
+  expect(s.ctl.change(k1, '', '앞 장 글 새로')).toBe('echo');
+  s.ctl.spoken('늦은 말');
+  g.release();
+  await sw;
+  await flush();
+  expect([...s.kv.map.values()].some((v) => v.includes('앞 장 글 새로'))).toBe(false);
+  expect(s.loads[s.loads.length - 1]).toEqual([k1 + 1, '', '서버 글']);
+  expect(JSON.parse(s.kv.map.get('note:1:71')!)).toMatchObject({ body: '서버 글\n\n늦은 말', dirty: true });
+  expect(s.appends).toEqual(['늦은 말']);
+});
+
+test('필기 REQ-03 · 저장이 겹쳐 충돌이 두 번 와도 창은 한 번만 묻는다', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let gets = 0;
+  const s = setup({
+    noteId: 70,
+    api: {
+      update: async () => Promise.reject(new ApiError(409, '판')),
+      get: async (id) => (++gets > 1 && (await gate), view({ id, revision: 5 })),
+    },
+  });
+  await opened(s);
+  s.ctl.change(s.lastKey(), '', '내 글');
+  s.fire(1500); // 저장 1
+  void s.ctl.saveNow(); // 저장 중 또 — 줄에 선다
+  await flush();
+  release();
+  await flush();
+  expect(s.asks).toHaveLength(1);
+});
+
+test('필기 REQ-08 · 충돌 세 선택이 판을 맞춘다 — 이 기기 것 = 그쪽 판으로 다시 보냄 · 그쪽 = 그쪽 판을 칸에 · 둘 다 = 사본 먼저', async () => {
+  const run = async (which: 'mine' | 'theirs' | 'both') => {
+    let ups = 0;
+    const s = setup({
+      noteId: 70,
+      api: {
+        update: async (id, b) => (++ups === 1 ? Promise.reject(new ApiError(409, '판')) : view({ id, body: b.body, revision: b.revision + 1 })),
+        get: async (id) => view({ id, body: ups > 0 ? '그쪽 판' : '서버 글', revision: ups > 0 ? 5 : 1 }),
+      },
+    });
+    s.answer(which);
+    await opened(s);
+    s.ctl.change(s.lastKey(), '', '내 글');
+    s.fire(1500);
+    await flush();
+    return s;
+  };
+  const mine = await run('mine');
+  expect(mine.sent('update')[1]).toEqual(['update', 70, { title: '', body: '내 글', revision: 5, imageAware: true }]);
+
+  const theirs = await run('theirs');
+  expect(theirs.loads[theirs.loads.length - 1].slice(1)).toEqual(['', '그쪽 판']);
+  expect(JSON.parse(theirs.kv.map.get('note:1:70')!)).toMatchObject({ body: '그쪽 판', base: 5, dirty: false });
+  expect(theirs.sent('update')).toHaveLength(1);
+
+  const both = await run('both');
+  const order = both.calls.filter(([n]) => n === 'create' || n === 'update').map(([n, ...a]) => (n === 'create' ? 'create' : `update@${(a[1] as { revision: number }).revision}`));
+  expect(order).toEqual(['update@1', 'create', 'update@5']);
+});
+
+test('필기 REQ-08 · 다시 충돌하면 상태 줄이 「다시 고르기」를 주고, 누르면 창을 다시 연다', async () => {
+  const s = setup({ noteId: 70, api: { update: async () => Promise.reject(new ApiError(409, '판')), get: async (id) => view({ id, revision: 5 }) } });
+  await opened(s);
+  s.ctl.change(s.lastKey(), '', '내 글');
+  s.fire(1500);
+  await flush();
+  expect(s.asks).toHaveLength(1);
+  expect(s.ui().state?.kind).toBe('conflict');
+  expect(s.ui().status).toMatchObject({ retry: true });
+  expect(s.ui().locked).toBe(false);
+  await s.ctl.saveNow();
+  await flush();
+  expect(s.asks).toHaveLength(2);
+});
+
+test('필기 REQ-07 · 지우기가 가는 사이 친 글이 있으면 409에 그쪽 판으로 덮지 않고 세 선택을 묻는다', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let gets = 0;
+  const s = setup({
+    noteId: 70,
+    api: {
+      remove: async () => (await gate, Promise.reject(new ApiError(409, '판'))),
+      get: async (id) => view({ id, body: ++gets > 1 ? '웹 판' : '서버 글', revision: gets > 1 ? 5 : 1 }),
+    },
+  });
+  await opened(s);
+  s.ctl.change(s.lastKey(), '', '');
+  s.fire(1500);
+  await flush();
+  expect(s.sent('remove')).toHaveLength(1);
+  s.ctl.change(s.lastKey(), '', '지운 뒤 새로 친 글');
+  release();
+  await flush();
+  expect(s.asks).toHaveLength(1);
+  expect(s.sent('update')).toEqual([['update', 70, { title: '', body: '지운 뒤 새로 친 글', revision: 5, imageAware: true }]]);
+});
+
+test('필기 REQ-08 · 갱신 404 뒤 새 장 저장이 바로 1.5초 예약된다', async () => {
+  const s = setup({ noteId: 70, api: { update: async () => Promise.reject(new ApiError(404, '없음')) } });
+  await opened(s);
+  s.ctl.change(s.lastKey(), '', '내 글');
+  s.fire(1500);
+  await flush();
+  expect(s.pending(1500)).toBe(1);
+  s.fire(1500);
+  await flush();
+  expect(s.sent('create')).toEqual([['create', { bookId: 3, title: '', body: '내 글' }]]);
+});
+
+test('필기 REQ-08 · 만들기 404(서재에서 뺀 책)면 편집기를 잠근다', async () => {
+  const s = setup({ api: { create: async () => Promise.reject(new ApiError(404, '없음')) } });
+  await opened(s);
+  s.ctl.change(s.lastKey(), '', '글');
+  s.fire(1500);
+  await flush();
+  expect(s.ui().state).toEqual({ kind: 'invalid', permanent: true, message: BOOK_GONE });
+  expect(s.ui().locked).toBe(true);
+});
+
+test('필기 REQ-07 · 장을 비워 지우면 이어 쓰기 칩 목록에서도 뺀다', async () => {
+  const row = { id: 70, title: null, chars: 4, preview: '서버 글', updatedAt: '2026-12-21T05:00:00Z' };
+  const s = setup({ noteId: 70, api: { list: async () => ({ notes: [row] }) } as Partial<NoteApi> });
+  await opened(s);
+  expect(s.ui().rows).toHaveLength(1);
+  s.ctl.change(s.lastKey(), '', '');
+  s.fire(1500);
+  await flush();
+  expect(s.ui().rows).toEqual([]);
+  expect(s.ui().chips).toBe(false);
+});
+
+test('필기 REQ-06 · 다음 필기 화면은 앞 화면의 떠날 때 저장 뒤에 열고, 5초가 넘으면 기다리지 않는다', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const a = setup({ api: { create: async (b) => (await gate, view({ id: 80, body: b.body, revision: 0 })) } });
+  await opened(a);
+  a.ctl.change(a.lastKey(), '', '앞 화면 글');
+  a.ctl.leave();
+  const b = setup({ kv: a.kv });
+  const m = b.ctl.mount();
+  await flush();
+  expect(b.sent('list')).toHaveLength(0);
+  release();
+  await m;
+  expect(b.sent('list')).toHaveLength(1);
+
+  let unhang!: () => void;
+  const c = setup({ api: { create: async () => new Promise<StudyNoteView>((r) => (unhang = () => r(view({ id: 81, revision: 0 })))) } }); // 걸린 저장
+  await opened(c);
+  c.ctl.change(c.lastKey(), '', '걸린 글');
+  c.ctl.leave();
+  const d = setup();
+  const m2 = d.ctl.mount();
+  await flush();
+  expect(d.sent('list')).toHaveLength(0);
+  d.fire(5000);
+  await m2;
+  expect(d.sent('list')).toHaveLength(1);
+  unhang(); // 뒤 시험의 noteLeaving을 비운다
+  await noteLeaving.wait();
 });

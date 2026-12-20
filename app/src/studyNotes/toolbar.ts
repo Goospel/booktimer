@@ -82,8 +82,9 @@ function run(chain: any, id: string): void {
     case 'bold': chain.toggleBold(); break;
     case 'underline': chain.toggleUnderline(); break;
     case 'highlight': chain.toggleHighlight(); break;
-    case 'sink': chain.sinkListItem('listItem'); break;
-    case 'lift': chain.liftListItem('listItem'); break;
+    // 체크 목록 항목은 taskItem — 웹(Tab 키)과 달리 앱은 툴바가 유일한 길이라 둘 다 본다(iPhone 키보드엔 Tab이 없다)
+    case 'sink': chain.command(({ commands }: { commands: Editor['commands'] }) => commands.sinkListItem('listItem') || commands.sinkListItem('taskItem')); break;
+    case 'lift': chain.command(({ commands }: { commands: Editor['commands'] }) => commands.liftListItem('listItem') || commands.liftListItem('taskItem')); break;
     case 'undo': chain.undo(); break;
   }
 }

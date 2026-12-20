@@ -29,7 +29,10 @@ import {
 } from './studyNoteSync';
 
 export const NOTE_GONE = '이 필기가 없어요 — 다른 곳에서 지워졌을 수 있어요.';
+export const NOTE_GONE_KEPT = '이 필기는 다른 곳에서 지워졌어요 — 이 기기에서 못 보낸 글을 새 필기로 옮겼어요.';
 export const LOAD_FAIL = '필기를 불러오지 못했어요 — 새 필기로 열었어요';
+/** 앞 화면의 떠날 때 저장을 기다리는 상한 — 걸린 연결에 화면이 멈춰 있지 않게(넘기면 그 저장과 새 장 만들기가 겹칠 수 있다 · 원장 관찰) */
+export const LEAVE_WAIT_MS = 5000;
 export const spokenCut = (n: number) => `글자 수 한도를 넘어 들은 말 끝 ${n}자는 넣지 못했어요`;
 
 export interface EditorPort {
@@ -84,6 +87,9 @@ export function noteScreen(d: {
   let switching = false;
   let conflictOpen = false;
   let bookGone = false;
+  /** 잠금 확인 뒤 장을 싣기까지 — 늦은 onChange는 버리고 들은 말은 실은 뒤 새 장에 넣는다 */
+  let moving = false;
+  let held: string[] = [];
   let cancelSave: (() => void) | null = null;
   let ack: (() => void) | null = null;
 
@@ -123,8 +129,15 @@ export function noteScreen(d: {
     let got: { title: string; body: string; dirty: boolean };
     if (t === 'new') got = await d.ns.start('new');
     else {
+      let left = null as { title: string; body: string; dirty: boolean } | null; // 단언 — 닫개 안 대입을 TS가 null로 좁히지 않게
       try {
-        const v = await readNote(() => d.api.get(t.id), () => d.ns.sync.drop(t.id));
+        const v = await readNote(
+          () => d.api.get(t.id),
+          async () => {
+            left = await d.ns.sync.local(t.id); // 지우기 전에 — 못 보낸 글이면 새 장으로 옮긴다
+            await d.ns.sync.drop(t.id);
+          },
+        );
         if (v) {
           await d.ns.sync.open(noteDoc(v));
           got = await d.ns.start({ id: t.id });
@@ -136,8 +149,15 @@ export function noteScreen(d: {
           notice = LOAD_FAIL;
         }
       } catch (e) {
-        got = await d.ns.start('new');
-        notice = isGone(e) ? NOTE_GONE : LOAD_FAIL;
+        const kept = left;
+        if (isGone(e) && kept?.dirty && kept.body.trim() !== '') {
+          await d.ns.restartWith(kept.title, kept.body);
+          got = { title: kept.title, body: kept.body, dirty: true };
+          notice = NOTE_GONE_KEPT;
+        } else {
+          got = await d.ns.start('new');
+          notice = isGone(e) ? NOTE_GONE : LOAD_FAIL;
+        }
       }
     }
     latest = { title: got.title, body: got.body };
@@ -165,10 +185,30 @@ export function noteScreen(d: {
   async function saveNow(): Promise<NoteSaveResult | null> {
     cancelSave?.();
     cancelSave = null;
+    if (state.kind === 'conflict') {
+      void conflict(); // 「다시 고르기」 — 사용자가 누를 때만 다시 묻는다
+      return null;
+    }
     const s = nextSaveState(state, { type: 'flush' });
     if (s.kind !== 'saving') return null;
     set(s);
-    return settle(await d.ns.save());
+    const was = d.ns.page();
+    const r = await d.ns.save();
+    if (r.kind === 'emptied' && 'id' in was) {
+      rows = rows.filter((x) => x.id !== was.id); // 지운 장은 이어 쓰기 칩 · 목록에서도 뺀다
+      d.ui({ rows });
+    }
+    return settle(r);
+  }
+
+  function spoken(text: string): void {
+    if (moving) return void held.push(text);
+    const { text: piece, cut } = spokenPiece(latest.body, text);
+    if (piece !== '') {
+      edited(latest.title, spokenMarkdown(latest.body, piece)); // 편집기 답을 기다리지 않는다 — 떠날 때 · 백그라운드엔 답이 안 온다
+      d.editor()?.append(piece);
+    }
+    if (cut > 0) d.ui({ notice: spokenCut(cut) });
   }
 
   async function conflict(): Promise<void> {
@@ -201,18 +241,23 @@ export function noteScreen(d: {
           return s && { title: s.title, body: s.body };
         },
         create: (b) => d.api.create(b),
-        keepMine: () => d.ns.sync.keepMine(p.id, noteDoc(server)),
+        keepMine: () => d.ns.keepMine(p.id, noteDoc(server)),
       });
       if (!res.ok) return set({ kind: 'error', message: failText(res.cause, SAVE_FAIL) });
       const r = res.r;
       if (r.kind === 'saved' || r.kind === 'mismatch') {
         set({ kind: 'saved', at: new Date(now()).toISOString() });
         if (res.both) d.ui({ notice: BOTH_KEPT });
+      } else if (r.kind === 'gone') {
+        // 고르는 사이 지워졌다 — 저장 층이 마지막 글로 새 장 칸을 만들었다(갱신 404와 같은 길). 다음 저장이 만든다
+        if (res.both) d.ui({ notice: BOTH_KEPT });
+        state = { kind: 'saving' };
+        settle({ kind: 'recreate' });
       } else if (r.kind === 'conflict') {
         // 고르는 사이 또 바뀌었다 — 다시 묻지 않고 멈춘다(자동으로 되묻는 고리를 만들지 않는다). 칸은 dirty — 다시 열면 그때 묻는다
         set({ kind: 'conflict', message: CONFLICT_TITLE });
       } else
-        set(afterSave({ kind: 'saving' }, r.kind === 'offline' ? { kind: 'offline' } : { kind: 'error', status: 500, cause: r.kind === 'error' ? (r.cause ?? new Error(r.message)) : new Error('gone') }));
+        set(afterSave({ kind: 'saving' }, r.kind === 'offline' ? { kind: 'offline' } : { kind: 'error', status: 500, cause: r.cause ?? new Error(r.message) }));
     } finally {
       conflictOpen = false;
       push();
@@ -221,7 +266,13 @@ export function noteScreen(d: {
 
   return {
     async mount(): Promise<void> {
-      await noteLeaving.wait();
+      await new Promise<void>((resolve) => {
+        const stop = schedule(resolve, LEAVE_WAIT_MS);
+        void noteLeaving.wait().then(() => {
+          stop();
+          resolve();
+        });
+      });
       const [shelf, list] = await Promise.allSettled([d.shelf(), d.api.list(d.bookId)]);
       const book = shelf.status === 'fulfilled' ? (shelf.value.books.find((b) => b.id === d.bookId) ?? null) : null;
       if (shelf.status === 'fulfilled' && !book) {
@@ -244,21 +295,18 @@ export function noteScreen(d: {
     locked(): void {
       ack?.();
     },
-    change(k: number, title: string, body: string): void {
-      if (k !== key) return; // 앞 장의 늦은 편집
-      if (title === latest.title && body === latest.body) return; // 같은 글 거르기(잠금 · 들은 말 반영)
+    /** 'echo' = 앞 장의 늦은 편집 · 같은 글(잠금 · 들은 말의 메아리) · 장을 싣는 중 — 화면은 'edit'에만 안내를 걷는다 */
+    change(k: number, title: string, body: string): 'echo' | 'edit' {
+      if (k !== key || moving) return 'echo';
+      if (title === latest.title && body === latest.body) return 'echo';
       edited(title, body);
+      d.ui({ notice: null });
+      return 'edit';
     },
-    spoken(text: string): void {
-      const { text: piece, cut } = spokenPiece(latest.body, text);
-      if (piece !== '') {
-        edited(latest.title, spokenMarkdown(latest.body, piece)); // 편집기 답을 기다리지 않는다 — 떠날 때 · 백그라운드엔 답이 안 온다
-        d.editor()?.append(piece);
-      }
-      if (cut > 0) d.ui({ notice: spokenCut(cut) });
-    },
+    spoken,
     async open(target: { id: number } | 'new'): Promise<void> {
       if (switching || conflictOpen) return;
+      d.commitNow(); // 듣던 말은 앞 장에 넣어 함께 보낸다
       switching = true;
       push();
       // 잠금 확인을 기다린다 — 잠기기 직전에 친 글자의 onChange가 그보다 먼저 닿는다. 시간 상한은 웹뷰가 죽었을 때의 출구
@@ -271,16 +319,20 @@ export function noteScreen(d: {
         };
         ack = done;
       });
-      const r = await saveNow();
-      if (r?.kind === 'conflict') {
+      moving = true;
+      try {
+        const r = await saveNow();
+        if (r?.kind !== 'conflict') {
+          const notice = await openTarget(target);
+          d.ui({ notice });
+          load();
+        }
+      } finally {
+        moving = false;
         switching = false;
-        return push();
+        push();
+        for (const t of held.splice(0)) spoken(t);
       }
-      const notice = await openTarget(target);
-      d.ui({ notice });
-      load();
-      switching = false;
-      push();
     },
     saveNow: async (): Promise<void> => void (await saveNow()),
     /** 목록 시트를 열 때마다 다시 — 실패면 던진다(시트가 말한다) */

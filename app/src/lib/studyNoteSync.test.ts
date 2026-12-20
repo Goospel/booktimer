@@ -12,6 +12,7 @@ import {
   afterSave,
   BOOK_GONE,
   chipsOn,
+  CONFLICT_RETRY,
   keepNoteConflict,
   newNoteSlotKey,
   type NoteApi,
@@ -118,6 +119,30 @@ test('필기 REQ-07 · 본문이 빈 새 장은 보내지 않고 칸을 지운�
   expect(await ns.save()).toEqual({ kind: 'skip' });
   expect(calls).toEqual([]);
   expect(kv.map.size).toBe(0);
+});
+
+test('필기 REQ-07 · 빈 새 장 칸을 지우는 저장과 그 사이 친 첫 글자가 엇갈려도 글자가 칸에 남는다(리뷰 PR 1525)', async () => {
+  const kv = memoryKV();
+  const { ns } = setup({}, kv);
+  await ns.start('new');
+  await ns.edit('제목', '');
+  let release!: () => void;
+  let armed = true;
+  const get = kv.getItem;
+  kv.getItem = async (k) => {
+    if (armed && k.startsWith('note:1:new:')) {
+      armed = false;
+      await new Promise<void>((r) => (release = r));
+    }
+    return get(k);
+  };
+  const saving = ns.save(); // 칸 읽기에서 선다
+  await new Promise((r) => setTimeout(r, 0));
+  void ns.edit('제목', '가'); // 읽는 사이 친 첫 글자
+  release();
+  expect(await saving).toEqual({ kind: 'skip' });
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); // 줄에 선 쓰기가 끝나게(다시 쓰지 않는다 — 덮으면 엇갈림이 가려진다)
+  expect(newKeys(kv).map((k) => slots(kv)[k])).toMatchObject([{ title: '제목', body: '가', dirty: true }]);
 });
 
 test('필기 REQ-06 · 새 장 첫 저장 = 만들기 → id 칸(판 = 응답 판) · 새 장 칸 지움 · 다음 편집은 id 칸으로', async () => {
@@ -349,7 +374,8 @@ test('필기 REQ-06 · 상태 줄: 저장 중… / 저장됨 · HH:MM / 비운 �
   expect(noteStatus({ kind: 'saved', at }, '글')).toEqual({ text: '저장됨 · 14:05', tone: 'muted', retry: false });
   expect(noteStatus({ kind: 'emptied' }, '')).toEqual({ text: '본문이 빈 필기는 남기지 않아요 — 이어 쓰면 새로 저장돼요', tone: 'muted', retry: false });
   expect(noteStatus({ kind: 'error', message: OFFLINE }, '글')).toEqual({ text: OFFLINE, tone: 'error', retry: true });
-  expect(noteStatus({ kind: 'conflict', message: '판' }, '글')?.retry).toBe(false);
+  // 다시 충돌하면 무엇을 할지 말하고 「다시 고르기」를 준다(리뷰 PR 1525)
+  expect(noteStatus({ kind: 'conflict', message: '판' }, '글')).toEqual({ text: CONFLICT_RETRY, tone: 'error', retry: true });
   expect(noteStatus({ kind: 'idle' }, '글')).toBeNull();
   // ok는 저장 중일 때만 saved로 — 그사이 고쳤으면(dirty) dirty가 남는다(한 번 더 돈다)
   expect(afterSave({ kind: 'saving' }, { kind: 'ok', page: { id: 1 }, at })).toEqual({ kind: 'saved', at });
