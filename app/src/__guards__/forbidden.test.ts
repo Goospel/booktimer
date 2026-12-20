@@ -410,6 +410,7 @@ const bodyOf = (s: string, head: string) => {
   return '';
 };
 const NOTE = join('app', 'margin', '[bookId].tsx');
+const NOTES = join('app', 'notes', '[bookId].tsx');
 const BOOK = join('app', 'book', '[id].tsx');
 const LIBRARY = join('app', '(tabs)', 'library.tsx');
 
@@ -740,6 +741,11 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   // T3 PR 리뷰 — 설정 스위치의 쓰기 쪽(켬 = '1' · 꺼짐 = '0' — creditOn이 '1'만 켬으로 읽는다) · 누름이 쓰기에 닿는다
   { id: "응원 REQ-12 설정 스위치 쓰기 = 켬 '1' · 끔 '0'", rel: join('app', '(tabs)', 'settings.tsx'), needle: "AsyncStorage.setItem(CREDIT_KEY, on ? '1' : '0')", n: 1, mutant: "AsyncStorage.setItem(CREDIT_KEY, on ? 'true' : 'false')" },
   { id: '응원 REQ-12 설정 스위치 누름 = setCreditOn(v)', rel: join('app', '(tabs)', 'settings.tsx'), needle: 'onChange={(v) => void setCreditOn(v)}', n: 1, mutant: 'onChange={() => undefined}' },
+  // 공부 필기(2026-12-21) — 입구 · 화면 묶기(순서는 noteScreen 시험이 잡고, 여기는 「화면이 제어기에 넘기는가」만)
+  { id: '필기 REQ-01 공부 1행 필기 = rowBook 필기 주소', rel: join('components', 'Study.tsx'), needle: 'router.push(studyNoteHref(rowBook.id))', n: 1, mutant: '' },
+  { id: '필기 REQ-06 필기 화면 정리 = ctl.leave()', rel: NOTES, needle: 'return () => ctl.leave();', n: 1, mutant: 'return () => undefined;' },
+  { id: '필기 REQ-11 들은 말 = ctl.spoken', rel: NOTES, needle: 'onText: (t) => ctl.spoken(t)', n: 1, mutant: 'onText: () => undefined' },
+  { id: '필기 REQ-06 앱 상태 = ctl.appState', rel: NOTES, needle: 'ctl.appState(', n: 1, mutant: 'void (' },
 ];
 
 // T3 PR 리뷰 — 패키지 JS(expo-store-review)는 import 때 requireNativeModule로 던진다. 모듈이 없는 바이너리(1.4.0 전 개발 클라이언트)에서
