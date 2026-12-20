@@ -294,3 +294,66 @@ test('PiP REQ-05 · 받든 버리든 끝에 sync를 한 번 부른다', async ()
   expect(await m.handlePipToggle({ playing: false, at: T + 20_000 }, { sync, now: () => T + 20_000, wait: instant, run })).toBe('stop error 측정을 끝내지 못했어요');
   expect(sync).toHaveBeenCalledTimes(3);
 });
+
+// ── PR 1524 리뷰 후속 ──
+test('PiP REQ-12 · 멈춘 창의 ▶도 미룸 창 안 시스템 신호(suspended-on)면 버리고 측정을 열지 않는다', async () => {
+  const m = fresh();
+  await openWith({ active: null, done: [] });
+  m.syncPip(dash({ reading: T - 60_000 }), T - 1000, noop); // 흐르던 창
+  syncFromStore(m, T); // 측정이 끝나 멈춘 창
+  expect(m.lastPipFrame()!.running).toBe(false);
+  const wait = jest.fn(async () => m.notePipState({ state: 'suspended-on', at: T + 300 })); // 잠금 해제 · FaceTime 끝에 시스템이 부른 재생
+  const r = await m.handlePipToggle({ playing: true, at: T }, { sync: async () => undefined, now: now0, wait, run: (a, f, at) => m.runPipToggle(a, f, at, deps()) });
+  expect(r).toBe('start drop suspended-on');
+  expect(measureStore.get()!.ledger.active).toBeNull();
+});
+
+test('PiP REQ-13 · 처리기에 10초 넘게 늦게 온 누름은 「skip」 — 측정을 건드리지 않고 sync만 한 번', async () => {
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T, noop);
+  const run = jest.fn(async () => ({}));
+  const sync = jest.fn(async () => undefined);
+  expect(await m.handlePipToggle({ playing: false, at: T }, { sync, now: () => T + 10_001, wait: instant, run })).toBe('skip');
+  expect(run).toHaveBeenCalledTimes(0);
+  expect(sync).toHaveBeenCalledTimes(1);
+});
+
+test('PiP REQ-12 · 3시간 전 끼어들기(끝 신호 없음) 뒤 foreground · started가 왔으면 ‖는 받아 누른 시각으로 정지한다', async () => {
+  const m = fresh();
+  const start = T - 4 * 3600_000;
+  await openWith(readingLedger(start));
+  syncFromStore(m, T);
+  m.notePipState({ state: 'interrupt-began', at: T - 3 * 3600_000 });
+  m.notePipState({ state: 'foreground', at: T - 2 * 3600_000 });
+  m.notePipState({ state: 'started', at: T - 60_000 });
+  const r = await m.handlePipToggle({ playing: false, at: T }, { sync: async () => undefined, now: now0, wait: instant, run: (a, f, at) => m.runPipToggle(a, f, at, deps()) });
+  expect(r).toBe('stop ok');
+  expect(measureStore.get()!.ledger.done).toEqual([expect.objectContaining({ endedAt: iso(T) })]);
+});
+
+test('PiP REQ-05 · 공부 웹 측정의 ‖는 공부 serverStop만 부른다', async () => {
+  const m = fresh();
+  await openWith({ active: null, done: [] }, dash({ study: T - 60_000 }));
+  const readingStop = jest.fn(async () => undefined);
+  const studyStop = jest.fn(async () => undefined);
+  const f: PipFrame = { ...readingFrame(), mode: 'study', bookId: 9, bookTitle: '선형대수학' };
+  await m.runPipToggle('stop', f, T, { store: measureStore, load: jest.fn(async () => undefined), serverStop: { reading: readingStop, study: studyStop } });
+  expect([readingStop.mock.calls.length, studyStop.mock.calls.length]).toEqual([0, 1]);
+});
+
+test('PiP REQ-05 · 공부가 재는 중이면(웹 시작) 독서 창 ▶도 BUSY_ELSEWHERE · 원장 그대로', async () => {
+  const m = fresh();
+  await openWith({ active: null, done: [] }, dash({ study: T - 60_000 }));
+  const f: PipFrame = { ...readingFrame(), running: false };
+  expect(await m.runPipToggle('start', f, T, deps())).toEqual({ error: BUSY_ELSEWHERE });
+  expect(measureStore.get()!.ledger).toEqual({ active: null, done: [] });
+});
+
+test('PiP REQ-17 · 창 값에 유한하지 않은 숫자가 있으면 네이티브에 넘기지 않고 창을 닫는다(Swift Int 변환 크래시 방지)', () => {
+  const m = fresh();
+  const bad = { ...dash({ reading: T - 60_000 }), todayReadSeconds: Number.NaN } as Dashboard;
+  m.syncPip(bad, T, noop);
+  expect(mockNative!.update).toHaveBeenLastCalledWith(null);
+  m.syncPip(dash({ reading: T - 60_000 }), T, noop); // 양성 대조 — 정상 값은 넘긴다
+  expect(mockNative!.update).toHaveBeenLastCalledWith(expect.objectContaining({ baseSeconds: 600, running: true }));
+});

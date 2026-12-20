@@ -33,17 +33,19 @@ export const PIP_SIGNALS = ['possible-on', 'possible-off', 'suspended-on', 'susp
   'active', 'protected-off', 'protected-on', 'interrupt-began', 'interrupt-ended', 'audio-failed', 'prohibit-asked'] as const;
 export type PipSignal = (typeof PIP_SIGNALS)[number];
 /** 신호 → 마지막으로 찍힌 시각(ms) */
-export type PipMarks = Readonly<Partial<Record<string, number>>>;
+export type PipMarks = Readonly<Partial<Record<PipSignal, number>>>;
 export interface PipPolicy {
   deferMs: number;
   preMs: number;
-  cancel: readonly string[];
+  /** 끝 신호 없는 끼어들기를 믿는 최대 시간(ms) — 짝이 안 오면 이 뒤엔 누름을 받는다 */
+  intMs: number;
+  cancel: readonly PipSignal[];
 }
 /** 이보다 늦게 도착한 누름은 버린다(잠든 JS가 늦게 받은 ‖가 앱을 연 시각으로 정지하지 않게 — REQ-13) */
 export const PIP_STALE_MS = 10_000;
-// 잠정 기본값 — 스파이크(U-561 · U-562 · U-564 · U-565 · U-568) 뒤 확정한다(설계 §7 게이트)
-export const PIP_POLICY: PipPolicy = { deferMs: 1500, preMs: 1000, cancel: ['will-stop', 'stopped', 'suspended-on', 'protected-off', 'interrupt-began'] };
-// 잠정 기본값 — 스파이크(U-561 · U-562 · U-566 · U-568 · U-569) 뒤 확정한다
+// 잠정 기본값 — 스파이크(U-598 · U-599 · U-601 · U-602 · U-605) 뒤 확정한다(설계 §7 게이트). intMs 2분도 잠정(U-605)
+export const PIP_POLICY: PipPolicy = { deferMs: 1500, preMs: 1000, intMs: 120_000, cancel: ['will-stop', 'stopped', 'suspended-on', 'protected-off', 'interrupt-began'] };
+// 잠정 기본값 — 스파이크(U-598 · U-599 · U-603 · U-605 · U-606) 뒤 확정한다
 export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false };
 
 /** 시작 시각(ms) — 못 읽으면 null(그 모드는 재지 않는 것으로 본다) */
@@ -115,11 +117,19 @@ export function pipToggle(f: PipFrame | null, playing: boolean, at: number, now:
   return null;
 }
 
-/** 시스템이 부른 누름인가 — 끼어들기 중이었거나 누른 시각 앞 preMs ~ 뒤 deferMs에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것) */
+const between = (t: number | undefined, from: number, to: number) => t !== undefined && t >= from && t <= to;
+
+/**
+ * 시스템이 부른 누름인가 — 끼어들기 중이었거나 누른 시각 앞 preMs ~ 뒤 deferMs에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것).
+ * 끼어들기 중 = began ≤ at이고, 그 뒤 at까지 ended도 앱이 앞에 온 신호(foreground · active · started)도 없고, at − began ≤ intMs.
+ * iOS는 began마다 ended를 보장하지 않는다 — 짝 없는 began 하나가 그 뒤 누름을 모두 버리지 않게 끝을 둔다(PR 1524 리뷰)
+ */
 export function pipDropReason(at: number, marks: PipMarks, p: PipPolicy): string | null {
   const began = marks['interrupt-began'];
-  const ended = marks['interrupt-ended'];
-  if (began !== undefined && began <= at && !(ended !== undefined && ended >= began && ended <= at)) return 'interrupted';
+  if (began !== undefined && began <= at && at - began <= p.intMs) {
+    const over = (['interrupt-ended', 'foreground', 'active', 'started'] as const).some((s) => s === 'interrupt-ended' ? between(marks[s], began, at) : between(marks[s], began + 1, at));
+    if (!over) return 'interrupted';
+  }
   for (const s of p.cancel) {
     const t = marks[s];
     if (t !== undefined && t >= at - p.preMs && t <= at + p.deferMs) return s;
@@ -166,7 +176,7 @@ export function pipOptions(raw: string | undefined, dev: boolean): { native: Nat
       if (v === '1' || v === '0') native[k as (typeof BOOL_KEYS)[number]] = v === '1';
     } else if (k === 'cancel') {
       const names = v.split('+').filter(Boolean);
-      const known = names.filter((n) => (PIP_SIGNALS as readonly string[]).includes(n));
+      const known = names.filter((n): n is PipSignal => (PIP_SIGNALS as readonly string[]).includes(n));
       if (names.length === 0 || known.length > 0) policy.cancel = known;
     } else {
       const n = num(v);
@@ -175,6 +185,7 @@ export function pipOptions(raw: string | undefined, dev: boolean): { native: Nat
       else if (k === 'alpha') native.alpha = clamp(n, 0, 1);
       else if (k === 'defer') policy.deferMs = clamp(n, 0, 15000);
       else if (k === 'pre') policy.preMs = clamp(n, 0, 15000);
+      else if (k === 'int') policy.intMs = clamp(n, 0, 3_600_000);
     }
   }
   return { native, policy };

@@ -535,6 +535,12 @@ describe('PiP (설계 2026-12-20)', () => {
       'protectedDataWillBecomeUnavailableNotification',
       'invalidatePlaybackState()',
       'scaleBy(x: 1, y: -1)', // Quartz 원점은 왼쪽 아래 — 빠지면 글이 뒤집힌다(설계 §5.3 검토 #14)
+      // 리뷰 #1524 — 앱이 잠들었다 깨어날 때의 began(짝 ended 없음)은 신호로 올리지 않는다
+      'reason == AVAudioSession.InterruptionReason.appWasSuspended.rawValue',
+      // 잠글 때마다 prohibit-asked가 다시 찍히게 — 나갈 때 되돌린다(U-605 증거)
+      'self.prohibitAsked = false',
+      // 신뢰 경계 — NaN · 무한대가 Int(Double)에서 앱을 죽이지 않게
+      'allSatisfy(\\.isFinite)',
     ]) {
       expect([lit, src.includes(lit)]).toEqual([lit, true]);
     }

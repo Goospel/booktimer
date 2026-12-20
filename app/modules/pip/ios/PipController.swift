@@ -94,7 +94,9 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
 
   func update(_ f: PipValues?, module: PipModule) {
     self.module = module
-    guard let f else {
+    // 신뢰 경계 — Int(Double)는 NaN · 무한대 · 범위 밖에서 앱을 죽인다(JS도 거르지만 한 번 더). 깨진 판은 닫는다
+    guard let f, [f.baseSeconds, f.originMs, f.capMs, f.goalSeconds].allSatisfy(\.isFinite),
+          abs(f.baseSeconds) < 1e12, abs(f.originMs) < 1e15, abs(f.capMs) < 1e15 else {
       close()
       return
     }
@@ -202,7 +204,11 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
       }
     }
     on(UIApplication.willResignActiveNotification) { [weak self] in self?.signal("resign") }
-    on(UIApplication.didEnterBackgroundNotification) { [weak self] in self?.signal("background") }
+    on(UIApplication.didEnterBackgroundNotification) { [weak self] in
+      guard let self else { return }
+      signal("background")
+      self.prohibitAsked = false // 나갈 때마다 다시 찍는다 — 잠근 시각 뒤의 prohibit-asked가 U-605의 증거
+    }
     on(UIApplication.willEnterForegroundNotification) { [weak self] in self?.signal("foreground") }
     on(UIApplication.protectedDataWillBecomeUnavailableNotification) { [weak self] in self?.signal("protected-off") }
     on(UIApplication.protectedDataDidBecomeAvailableNotification) { [weak self] in self?.signal("protected-on") }
@@ -213,6 +219,12 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
       let options = info[AVAudioSessionInterruptionOptionKey] as? UInt
       let detail = "reason=\(reason.map(String.init) ?? "-") options=\(options.map(String.init) ?? "-")"
       let began = type == AVAudioSession.InterruptionType.began.rawValue
+      // 앱이 잠들었다 깨어날 때 오는 began은 끝(ended)이 오지 않는다 — 신호로 올리면 JS가 그 뒤 누름을 버린다(리뷰 #1524). 로그만
+      // (podspec 최소 iOS 17이라 14.5 미만의 WasSuspendedKey 갈래는 없다)
+      if began, reason == AVAudioSession.InterruptionReason.appWasSuspended.rawValue {
+        NSLog("[pip] interrupt-began skipped (appWasSuspended) %@", detail)
+        return
+      }
       MainActor.assumeIsolated { self?.signal(began ? "interrupt-began" : "interrupt-ended", detail) }
     })
   }
@@ -300,14 +312,15 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     r.enqueue(buffer)
   }
 
-  /// 원점 기준 다음 초 경계에 첫 마감(secondTickDelay와 같은 규칙), 이후 1초. 흐르는 창이 떠 있을 때만
+  /// 원점 기준 다음 초 경계 + 15ms에 한 번(secondTickDelay와 같은 규칙) — 매 틱 벽시계로 다시 셈한다(useSecondTick과 같은 꼴).
+  /// 고정 1초 반복은 첫 마감이 경계 직전이면 매초 한 박자 늦게 그리고, 잠든 뒤 단조 시계와 벽시계가 어긋난다(리뷰 #1524). 흐르는 창이 떠 있을 때만
   private func startTick() {
     stopTick()
     guard let f = frame, f.running, pip?.isPictureInPictureActive == true else { return }
     let elapsed = Self.nowMs() - f.originMs
     let delay = 1000 - ((elapsed.truncatingRemainder(dividingBy: 1000)) + 1000).truncatingRemainder(dividingBy: 1000)
     let t = DispatchSource.makeTimerSource(queue: .main)
-    t.schedule(deadline: .now() + .milliseconds(Int(delay)), repeating: .seconds(1))
+    t.schedule(deadline: .now() + .milliseconds(Int(delay.rounded(.up)) + 15))
     t.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.tick() } }
     t.resume()
     timer = t
@@ -319,7 +332,7 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
       return
     }
     draw(force: false)
-    if !f.running || Self.nowMs() >= f.capMs { stopTick() } // cap에 닿으면 마지막으로 그리고 멈춤
+    if f.running && Self.nowMs() < f.capMs { startTick() } else { stopTick() } // cap에 닿으면 마지막으로 그리고 멈춤
   }
 
   private func stopTick() {

@@ -3,6 +3,7 @@ import type { Dashboard } from '../api/types';
 import { goalProgress, nextMidnightOf, SESSION_CAP_MS } from './goalProgress';
 import {
   PIP_POLICY,
+  PIP_SIGNALS,
   pipDropReason,
   pipFrame,
   pipOptions,
@@ -92,6 +93,29 @@ describe('경계 · 오류', () => {
     expect(pipDropReason(t, { 'interrupt-began': t - 60_000, 'interrupt-ended': t - 30_000 }, PIP_POLICY)).toBeNull();
     // 끝난 뒤 또 시작했다(마지막 값끼리 비교)
     expect(pipDropReason(t, { 'interrupt-began': t - 10_000, 'interrupt-ended': t - 30_000 }, PIP_POLICY)).toBe('interrupted');
+    // 누른 뒤에 끝난 끼어들기 — 누를 때는 끼어들기 중이었다
+    expect(pipDropReason(t, { 'interrupt-began': t - 5000, 'interrupt-ended': t + 500 }, PIP_POLICY)).toBe('interrupted');
+  });
+
+  test('PiP REQ-12 · 끝 신호 없는 끼어들기는 그 뒤 앱이 앞에 왔거나(foreground · active · started) 2분이 지나면 풀린다 · 그 전엔 여전히 버린다', () => {
+    const t = NOW;
+    // 3시간 전 began 뒤 foreground · active · started가 와도 받는다(리뷰 프로브 그대로)
+    expect(pipDropReason(t, { 'interrupt-began': t - 3 * H, foreground: t - 2 * H, active: t - 2 * H, started: t - 60_000 }, PIP_POLICY)).toBeNull();
+    // 2분 안이라도 그 뒤 하나만 찍혀도 풀린다
+    for (const s of ['foreground', 'active', 'started'] as const) expect(pipDropReason(t, { 'interrupt-began': t - 60_000, [s]: t - 30_000 }, PIP_POLICY)).toBeNull();
+    // began 앞에 찍힌 신호는 풀지 않는다
+    expect(pipDropReason(t, { 'interrupt-began': t - 60_000, started: t - 90_000, active: t - 90_000 }, PIP_POLICY)).toBe('interrupted');
+    // 2분 넘게 지나면 받는다 · 2분 정각은 버린다
+    expect(pipDropReason(t, { 'interrupt-began': t - 120_001 }, PIP_POLICY)).toBeNull();
+    expect(pipDropReason(t, { 'interrupt-began': t - 120_000 }, PIP_POLICY)).toBe('interrupted');
+    // began 직후(끝 없음)는 여전히 버린다
+    expect(pipDropReason(t, { 'interrupt-began': t - 200 }, PIP_POLICY)).toBe('interrupted');
+    expect(PIP_POLICY.intMs).toBe(120_000);
+  });
+
+  test('PiP REQ-12 · 기본 버림 목록의 이름은 모두 네이티브 신호 표에 있다(오타면 그 신호가 조용히 판정에서 빠진다)', () => {
+    expect(PIP_POLICY.cancel.filter((s) => !(PIP_SIGNALS as readonly string[]).includes(s))).toEqual([]);
+    expect(PIP_POLICY.cancel.length).toBeGreaterThan(0);
   });
 
   test('PiP REQ-14 · 자정을 넘겨 읽으면 cap = 다음 자정이고 다시 맞추기 = 자정 + 1초', () => {
@@ -137,9 +161,10 @@ describe('경계 · 오류', () => {
     expect(base.policy).toEqual(PIP_POLICY);
     // 운영(개발 아님)은 값이 있어도 기본값
     expect(pipOptions('back=0,silent=1,defer=3000', false)).toEqual(base);
-    const o = pipOptions('back=0,size=900,alpha=-2,silent=1,defer=99999,pre=-5,cancel=will-stop+no-such+restore,wat=1,mix=yes,tb=0', true);
+    const o = pipOptions('back=0,size=900,alpha=-2,silent=1,defer=99999,pre=-5,int=99999999,cancel=will-stop+no-such+restore,wat=1,mix=yes,tb=0', true);
     expect(o.native).toEqual({ ...base.native, back: false, size: 200, alpha: 0, silent: true, tb: false });
-    expect(o.policy).toEqual({ deferMs: 15000, preMs: 0, cancel: ['will-stop', 'restore'] });
+    expect(o.policy).toEqual({ deferMs: 15000, preMs: 0, intMs: 3_600_000, cancel: ['will-stop', 'restore'] });
+    expect(pipOptions('int=5000', true).policy.intMs).toBe(5000);
     expect(pipOptions('size=abc,alpha=,defer=1e3', true)).toEqual(base);
     expect(pipOptions('cancel=', true).policy.cancel).toEqual([]); // 일부러 비움 = 아무것도 버리지 않는다
     expect(pipOptions('cancel=nope', true).policy.cancel).toEqual(PIP_POLICY.cancel); // 전부 모르는 이름이면 깨진 값
@@ -198,6 +223,13 @@ describe('성공', () => {
       capMs: start + SESSION_CAP_MS,
       goalSeconds: 0,
     });
+  });
+
+  test('PiP REQ-04 · 자정을 넘긴 공부는 이번 공부 시간 전체를 센다(독서처럼 오늘 0시에서 자르지 않는다)', () => {
+    const start = at(23, 30);
+    const after = new Date(2026, 11, 22, 0, 10).getTime();
+    const f = pipFrame(dash({ study: iso(start) }), after, null)!;
+    expect(pipSeconds(f, after)).toBe(40 * 60);
   });
 
   test('PiP REQ-05 · 멈춘 뒤엔 앞 창의 모드 · 책을 잇고 독서는 오늘 몫을, 공부는 마지막 이번 공부 시간을 굳힌다(상한에 닿은 공부는 6시간 · 멈춘 창을 다시 맞춰도 같은 값)', () => {

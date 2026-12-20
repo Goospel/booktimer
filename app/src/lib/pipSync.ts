@@ -7,11 +7,11 @@ import { capActive, type MeasureMode } from './measureLedger';
 import { TOGGLE_GAP_MS, repeatGate } from './measureShortcut';
 import { type MeasureDeps, startMeasure, stopMeasure } from './measureStart';
 import { confirmedOf, loadDashboard, measureStore } from './measureSync';
-import { PIP_POLICY, type PipFrame, type PipMarks, type PipPolicy, pipDropReason, pipFrame, pipOptions, pipResyncAt, pipToggle } from './pip';
+import { PIP_POLICY, PIP_SIGNALS, type PipFrame, type PipMarks, type PipPolicy, type PipSignal, pipDropReason, pipFrame, pipOptions, pipResyncAt, pipToggle } from './pip';
 import { effectiveDashboard } from './visibleDashboard';
 
 let last: PipFrame | null = null; // 네이티브에 마지막으로 보낸 창(멈춤 창의 모드 · 책 기억)
-let marks: Record<string, number> = {};
+let marks: Partial<Record<PipSignal, number>> = {};
 let policy: PipPolicy = PIP_POLICY;
 let configured = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -46,11 +46,13 @@ export function syncPip(d: Dashboard, now: number, resync: () => void): void {
     policy = o.policy;
     const n = o.native;
     devLog(
-      `[pip] opts back=${+n.back} size=${n.size} alpha=${n.alpha} mix=${+n.mix} silent=${+n.silent} linear=${+n.linear} live=${+n.live} tb=${+n.tb} prohibit=${+n.prohibit} defer=${policy.deferMs} pre=${policy.preMs} cancel=${policy.cancel.join('+')}`,
+      `[pip] opts back=${+n.back} size=${n.size} alpha=${n.alpha} mix=${+n.mix} silent=${+n.silent} linear=${+n.linear} live=${+n.live} tb=${+n.tb} prohibit=${+n.prohibit} defer=${policy.deferMs} pre=${policy.preMs} int=${policy.intMs} cancel=${policy.cancel.join('+')}`,
     );
     native.configure(n).catch((e) => console.warn('pip', e));
   }
   last = pipFrame(d, now, last);
+  // 신뢰 경계 — Swift Int(Double)는 NaN · 무한대에서 앱을 죽인다. 깨진 판은 버리고 창을 닫는다
+  if (last && ![last.baseSeconds, last.originMs, last.capMs, last.goalSeconds].every(Number.isFinite)) last = null;
   native.update(last && toNative(last)).catch((e) => console.warn('pip', e));
   if (timer) clearTimeout(timer);
   timer = null;
@@ -78,7 +80,7 @@ export function reassertPipAudio(): void {
 }
 
 export function notePipState(e: { state: string; at: number }): void {
-  marks[e.state] = e.at;
+  if ((PIP_SIGNALS as readonly string[]).includes(e.state)) marks[e.state as PipSignal] = e.at;
 }
 
 export interface PipToggleDeps {
