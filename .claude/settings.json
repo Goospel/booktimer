@@ -36,35 +36,79 @@
         "hooks": [
           {
             "type": "command",
+            "if": "Bash(*push*)",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/block-main-push.ps1"]
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/block-main-push.ps1", "-Via", "bash"]
           },
           {
             "type": "command",
+            "if": "PowerShell(*push*)",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-tests-before-commit.ps1"],
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/block-main-push.ps1", "-Via", "ps"]
+          },
+          {
+            "type": "command",
+            "if": "Bash(*commit*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-tests-before-commit.ps1", "-Via", "bash"],
             "timeout": 1800
           },
           {
             "type": "command",
+            "if": "PowerShell(*commit*)",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/check-commit-message.ps1"]
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-tests-before-commit.ps1", "-Via", "ps"],
+            "timeout": 1800
           },
           {
             "type": "command",
+            "if": "Bash(*commit*)",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-bundle-build.ps1"],
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/check-commit-message.ps1", "-Via", "bash"]
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*commit*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/check-commit-message.ps1", "-Via", "ps"]
+          },
+          {
+            "type": "command",
+            "if": "Bash(*commit*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-bundle-build.ps1", "-Via", "bash"],
             "timeout": 600
           },
           {
             "type": "command",
+            "if": "PowerShell(*commit*)",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-css-comment-safe.ps1"]
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-bundle-build.ps1", "-Via", "ps"],
+            "timeout": 600
           },
           {
             "type": "command",
+            "if": "Bash(*commit*)",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-troubleshooting-toc.ps1"]
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-css-comment-safe.ps1", "-Via", "bash"]
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*commit*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-css-comment-safe.ps1", "-Via", "ps"]
+          },
+          {
+            "type": "command",
+            "if": "Bash(*commit*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-troubleshooting-toc.ps1", "-Via", "bash"]
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*commit*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-troubleshooting-toc.ps1", "-Via", "ps"]
           }
         ]
       },
@@ -73,13 +117,39 @@
         "hooks": [
           {
             "type": "command",
+            "if": "Bash(*push*)",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-changelog-no-dup.ps1"]
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-changelog-no-dup.ps1", "-Via", "bash"]
           },
           {
             "type": "command",
+            "if": "PowerShell(*push*)",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-single-changelog-commit-before-rebase.ps1"]
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-changelog-no-dup.ps1", "-Via", "ps"]
+          },
+          {
+            "type": "command",
+            "if": "Bash(*rebase*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-single-changelog-commit-before-rebase.ps1", "-Via", "bash-rebase"]
+          },
+          {
+            "type": "command",
+            "if": "Bash(*pull*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-single-changelog-commit-before-rebase.ps1", "-Via", "bash-pull"]
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*rebase*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-single-changelog-commit-before-rebase.ps1", "-Via", "ps-rebase"]
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(*pull*)",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.claude/hooks/require-single-changelog-commit-before-rebase.ps1", "-Via", "ps-pull"]
           },
           {
             "type": "command",
