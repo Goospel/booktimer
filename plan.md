@@ -4649,6 +4649,7 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 ### ✅ 프로젝트 훅 거름망 — 셸 호출마다 PowerShell 9개 → 커밋·푸시·리베이스 때만 (2026-12-20, 전역 설계 `~/.claude/docs/2026-12-17-slim-guards-design.md` PR-7)
 - ✅ 훅 8개에 하네스 `if` 거름망 — `*commit*` 5개 · `*push*` 2개 · rebase 훅은 `*rebase*`·`*pull*`. 도구마다 한 항목씩(`-Via bash*`·`-Via ps*` 꼬리 — 같은 명령 중복 제거 대비)
 - ✅ 시험 `.claude/hooks/tests/test-project-hook-filters.sh`(REQ-25) — 훅 시험 10개를 다시 돌려 차단(exit 2) 입력을 전부 모아 settings 거름망에 넣는다(Bash 대소문자 구분 · PowerShell 무시 — 프로브 CLI 2.1.314)
+- ✅ 리뷰 후속 — 두 항목 timeout 잠금(1800·600) · `env` 꼴 수집과 그 고정 대조군 · 서브에이전트용 실행 안내 · timeout 메시지 표기
 - ⏸ `block-npm-over-junction` 거름망 — **왜 지금 안 하나**: 판정이 대소문자 무시라 셸 꼴 사전 검사가 필요한데, T-262 exec form 시험(REQ-01·npm REQ-11)과 부딪힌다(사용자 결정 2026-12-20 — 그대로 둔다). 재개: 하네스 `if`가 대소문자 무시 글롭을 받게 되면
 - **다음 세션 시작점**: 이 절은 완료 — 이어서 할 일 없음.
 
