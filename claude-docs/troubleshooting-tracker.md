@@ -1,6 +1,6 @@
 # 재발·승격 트래커 (동결 — 2026-09-25 분할 이관)
 
-> 단일 파일 시절(2026-06-25~2026-09-25) 손으로 갱신하던 표. **더 갱신하지 않는다** — 회차는 각 `troubleshooting/T-###.md` 끝 `- **N회차**` 줄, 승격은 frontmatter `promoted:`/`guard:`, 교차 프로젝트 재발은 `~/.claude/scripts/scan-troubleshooting-recurrence.ps1` 보고서가 센다. 44군의 ✅ 하드픽스 경로를 `guard:`로 옮기는 소급은 별건.
+> 단일 파일 시절(2026-06-25~2026-09-25) 손으로 갱신하던 표. **더 갱신하지 않는다** — 회차는 각 `troubleshooting/T-###.md`(옮긴 것은 `troubleshooting/archive/T-###.md`) 끝 `- **N회차**` 줄, 막은 함정은 [guards.md](guards.md) 한 줄(2026-12-20 옛 `promoted:`/`guard:` 51개를 행으로 옮김), 교차 프로젝트 재발은 `/hookify` 회고의 「다른 프로젝트에도 있는가」 교차 검색이 본다(옛 재발 스캐너는 2026-12 삭제). 44군의 ✅ 하드픽스 경로를 guards.md 행으로 옮기는 소급은 별건.
 
 ## 🔁 재발·승격 트래커
 

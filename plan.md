@@ -1052,7 +1052,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
         `lptag` 직접 부착의 약관 허용 범위 확인.
       - **추적 0 발견 → 딥링크 API 연동(dark-launch) ✅ 2026-07-03**: 위 `lptag` 직접 부착 방식이 파트너스 리포트에
         **클릭 0**으로 잡혀 조사 — `lptag`만 붙인 자작 검색 URL은 파트너스가 "생성"한 정식 링크가 아니라 구조적으로
-        미집계(수익 링크 판별 조건 `isshortened=Y` 부재, [N-146](claude-docs/learning-notes.md)/[T-129](claude-docs/troubleshooting.md)).
+        미집계(수익 링크 판별 조건 `isshortened=Y` 부재, [N-146](claude-docs/learning-notes.md)/[T-129](claude-docs/troubleshooting/archive/T-129.md)).
         `CoupangDeeplinkClient`(HMAC-SHA256 서명 딥링크 API 호출)로 정식 추적링크(`shortenUrl`)를 생성해 그걸로 리다이렉트하도록
         교체. **API 키는 여전히 파트너스 '최종 승인'(누적 판매 15만원) 게이트 뒤라 미발급** → 활성 게이트를 기존 `lptag`
         `tracking-code`에서 `CoupangDeeplinkProperties.isEnabled()`(access-key·secret-key 존재)로 재정의 — 키 미설정 시
@@ -4645,6 +4645,13 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 ---
 
 ## 🧹 기술 부채 / 후속 정리
+
+### ✅ 트러블슈팅 정리 — 막은 함정은 가드 표 한 줄 · 옛 항목은 archive/ (2026-12-20, 전역 설계 `~/.claude/docs/2026-12-17-slim-guards-design.md` PR-6)
+- ✅ 닫힌 T 51개(`guard:` 32 · `promoted:` 19) → `claude-docs/guards.md` 51행(키 = T 번호 · 강제 수단 경로 검사 — 있음 41 · 경로 없음 1(T-264 — 지운 프로젝트 룰) · 후보 없음 4 · 없음·문서 5)
+- ✅ 그 51개와 열림·1회차 이하 214개 → `git mv`로 `claude-docs/troubleshooting/archive/`(이름만 바뀜) · 허브 목차는 남긴 15개
+- ✅ CLAUDE.md 「🧯 트러블슈팅 활용」 · 허브 머리글·「규칙」 · 트래커 머리글을 guards.md · archive/ 검색 · `ls-tree -r` 번호 명령으로
+- ⏸ 「(경로 없음)」·「(후보 없음)」·「없음·문서」 행 판정 — **왜 지금 안 하나**: 행을 지우거나 고치는 기준은 `/hookify` 회고의 「지우는 기준」이다. 재개: 다음 `/hookify` 회고
+- **다음 세션 시작점**: 이 절은 완료 — 이어서 할 일 없음.
 
 ### ✅ CLAUDE.md에 「main 머지 = 운영 배포」 한 줄 (2026-11-24)
 - ✅ 머지 절차(5번) 아래에 한 줄 — 전역 규칙이 「머지가 곧 배포인 레포」의 PR에는 「이 세션 내내 머지」 버튼을 두지 않으므로, `deploy.yml`을 읽지 않아도 BookTimer를 배포 레포로 알아보게. 근거 = `deploy.yml`의 `on.push.branches: [main]` · `paths-ignore`(`**.md`·`claude-docs/**`·`.claude/**`·`app/**`) · 테스트 → ECR → SSM blue-green 단계
