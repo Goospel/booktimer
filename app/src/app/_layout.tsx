@@ -120,6 +120,8 @@ export default function RootLayout() {
           <Stack.Screen name="book/[id]" options={head} />
           {/* 쪽지(책생글 A1) — 화면이 머리 가운데 책 제목(책 없는 쪽지는 「책 없는 여백」) · 오른쪽 「내보내기」를 단다 */}
           <Stack.Screen name="margin/[bookId]" options={head} />
+          {/* 공부 필기(2026-12-21) — 화면이 머리 가운데 책 제목 · 오른쪽 「목록」을 단다 */}
+          <Stack.Screen name="notes/[bookId]" options={head} />
           {/* 계정 삭제(PR-I — 결정 A ① 쌓는 화면) */}
           <Stack.Screen name="account-delete" options={head} />
           {/* 개발자 응원하기(1.4.0 — 설정 「안내」 맨 끝에서 연다 · 제목은 화면이 단다) */}

@@ -489,10 +489,10 @@ test('다크 머리 · 머리를 쓰는 스택 화면은 headerUserInterfaceStyl
   const HEAD = /const head = \{ \.\.\.stacked, headerUserInterfaceStyle: scheme \} as const;/;
   const uses = (t: string) => (t.match(/options=\{head\}/g) ?? []).length;
   expect(HEAD.test(s)).toBe(true);
-  expect(uses(s)).toBe(5); // 1.4.0 응원 화면 tip도 head를 쓴다(개수 갱신 — 약화 아님)
+  expect(uses(s)).toBe(6); // 1.4.0 응원 화면 tip · 공부 필기 notes도 head를 쓴다(개수 갱신 — 약화 아님)
   expect(s.includes('options={stacked}')).toBe(false);
   expect(HEAD.test(cut(s, ', headerUserInterfaceStyle: scheme', ''))).toBe(false);
-  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(4);
+  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(5);
   // 새 쌓는 화면을 `options={{ ...stacked, … }}`로 넣어도 모드 칸이 빠진다 — stacked를 펴는 곳은 head 한 곳뿐(리뷰 Minor 2 · M5)
   const spreads = (t: string) => (t.match(/\.\.\.stacked\b/g) ?? []).length;
   expect(spreads(s)).toBe(1);
