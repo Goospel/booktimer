@@ -720,37 +720,223 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   순서의 제약은 v1 설계 md(메인 체크아웃 `claude-docs/plans/2026-10-17-booktimer-app-v1.md` — gitignore라 메인 쪽이 정본) §6 선행 열이다(2026-10-22부터는 범위 보충 §5.1 「전제」 열이 N · M · S1 · S2 · P · R을 더한다). ~~iPad 실측은 스파이크 워크트리(`C:\Users\kimsa\ClaudeProjects\BookTimer-app-spike`, 로컬 전용 브랜치 `spike/app-native`)에서 Metro와 도구 서버를 다시 띄워서 한다(보충 설계 `claude-docs/plans/2026-10-19-app-1b-early.md` §6).~~ → 2026-10-22: iPad 실측은 개발 #2(네이티브 iPad 모드)에서 U-45 · U-46으로 한다(U-28 `ABANDON`). 아이콘 그림은 브리지 작업 원본 `C:\Users\kimsa\booktimer-figma-bridge\`(시각 보충 설계 §10 · 프레임 ID `S-` 접두어). PR-C는 §10.2 확정 프롬프트 · 모델 `claude-haiku-5-5` · Phase 2 원가 합격선 6.5원/편(긴 글 주의 — §11)을 그대로 쓴다. ~~사용자 몫은 10/27~11/30 주 2시간 이하, 12/01~12/07은 0(REQ-76).~~ → 사용자 몫 상한은 2026-10-29 사용자 결정 Q9로 해제(위 「일정」 줄). 스파이크 브랜치는 여전히 머지하지 않는다.
 
 ### 🪟 PiP 창 — 책 위에 떠 있는 훗노트 (설계 승인 · 구현 승인 2026-12-21 · PR-1 🔜 기기 스파이크 대기)
-> 측정(독서 · 공부)이 도는 채 앱을 나가면 iOS PiP 창이 저절로 뜬다 — 독서 = 책 제목 · 오늘 읽은 시간 · 목표 막대, 공부 = 이번 공부 시간만. 창 ‖/▶ = 측정 정지/시작(누른 시각으로 기록), 「앱으로 돌아가기」 = 그 책의 새 여백(공부는 PR-1에선 앱만 — PR-2부터 공부 필기), ✕ = 창만 닫기. 판단은 전부 JS(`app/src/lib/pip.ts` · `pipSync.ts` — OTA로 고친다), 네이티브(`app/modules/pip`)는 그리기 · 1초 시계 · 시스템 신호만. 설계 = `claude-docs/plans/2026-12-20-pip-floating-timer.md`(gitignore — 설계를 쓴 워크트리에만 있다) · 공부 필기 짝 설계 `2026-12-21-app-study-notes.md`. 시리(①)는 2단계.
-- [ ] **PR-1 `feat/app-pip`** — 네이티브 모듈 pip · `UIBackgroundModes audio` · version 1.3.5 · 창 값/판정(T1~T5) 구현 ✅ · EAS 개발 빌드 `879beac2` 시작 · **기기 스파이크(아래 원장 PR-1 관문) 대기** → 고른 실험 설정을 `pipOptions` · `PIP_POLICY` 기본값으로 굳힘 → U-619 → 리뷰 → 머지
+> 측정(독서 · 공부)이 도는 채 앱을 나가면 iOS PiP 창이 저절로 뜬다. 독서 창은 램프 · 「읽는 중 · 오늘」 · 책 제목 · 「목표 30분」 · 오늘 시계 · 목표 막대, 공부 창은 램프 · 「공부 중」 · 이번 공부 시계만 보인다(창 시안 12-21).
+> 창 ‖/▶ = 측정 정지/시작(누른 시각으로 기록). 「앱으로 돌아가기」 = 그 책의 새 여백(공부는 PR-1에선 앱만 — PR-2부터 공부 필기). ✕ = 창만 닫기.
+> 판단은 전부 JS(`app/src/lib/pip.ts` · `pipSync.ts` — OTA로 고친다), 네이티브(`app/modules/pip`)는 그리기 · 1초 시계 · 시스템 신호만 한다.
+> 설계 = `claude-docs/plans/2026-12-20-pip-floating-timer.md`(gitignore — app-pip 워크트리에만 있다. **PR-2가 끝날 때까지 그 워크트리 · 파일을 지우지 않는다**) · 공부 필기 짝 설계 `2026-12-21-app-study-notes.md`. 시리(①)는 2단계.
+- [ ] **PR-1 `feat/app-pip`** — 차례:
+  - 구현 ✅ — 모듈 pip · `UIBackgroundModes audio` · version 1.3.5 · T1~T6.
+  - 리뷰 1회 반영 ✅ — 짝 없는 끼어들기 만료 · 시험 보강 · 틱 · 신뢰 경계.
+  - 창 시안 반영 ✅ — 이 빌드에 포함.
+  - EAS 개발 빌드(시안 · 리뷰 반영판)
+  - **기기 스파이크**(아래 원장 PR-1 관문)
+  - 고른 실험 설정을 `pipOptions` · `PIP_POLICY` 기본값으로 굳힘
+  - 머지 선행 조건
+  - rebase 뒤 새 빌드에서 U-619
+  - 리뷰 → 머지
 - [ ] PR-2 `feat/app-pip-listen` — 돌아가기로 연 여백(공부면 필기)이 바로 듣는다 · `listenArm` 표식(PR-1 · #1510 · 짝 설계 N1 머지 뒤 · JS만)
-- [ ] 출시 — PiP가 든 판의 production 빌드 · 심사 메모(「다른 앱 위 독서 타이머 PiP · ‖/▶ = 측정 정지/시작 · 앱은 소리를 틀지 않는다 · audio 모드는 PiP에 필요」)
+- [ ] 출시 — PiP가 든 판의 production 빌드. 심사 메모: 「다른 앱 위 독서 타이머 PiP · ‖/▶ = 측정 정지/시작 · audio 모드는 AVPictureInPictureController 샘플 버퍼 PiP에 필요」 + PiP 동작 화면 녹화. `silent=1`이 기본값이 되면 「앱은 소리를 틀지 않는다」 문구는 쓰지 않는다.
 - [ ] 2단계 — 시리 「여백 남기기」(설계 §12)
-- 원장 번호: 설계의 임시 U-560~U-582를 **U-597~U-619**로 옮겼다(같은 차례 · +37) — U-560 · 561 · 563 · 564는 열린 #1523 · #1522가, U-583~U-596은 짝 설계(공부 필기)가 쓴다. 실험 설정은 개발 빌드에서만 Metro 환경값 `EXPO_PUBLIC_PIP='back=0,size=2,silent=1,defer=3000'`처럼 바꾼다(운영은 기본값). 기기 확인은 PC 시험 서버의 시험 계정으로만(운영 계정 금지).
-- **PR-1 머지 관문**(스파이크 순서: U-611 → 설치 → U-597 ⓐⓑⓒ → U-598 → U-597 ⓓ · U-599 → U-605 ⓕⓗ → U-601 → U-602 → U-600 → U-603 → U-604 → U-605 나머지 → U-606 → U-618 → U-607 → U-608 → U-609 → 기본값 굳힘 → U-619(+ U-610). 앞이 깨지면 설계 §11 멈춤 조건)
-  - [ ] **U-597** 우리 그림 창이 자동으로 뜨고 오래 지나도 흐른다(아이폰 — 가장 큰 불확실성). CHECK: 독서 측정 시작(시작 시각 · 홈 시계 적기) → ⓐ 홈 화면으로 나가기 ⓑ 앱 전환기로 YES24 ⓒ 측정을 멈춘 뒤 나가기 → ⓓ(긴 확인 — 시작 직전 8082 주인 명령줄이 이 워크트리인지 · T-277) ⓐ 상태로 10분 · 30분에 창 스크린숏(상태 막대 시각) → 곧바로 홈 시계 스크린숏 → YES24 → 창 밀어 숨겼다 꺼내기 → Metro 탭 읽기. EXPECT: ⓐⓑ 창에 책 제목 · 흐르는 시계 · 목표 막대 + Metro `[pip] state started` 두 줄 · ⓒ 창 없음 · 그 줄 없음 · ⓓ 두 번 모두 5초 동안 흐르고 (홈 − 창) ≤ 스크린숏 사이 초 + 2 · 숨기기/꺼내기 됨. EVIDENCE: pending
-  - [ ] **U-598** 보이지 않는 소스 보기로 충분한가. CHECK: `back=1` → `back=0,size=40` → `back=0,size=2` → `back=0,size=2,alpha=0.01` 차례로 U-597 ⓐ(안 되면 `tb=0` · `silent=1`도). EXPECT: 앱 화면에 점 · 사각형이 안 보이면서 `[pip] state started`가 나오는 첫 조합. EVIDENCE: pending
-  - [ ] **U-599** 창 ‖가 누른 시각으로 정지(나간 지 10분+). CHECK: 10분 지난 창에서 ‖ · 폰 시각 적기 → 1분 뒤 앱 열기 → `SELECT id, started_at, ended_at FROM reading_session ORDER BY id DESC LIMIT 1;` — `silent=0` · `silent=1` 한 번씩. EXPECT: 창이 3초 안에 「멈춤」 · `ended_at` = 적은 시각 ±10초(UTC) · 홈 측정 아님 · Metro `[pip] toggle stop ok`. EVIDENCE: pending
-  - [ ] **U-600** 5분+ 멈춘 창의 ▶가 같은 책으로 새 측정. CHECK: U-599로 멈춘 창을 5분 둔 뒤 ▶ · 시각 적기 → 1분 뒤 앱 → 홈에서 멈춤 → 같은 SELECT. EXPECT: 창이 다시 흐름 · 홈이 같은 책 측정 중(≈1분여) · `[pip] toggle start ok` · 새 행 `started_at` = ▶ ±10초. EVIDENCE: pending
-  - [ ] **U-601** 돌아가기와 직접 돌아오기를 가른다. CHECK: 시작 시각(UTC) 적기 → ⓐ 창 「앱으로 돌아가기」 ⓑ 창이 떠 있는 채 홈 화면 아이콘 ⓒ 앱 전환기 ⓓ ⓐ로 연 여백에서 YES24로 갔다 다시 돌아가기 → 뒤로 한 번 — 매번 `[pip] restore` 줄 적기. EXPECT: ⓐ만 `to=/margin/<책 id>` + 새 여백 · ⓑⓒ `to=none` · 넷 다 창 닫힘 · 측정 이어짐(`toggle stop ok` 없음 · 시작 이후 `started_at` 행 0) · ⓓ 다른 빈 새 쪽지 · 뒤로 한 번에 여백 아닌 앞 화면. EVIDENCE: pending
-  - [ ] **U-602** ✕는 창만 닫는다. CHECK: 시작 시각(UTC) → 창 ✕ → 1분 → 앱 → `SELECT count(*) FROM reading_session WHERE started_at >= '<시작 UTC>';` → 다시 YES24. EXPECT: count 0 · 홈 시계가 원래 시작부터 · `toggle stop ok` 없음(왔다면 `toggle stop drop <신호>`) · 다시 나가면 `[pip] state started`. EVIDENCE: pending
-  - [ ] **U-603** 음악과 같이 간다. CHECK: 음악 재생 중 측정 → YES24 → 창 ‖ · ▶ → 잠금화면 · 제어 센터 재생 칸. EXPECT: 음악이 한 번도 안 끊기고 창이 뜸 · 재생 칸이 음악 앱 것(Hootnote 칸 없음). EVIDENCE: pending
-  - [ ] **U-604** 말로 쓰기와 창. CHECK: 측정 · 음악 중 여백에서 ⓐ 말로 쓰기 끝까지 → YES24 ⓑ 한 문장 말하고 듣는 중 표시가 남은 채 곧바로 YES24 → 창 → 앱에서 그 쪽지. EXPECT: ⓐ 음악 돌아옴 · `[pip] state started` · ⓑ `[pip] state started` · 쪽지에 그 문장. EVIDENCE: pending — ⓑ 실패면 PR-2에 F-4a(PR-1은 머지 가능)
-  - [ ] **U-605** 끼어들기 · 잠금 · 숨김으로 측정이 안 멈춘다. CHECK: 시작 시각(UTC) → 창이 떠 있는 동안 ⓐ 전화 ⓑ 시계 알람 ⓒ 시리 ⓓ 다른 앱 소리 동영상 ⓔ 유튜브 PiP(닫고 훗노트 거쳐 다시 나감) ⓕ 아이폰 측면 버튼 잠금 1분 · 자동 잠금 30초 ⓖ 아이패드 잠금 1분 ⓗ 창 밀어 숨기고 1분 → 각각 뒤 앱. EXPECT: 여덟 모두 홈이 원래 시작부터 · `SELECT count(*) … >= '<시작 UTC>'` = 0 · `toggle stop ok` 없음 · ⓔ 뒤 창 다시 뜸 · ⓕⓖⓗ에 `[pip] state prohibit-asked 0` 한 번은. EVIDENCE: pending
-  - [ ] **U-606** 10초 단추. CHECK: `linear=1`로 단추 보기 · 보이면 누르기. EXPECT: 숨거나, 눌러도 시계 · 측정이 안 바뀜. EVIDENCE: pending
-  - [ ] **U-607** 아이패드. CHECK: 아이패드 YES24에서 U-597 ⓐⓑ(+ⓓ 10분) · U-599 · U-601 ⓐ + 화면 분할로 두 앱 띄우기. EXPECT: 앞 넷은 아이폰과 같은 신호 · 화면 분할에선 창 안 뜸(정보). EVIDENCE: pending
-  - [ ] **U-608** 공부 모드. CHECK: 공부 측정 → YES24 → ‖(시각) → ▶(시각) → 돌아가기 → 공부 화면에서 멈춤 → `SELECT started_at, ended_at FROM study_session ORDER BY id DESC LIMIT 2;`. EXPECT: 제목 없는 「공부 중」 시계 → ‖ 뒤 「멈춤」과 선 시계 → ▶ 뒤 0부터 → 돌아가기 = 앱만 · 화면 그대로(`[pip] restore app=… to=none`) · 앞 행 `ended_at` = ‖ ±10초 · 뒤 행 `started_at` = ▶ ±10초. EVIDENCE: pending
-  - [ ] **U-609** 자정(선택). CHECK: (긴 확인 — T-277) 창을 띄운 채 00:00을 넘긴다. EXPECT: 00:00에 멈췄다 1초 뒤 새 날 값(0부터) · Metro `[pip] resync`. EVIDENCE: pending — 못 재면 `ABANDON: U-609 <이유>`
-  - [ ] **U-610** 배터리(운영 기본값 — U-619 구간). CHECK: (긴 확인) 릴리스 모드 Metro로 창 띄운 채 1시간 읽기 → 설정 > 배터리 > 앱별. EXPECT: Hootnote 몫 5% 이하. EVIDENCE: pending
-  - [ ] **U-611** 이번 달 EAS iOS 빌드가 남았다. CHECK: Expo 사용량(조직 `goospels-app`). EXPECT: 남은 iOS 빌드 2 이상. EVIDENCE: pending(12-21 개발 빌드 `879beac2`는 확인 전에 시작했다 — 남은 수를 볼 때 이 1회를 넣어 센다)
-  - [ ] **U-618** PiP가 떠 있어도 Live Activity · Dynamic Island가 그대로(정보 — 안 보이면 머지 전 사용자 보고). CHECK: DI 아이폰에서 창이 떠 있는 채 ⓐ 홈 ⓑ 설정 앱 ⓒ 잠금 화면. EXPECT: ⓐⓑ DI 알약 · ⓒ 잠금화면 LA. EVIDENCE: pending
-  - [ ] **U-619** 운영 기본값 경로(릴리스 모드 · 환경값 없음). CHECK: (긴 확인) 기본값을 굳힌 커밋에서 `APP_VARIANT=development npx expo start --dev-client --port 8082 --scheme booktimer-dev --no-dev --minify --clear`(`EXPO_PUBLIC_PIP` · 더미 글 없음) → 앱 다시 열기 → U-597 ⓐ(+10분) · U-599(10분 뒤 ‖) · U-610. EXPECT: 창이 뜨고 10분 뒤에도 흐름 · `ended_at` = ‖ ±10초 · U-610 통과 · `[api] base`가 Metro IP · `local-log-gate.sh check` exit 0(이 구간엔 `[pip]` · `[fonts]` 줄 없음). EVIDENCE: pending
+
+- **머지 선행 조건(PR-1 — 이 순서)**
+  - ① #1522(1.3.4 복귀) 머지
+  - ② #1522가 예고한 1.3.4 OTA 게시(미게시 JS 4건)가 끝남
+  - ③ 이 브랜치 rebase · `fingerprint.lock.json` 잠금 해시 다시 계산(판은 그때 main 다음 판인지 메인 세션이 확인)
+  - ④ rebase 뒤 U-619는 **rebase한 트리로 새로 지은 바이너리**에서 잰다(앞 빌드에는 store-kit 등 1.4.0 네이티브가 들어 있다)
+  - ⚠️ 이 PR이 머지되면 main runtime이 1.3.5가 되어 **main OTA가 1.3.5 출시까지 멈춘다**(1.3.4 사용자에게 JS 수정이 닿지 않는다).
+- **원장 번호**: 설계의 임시 U-560~U-582는 **U-597~U-619**로 옮겼다(같은 차례 · +37). 창 시안 기기 확인은 U-620~U-623이다.
+  - U-560 · 561 · 563 · 564는 열린 #1523 · #1522가 쓴다. U-583~U-596은 짝 설계(공부 필기) 몫이다.
+- **실험 설정**: 개발 빌드에서만 Metro 환경값으로 바꾼다. 예: `EXPO_PUBLIC_PIP='back=0,size=2,silent=1,defer=3000,int=120000'`. 운영은 기본값이다.
+  - 기본값 `deferMs 1500` · `preMs 1000` · `intMs 120000`(짝 없는 끼어들기를 믿는 최대 2분) · `cancel` 5종 · 네이티브 9종은 모두 **잠정 — 스파이크 뒤 확정**.
+  - ⚠️ `silent=1`을 기본값으로 굳히려면 **사용자 결정(심사 2.5.4 위험 고지)을 먼저** 받는다.
+- **공통 준비(기기 확인마다)** — 기기 확인은 PC 시험 서버의 시험 계정으로만 한다(운영 계정 금지).
+  1. Docker Desktop을 켠다(Claude 밖).
+  2. PR 워크트리에서 `./gradlew bootRun`.
+  3. 같은 루트에서 `bash .claude/scripts/local-log-gate.sh mark`(exit 0).
+  4. Metro: `APP_VARIANT=development EXPO_PUBLIC_DUMMY_BLOG=1 EXPO_PUBLIC_PIP='<설정>' npx expo start --dev-client --port 8082 --scheme booktimer-dev --clear`. 설정을 바꿀 땐 `--clear`로 다시 띄운다.
+  5. 「Hootnote 개발」을 완전히 닫았다 연다.
+  6. 시험 계정으로 로그인하고 서재에 책 1권을 둔다.
+  7. 끝나면 Metro 판정: 마지막 `[fonts] ok 4/4` 뒤 ERROR · WARN 0 · `[api] fail` 줄마다 이유 · `[api] base`가 Metro IP.
+  8. `local-log-gate.sh check`(exit 0) · 8080 반납.
+- **DB 판정 규칙**
+  - 기기 측정은 멈출 때까지 서버에 행이 없다. 그래서 「안 멈췄다」 = 시작 이후 `started_at` 행 0개, 「멈췄다」 = 그 행의 `ended_at`이다.
+  - 시각은 UTC(KST − 9시간)다. 앱을 연 뒤 몇 초 기다리고 조회한다.
+  - 조회는 서버 워크트리 루트에서 `docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -N'` + heredoc.
+- **긴 확인(30분+ — U-597 ⓓ · U-609 · U-610 · U-619)의 첫 줄**: 확인이 끝날 때까지 다른 세션이 개발 앱 · 8082 Metro를 띄우지 않게 한다. 시작 직전 8082 주인 프로세스 명령줄이 이 워크트리인지 본다(T-277).
+- **멈춤 조건(드리프트 규칙 — 임의로 벗어나지 말고 멈추고 보고)**
+  1. U-597 ⓐ가 모든 조합에서 실패 → 전제(저절로 뜬다)가 무너진다. 사용자에게 보고.
+  2. U-599가 `silent` 0 · 1 모두 실패, 또는 U-597 ⓓ · U-600 실패(백그라운드 JS가 잠든다) → designer 재호출.
+  3. U-601에서 어떤 JS 규칙으로도 돌아가기와 직접 돌아오기가 안 갈린다 → F-1.
+  4. U-602에서 ✕가 측정을 멈추고 가를 신호가 없다 → F-5와 같은 선택을 사용자에게.
+  5. U-605 ⓕⓖⓗ가 측정을 멈추고 `prohibit` · 신호로 못 가른다 → F-5.
+  6. U-603에서 섞기와 자동 시작이 함께 안 된다 → F-3.
+  7. (PR-2) F-4b까지 넣어도 U-612 「곧바로」에서 창이 안 뜬다 → 보고.
+  - 멈춤은 아니지만 머지 전 답이 필요한 것: U-618 「안 보임」.
+- **대비책(사용자가 고른다)**
+  - F-1: 돌아가기는 앱만 연다.
+  - F-2: 소스 보기를 앱 안의 보이는 작은 시계로(시안 필요).
+  - F-3: 섞지 않음(음악이 끊긴다) vs 창 포기.
+  - F-4(PR-2 · JS): F-4a 최종 결과 뒤 2.5초에 듣기 끝 → F-4b 그 화면만 `inactive`에도 끊기.
+  - F-5: 셋 중 하나.
+    - (가) 잠금 · ✕ = 정지로 받아들인다.
+    - (나) `defer=12000` + `protected-off`로 판정 12초 미룸(암호 없는 기기는 못 가른다).
+    - (다) 창 포기.
+- **PR-1 머지 관문** — 스파이크 순서는 아래와 같다. 앞이 깨지면 위 멈춤 조건으로 간다. 모든 항목 `EVIDENCE: pending`.
+  - U-611 → 설치 → U-597 ⓐⓑⓒ → U-620 · U-621 · U-622(창 시안 — 같은 자리에서) → U-598 → U-597 ⓓ · U-599 → U-605 ⓕⓗ → U-601 → U-602 → U-600 → U-603 → U-604 → U-605 나머지 → U-606 → U-618 → U-607 → U-623 → U-608 → U-609 → 기본값 굳힘 → (머지 선행 조건 ①~③) → U-619(+ U-610)
+  - [x] **창 시안 단계** — EVIDENCE: 12-21 메인 세션이 시안 확정·반영 — 이 빌드에 포함(사양 = 메인 세션 스크래치 `pip-mock/spec.md` · 렌더러 `PipRenderer.paint`). 기기에서 보는 몫은 U-620~U-623.
+  - [ ] **U-597** 우리 그림 창이 자동으로 뜨고 오래 지나도 흐른다(아이폰 — 가장 큰 불확실성).
+    - CHECK: 독서 측정 시작(시작 시각 · 홈 시계를 적는다). 그 뒤:
+      - ⓐ 홈 화면으로 나간다.
+      - ⓑ 앱 전환기로 YES24로 간다.
+      - ⓒ 측정을 멈춘 뒤 나간다.
+      - ⓓ (긴 확인) ⓐ 상태로 10분 · 30분에 창 스크린숏(상태 막대 시각 포함) → 곧바로 홈 시계 스크린숏 → YES24 → 창 밀어 숨겼다 꺼내기 → Metro 탭 읽기.
+    - EXPECT:
+      - ⓐⓑ: 창에 주황 램프 · 「읽는 중 · 오늘」 · 책 제목 · 흐르는 시계 · 목표 막대 + Metro `[pip] state started` 두 줄.
+      - ⓒ: 창 없음 · 그 줄 없음.
+      - ⓓ: 두 번 모두 5초 동안 흐르고, (홈 − 창) ≤ 스크린숏 사이 초 + 2. 숨기기/꺼내기가 된다.
+    - EVIDENCE: pending — ⓐ가 모든 조합(U-598)에서 실패면 멈춤 조건 1. ⓓ만 실패면 `silent=1`로 다시(기본값으로 굳힐 땐 사용자 결정), 그래도 실패면 멈춤 조건 2.
+  - [ ] **U-598** 보이지 않는 소스 보기로 충분한가.
+    - CHECK: 아래를 차례로 U-597 ⓐ로 시험한다. 안 되면 `tb=0` · `silent=1`도.
+      - `back=1`
+      - `back=0,size=40`
+      - `back=0,size=2`
+      - `back=0,size=2,alpha=0.01`
+    - EXPECT: 앱 화면에 점 · 사각형이 안 보이면서 `[pip] state started`가 나오는 첫 조합.
+    - EVIDENCE: pending — 그 조합을 기본값으로. 눈에 보이는 조합만 되면 F-2.
+  - [ ] **U-599** 창 ‖가 누른 시각으로 정지(나간 지 10분+).
+    - CHECK: 10분 지난 창에서 ‖ · 폰 시각 적기 → 1분 뒤 앱 → `SELECT id, started_at, ended_at FROM reading_session ORDER BY id DESC LIMIT 1;`. `silent=0` · `silent=1`로 한 번씩.
+    - EXPECT: 창이 3초 안에 멈춤(회색 램프 · 어두운 시계) · `ended_at` = 적은 시각 ±10초(UTC) · 홈 측정 아님 · Metro `[pip] toggle stop ok`.
+    - EVIDENCE: pending — `silent=0` 실패 · `silent=1` 성공이면 사용자 결정 뒤 기본 `silent=1`. 둘 다 실패면 멈춤 조건 2.
+  - [ ] **U-600** 5분+ 멈춘 창의 ▶가 같은 책으로 새 측정.
+    - CHECK: U-599로 멈춘 창을 5분 둔 뒤 ▶ · 시각 적기 → 1분 뒤 앱 → 홈에서 멈춤 → 같은 SELECT.
+    - EXPECT: 창이 다시 흐름 · 홈이 같은 책 측정 중(약 1분여) · `[pip] toggle start ok` · 새 행 `started_at` = ▶ ±10초.
+    - EVIDENCE: pending — ▶가 버려지면 멈춘 시간을 적고 멈춤 조건 2처럼.
+  - [ ] **U-601** 돌아가기와 직접 돌아오기를 가른다.
+    - CHECK: 시작 시각(UTC)을 적는다. 아래를 하며 매번 `[pip] restore` 줄을 적는다.
+      - ⓐ 창의 「앱으로 돌아가기」
+      - ⓑ 창이 떠 있는 채 홈 화면 아이콘
+      - ⓒ 앱 전환기
+      - ⓓ ⓐ로 연 여백에서 YES24로 갔다 다시 돌아가기 → 뒤로 한 번
+    - EXPECT:
+      - ⓐ만 `to=/margin/<책 id>`와 새 여백. ⓑⓒ는 `to=none`.
+      - 넷 다 창이 닫히고 측정이 이어진다(`toggle stop ok` 없음 · 시작 이후 `started_at` 행 0).
+      - ⓓ: 다른 빈 새 쪽지 · 뒤로 한 번에 앞 화면.
+    - EVIDENCE: pending — `app=` · `order=`를 적는다.
+      - 안 갈리면 `pipRestore`를 `order=` 증거로 고친다(JS). 어떤 규칙으로도 안 되면 멈춤 조건 3.
+      - 돌아가기가 측정을 멈추면 `cancel`에 `restore`를 더한다(JS).
+      - ⓓ가 새 화면이 아니면 주소에 `&at=<ms>`를 붙인다(JS).
+  - [ ] **U-602** ✕는 창만 닫는다 — 그리고 그 뒤 ‖는 여전히 먹는다(양성 대조).
+    - CHECK: 시작 시각(UTC) → 창 ✕ → 1분 → 앱 → `SELECT count(*) FROM reading_session WHERE started_at >= '<시작 UTC>';` → 다시 YES24 → 다시 뜬 창에서 ‖ 한 번(시각 적기) → 1분 뒤 앱 → `SELECT id, started_at, ended_at FROM reading_session ORDER BY id DESC LIMIT 1;`
+    - EXPECT:
+      - count 0 · 홈 시계가 원래 시작부터 · ✕ 구간에 `toggle stop ok` 없음(왔다면 `toggle stop drop <신호>`) · 다시 나가면 `[pip] state started`.
+      - 양성 대조: 마지막 ‖에 `[pip] toggle stop ok`와 `ended_at` = ‖ ±10초.
+    - EVIDENCE: pending — ✕가 측정을 멈췄으면 앞뒤 `[pip] state` 줄(시각)을 적고 `cancel` · `defer`를 바꿔 다시(JS). 가를 신호가 없으면 멈춤 조건 4.
+  - [ ] **U-603** 음악과 같이 간다.
+    - CHECK: 음악 재생 중 측정 → YES24 → 창 ‖ · ▶ → 잠금화면 · 제어 센터 재생 칸.
+    - EXPECT: 음악이 한 번도 안 끊기고 창이 뜸 · 재생 칸이 음악 앱 것.
+    - EVIDENCE: pending — `mix=0`에서만 뜨면 멈춤 조건 6(F-3).
+  - [ ] **U-604** 말로 쓰기와 창.
+    - CHECK: 측정 · 음악 중 여백에서:
+      - ⓐ 말로 쓰기를 끝까지 한 뒤 YES24.
+      - ⓑ 한 문장 말하고 듣는 중 표시가 남은 채 곧바로 YES24 → 창 → 앱에서 그 쪽지.
+    - EXPECT: ⓐ 음악이 돌아오고 `[pip] state started`. ⓑ `[pip] state started` · 쪽지에 그 문장.
+    - EVIDENCE: pending — ⓑ 실패면 PR-2에 F-4a(PR-1은 머지 가능).
+  - [ ] **U-605** 끼어들기 · 잠금 · 숨김으로 측정이 안 멈추고, 그 뒤 ‖는 여전히 먹는다.
+    - CHECK: 시작 시각(UTC)을 적는다. 창이 떠 있는 동안 아래 각각을 한 뒤 앱을 연다.
+      - ⓐ 전화
+      - ⓑ 시계 알람
+      - ⓒ 시리
+      - ⓓ 다른 앱 소리 동영상
+      - ⓔ 유튜브 PiP(닫고 훗노트를 거쳐 다시 나감)
+      - ⓕ 아이폰 측면 버튼 잠금 1분, 자동 잠금 30초(YES24가 화면을 켜 두면 「해당 없음」)
+      - ⓖ 아이패드 잠금 1분
+      - ⓗ 창 밀어 숨기고 1분
+    - 각 경우 뒤 다시 YES24로 가서 **다시 뜬 창에서 ‖를 한 번** 누르고 시각을 적는다(양성 대조). 다음 경우로 넘어가기 전에 앱에서 ▶로 측정을 다시 연다.
+    - EXPECT:
+      - 각 경우 구간: 홈이 원래 시작부터 흐르고, `SELECT count(*) … >= '<시작 UTC>'` = 0, `toggle stop ok` 없음(왔다면 `toggle stop drop <신호>`). ⓔ 뒤 창이 다시 뜬다.
+      - 양성 대조: 각 ‖마다 `[pip] toggle stop ok`와 그 행 `ended_at` = ‖ ±10초. 끼어들기 2분 안이면 `stop drop interrupted`가 맞다 — 그때는 2분 뒤 다시 누른다.
+      - ⓕⓖⓗ: **잠근(숨긴) 시각 뒤의 @시각을 가진** `[pip] state prohibit-asked 0` 줄(나갈 때마다 다시 찍힌다).
+      - ⓕⓖ: `set-playing-off`가 찍혔으면 그 @시각과 `protected-off` @시각의 차를 적는다(판정 창 −1초 ~ +1.5초 밖이면 잠금 신호 정책을 다시 본다). **암호 없는 기기는 `protected-off`가 0**이다.
+    - EVIDENCE: pending — 멈춘 경우는 앞뒤 `[pip] state` 줄을 시각과 함께 적는다.
+      - `prohibit` · `cancel` · `defer` · `int`를 바꿔 다시(JS). `intMs 120000`(짝 없는 끼어들기 2분)이 맞는지도 여기서 본다 — ⓐ~ⓒ의 began→ended 간격을 적는다.
+      - 못 가르면 멈춤 조건 5(F-5).
+  - [ ] **U-606** 10초 단추.
+    - CHECK: `linear=1`로 단추를 보고, 보이면 누른다.
+    - EXPECT: 숨거나, 눌러도 시계 · 측정이 안 바뀐다.
+    - EVIDENCE: pending(정보)
+  - [ ] **U-607** 아이패드.
+    - CHECK: 아이패드 YES24에서 U-597 ⓐⓑ(+ⓓ 10분) · U-599 · U-601 ⓐ + 화면 분할.
+    - EXPECT: 앞 넷은 아이폰과 같은 신호 · 화면 분할에선 창 안 뜸(정보).
+    - EVIDENCE: pending
+  - [ ] **U-608** 공부 모드.
+    - CHECK: 공부 측정 → YES24 → ‖(시각) → ▶(시각) → 돌아가기 → 공부 화면에서 멈춤 → `SELECT started_at, ended_at FROM study_session ORDER BY id DESC LIMIT 2;`
+    - EXPECT:
+      - 제목 · 목표 글 · 막대 없는 「공부 중」 시계 → ‖ 뒤 「멈춤」 · 회색 램프 · 어두운 시계 → ▶ 뒤 0부터.
+      - 돌아가기 = 앱만(`[pip] restore app=… to=none`).
+      - 앞 행 `ended_at` = ‖ ±10초 · 뒤 행 `started_at` = ▶ ±10초.
+    - EVIDENCE: pending
+  - [ ] **U-609** 자정(선택).
+    - CHECK: (긴 확인) 창을 띄운 채 00:00을 넘긴다.
+    - EXPECT: 00:00에 멈췄다 1초 뒤 새 날 값(0부터) · Metro `[pip] resync`.
+    - EVIDENCE: pending — 못 재면 `ABANDON: U-609 <이유>`.
+  - [ ] **U-610** 배터리(운영 기본값 — U-619 구간).
+    - CHECK: (긴 확인) 릴리스 모드 Metro로 창 띄운 채 1시간 읽기 → 설정 > 배터리 > 앱별.
+    - EXPECT: Hootnote 몫 5% 이하.
+    - EVIDENCE: pending — 넘으면 수치 · 설정을 적고 사용자에게.
+  - [ ] **U-611** 이번 달 EAS iOS 빌드가 남았다.
+    - CHECK: Expo 사용량(조직 `goospels-app`).
+    - EXPECT: 이번 달 이미 쓴 PiP 개발 빌드 2회(`879beac2` · 시안 · 리뷰 반영판)를 넣고도 남은 iOS 빌드 2 이상(rebase 뒤 U-619 빌드 1 · 출시 production 1).
+    - EVIDENCE: pending
+  - [ ] **U-618** (정보) PiP가 떠 있어도 Live Activity · Dynamic Island가 그대로.
+    - CHECK: DI 아이폰에서 창이 떠 있는 채 ⓐ 홈 ⓑ 설정 앱 ⓒ 잠금 화면.
+    - EXPECT: ⓐⓑ DI 알약 · ⓒ 잠금화면 LA.
+    - EVIDENCE: pending — 안 보이면 머지 전 사용자 보고.
+  - [ ] **U-619** 운영 기본값 경로(릴리스 모드 · 환경값 없음) — **머지 선행 조건 ③ 뒤 새로 지은 바이너리에서**.
+    - CHECK: (긴 확인) rebase · 기본값을 굳힌 커밋으로 개발 빌드를 새로 짓는다 → `APP_VARIANT=development npx expo start --dev-client --port 8082 --scheme booktimer-dev --no-dev --minify --clear`(`EXPO_PUBLIC_PIP` · 더미 글 없음) → 앱 다시 열기 → U-597 ⓐ(+10분) · U-599(10분 뒤 ‖) · U-610.
+    - EXPECT: 창이 뜨고 10분 뒤에도 흐름 · `ended_at` = ‖ ±10초 · U-610 통과 · `[api] base`가 Metro IP · `local-log-gate.sh check` exit 0(이 구간엔 `[pip]` · `[fonts]` 줄 없음).
+    - EVIDENCE: pending
+  - [ ] **U-620** (창 시안) 시스템 단추가 글 · 시계를 덮지 않는다.
+    - CHECK: 180 · 240pt 창(핀치로 크기 조절)에서 단추를 띄운 화면을 캡처해 닫기 · 돌아가기 · 재생 단추의 실제 pt 상자를 잰다.
+    - EXPECT: 위 단추 아랫끝 ≤ 37pt(180pt 창) · 재생 표시 아랫끝 < 시계 숫자 윗끝 · 상태 · 제목 · 목표 글이 단추와 안 겹친다.
+    - EVIDENCE: pending
+  - [ ] **U-621** (창 시안) 오른쪽 위 단추.
+    - CHECK: 오른쪽 위에 단추가 생기는지 본다(`silent` · `linear` 조합마다).
+    - EXPECT: 없음 또는 28pt 상자 안.
+    - EVIDENCE: pending
+  - [ ] **U-622** (창 시안) 멈춘 창의 단추.
+    - CHECK: 멈춘 창에서 단추가 계속 떠 있는지 본다.
+    - EXPECT: 떠 있다면 덮개 아래 mark 색 시계가 읽힌다. 아니면 정보로 적는다.
+    - EVIDENCE: pending
+  - [ ] **U-623** (창 시안) 아래 끝 막대.
+    - CHECK: 목표가 있는 독서 창에서 아래 끝 막대가 둥근 모서리에 얼마나 잘리는지, 시스템이 아래에 자기 진행 막대를 그리는지 본다.
+    - EXPECT: 양 끝만 조금 잘리고(의도), 시스템 진행 막대는 없다(라이브 시간 범위).
+    - EVIDENCE: pending
+  - **관찰(머지 관문 아님 — 리뷰가 uncertain으로 남긴 것, 보이면 적는다)**
+    - ① 개발 Metro `r` 재실림 뒤 창 · 사건이 다음 측정 변화까지 끊기는가(OnDestroy teardown 순서).
+    - ② 홈으로 나가자마자 아이콘으로 돌아오면 창이 앱 위에 남는가(자동 시작 중 복귀).
+    - ③ audio 백그라운드 모드 심사 위험(2.5.4) — U-617에서 본다.
 - **PR-2 머지 관문**
-  - [ ] **U-612** 돌아가기 → 여백이 바로 듣고 · 한 번에 한 장 · 나가면 창이 다시 뜬다. CHECK: YES24 → 돌아가기 → 한 문장 → 곧바로 YES24 → 돌아가기(여백 위에서) → 한 문장 → 3초 뒤 YES24 → 그 책 여백 목록. EXPECT: 두 번 모두 바로 듣는 중 · 나갈 때마다 `[pip] state started` · 새 쪽지 2장 · `[pip] restore … to=/margin/<id>?listen=1` 두 줄. EVIDENCE: pending
-  - [ ] **U-613** 열린 시트 위 돌아가기(정보). CHECK: 홈 하루 목표 시트를 연 채 나갔다 돌아가기. EXPECT: 보이는 모습을 적는다. EVIDENCE: pending
-  - [ ] **U-614** 말로 쓰기를 못 쓰는 설정. CHECK: 기기 언어 영어 → 측정 → YES24 → 돌아가기. EXPECT: 「이 기기에서는 말로 쓰기를 쓸 수 없어요 — 키보드의 받아쓰기를 써 주세요」. EVIDENCE: pending
-  - 공부 돌아가기 → 새 필기 + 듣기는 짝 설계(공부 필기)의 원장 항목이 맡는다
-- **2단계(시리) 착수 전**: [ ] **U-615** 한국어 시리가 App Shortcut 문구로 동작을 부르고 되묻는다 · [ ] **U-616** 정적 pod 안 App Intent가 단축어 앱에 나타난다 — CHECK/EXPECT는 설계 §9. EVIDENCE: pending
-- **출시 관문**: [ ] **U-617** PiP가 든 판이 심사를 통과한다. CHECK: App Store Connect 그 판 상태. EXPECT: 「승인됨」. EVIDENCE: pending — 거절이면 사유 원문 · 이의 제기(사용자 결정 12-20)
+  - [ ] **U-612** 돌아가기 → 여백이 바로 듣고 · 한 번에 한 장 · 나가면 창이 다시 뜬다.
+    - CHECK: YES24 → 돌아가기 → 한 문장 → 곧바로 YES24 → 돌아가기(여백 위에서) → 한 문장 → 3초 뒤 YES24 → 그 책 여백 목록.
+    - EXPECT: 두 번 모두 바로 듣는 중 · 나갈 때마다 `[pip] state started` · 새 쪽지 2장 · `[pip] restore … to=/margin/<id>?listen=1` 두 줄.
+    - EVIDENCE: pending — 「곧바로」에서 창이 안 뜨면 F-4b, 그래도면 멈춤 조건 7.
+  - [ ] **U-613** 열린 시트 위 돌아가기(정보).
+    - CHECK: 홈 하루 목표 시트를 연 채 나갔다 돌아가기.
+    - EXPECT: 보이는 모습을 적는다.
+    - EVIDENCE: pending
+  - [ ] **U-614** 말로 쓰기를 못 쓰는 설정.
+    - CHECK: 기기 언어 영어 → 측정 → YES24 → 돌아가기.
+    - EXPECT: 「이 기기에서는 말로 쓰기를 쓸 수 없어요 — 키보드의 받아쓰기를 써 주세요」.
+    - EVIDENCE: pending
+  - 공부 돌아가기 → 새 필기 + 듣기는 짝 설계(공부 필기)의 원장 항목이 맡는다.
+- **2단계(시리) 착수 전** — CHECK/EXPECT는 설계 §9.
+  - [ ] **U-615** 한국어 시리가 App Shortcut 문구로 동작을 부르고 되묻는다. EVIDENCE: pending
+  - [ ] **U-616** 정적 pod 안 App Intent가 단축어 앱에 나타난다. EVIDENCE: pending
+- **출시 관문**
+  - [ ] **U-617** PiP가 든 판이 심사를 통과한다.
+    - CHECK: App Store Connect 그 판 상태.
+    - EXPECT: 「승인됨」.
+    - EVIDENCE: pending — 거절이면 사유 원문 · 이의 제기(사용자 결정 12-20).
 
 ### 👥 앱 안 모임 — 기수제 글쓰기 모임 (설계 승인 · 구현 승인 2026-12-15 · 사용자 「네, 구현해」)
 > 첫 앱 범위의 「소셜 전부 뺌」에 대한 예외 — 모임은 앱 안에서 한다(2026-12-15 사용자 결정: 앱 밖에서 하면 앱을 안 쓰는 경험만 쌓인다). 설계 = `claude-docs/plans/2026-12-15-in-app-moim.md`(gitignore — 메인 체크아웃엔 없고 설계를 쓴 세션 워크트리 `.claude/worktrees/sleepy-wozniak-213a8c/`에만 있다).
