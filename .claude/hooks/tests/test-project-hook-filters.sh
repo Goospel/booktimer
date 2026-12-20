@@ -21,16 +21,21 @@
 # Filter semantics, from the REQ-11 probe (goospel-claude-config PR #304, CLI 2.1.314):
 #   Bash(...) globs are case-SENSITIVE · PowerShell(...) globs are case-insensitive.
 #   Known limit (accepted by the approved design): the hooks' regexes ignore case, so `git COMMIT`
-#   matches a hook but not Bash(*commit*). git subcommands are case-sensitive, so it does not run either.
+#   matches a hook but not Bash(*commit*). git subcommands are case-sensitive, so it does not run either --
+#   while `help.autocorrect` is off (with `-c help.autocorrect=immediate`, `git Commit` runs: review 2026-12-20).
 #
 #   [REQ-25]        every deny input of each of the 8 hooks passes its filter, under Bash and PowerShell
 #   [REQ-25 ls]     `ls` starts none of the 8 hooks (the filter exists at all)
 #   [REQ-25 form]   8 hooks: exec form + `if` + unique args tail per entry (`-Via bash*` / `-Via ps*`);
-#                   the harness drops duplicate hook commands (design §13-3), so no two entries repeat
+#                   the harness drops duplicate hook commands (design §13-3), so no two entries repeat;
+#                   every entry keeps the hook timeout (tests 1800 · bundle 600 -- a missing one = harness
+#                   default, shorter than the gate budget, and a hook timeout fails OPEN: T-235)
 #   [REQ-25 npm]    block-npm-over-junction: one entry, no `if`, args unchanged
-#   [ctrl]          capture saw denies for all 8 hooks incl. a literal from test-block-main-push;
-#                   a fixture filter `Bash(*COMMIT*)` IS reported as missing (the checker can fail)
-# Run from the repo root. Heavy (it reruns 10 hook test files): run it alone.
+#   [ctrl]          every one of the 10 test files reached the wrapper; capture saw denies for all 8 hooks
+#                   incl. a literal from test-block-main-push; a fixture filter `Bash(*COMMIT*)` IS reported
+#                   as missing (the checker can fail)
+# Run from the repo root. Heavy (it reruns 10 hook test files, ~9-10 min): run it alone. The Bash tool moves
+# a command to the background after 180 s -- give it run_in_background and wait for the notification.
 
 SETTINGS="${SETTINGS:-.claude/settings.json}"   # overridable: run against a mutated copy
 TESTS_DIR="${TESTS_DIR:-.claude/hooks/tests}"
@@ -60,11 +65,13 @@ let cmd = null;
 try { cmd = JSON.parse(fs.readFileSync(process.argv[3], 'utf8').replace(/^\uFEFF/, '')).tool_input.command; } catch (e) {}
 fs.appendFileSync(process.argv[4], JSON.stringify({ hook: process.argv[2], command: cmd }) + '\n');
 JS
-export REQ25_HOOKS=" $HOOK8 " REQ25_LOG="$(cygpath -w "$LOG")" REQ25_REC="$(cygpath -w "$REC")"
+CALLS=$(mktemp); TMPS+=("$CALLS")
+export REQ25_HOOKS=" $HOOK8 " REQ25_LOG="$(cygpath -w "$LOG")" REQ25_REC="$(cygpath -w "$REC")" REQ25_CALLS="$CALLS"
 powershell.exe() {
     local a h=""
     for a in "$@"; do case "$a" in *.ps1) a="${a//\\//}"; h="${a##*/}"; h="${h%.ps1}" ;; esac; done
     case "$REQ25_HOOKS" in *" $h "*) ;; *) command powershell.exe "$@"; return $? ;; esac
+    echo "$REQ25_TAG" >> "$REQ25_CALLS"
     local tmp rc; tmp=$(mktemp); cat > "$tmp"
     command powershell.exe "$@" < "$tmp"; rc=$?
     [ "$rc" = 2 ] && node "$REQ25_REC" "$h" "$(cygpath -w "$tmp")" "$REQ25_LOG"
@@ -75,13 +82,20 @@ timeout() {
     local d="$1"; shift
     if [ "$1" = powershell.exe ]; then command timeout "$d" bash -c 'powershell.exe "$@"' _ "${@:2}"; else command timeout "$d" "$@"; fi
 }
-export -f powershell.exe timeout
+# `env VAR=x timeout 60 powershell.exe ...` execs the outer timeout and skips both functions: apply the
+# assignments in a subshell and call the function instead (options like -i/-u fall back to the real env)
+env() {
+    local -a as=(); while [ $# -gt 0 ] && [[ "$1" == [A-Za-z_]*=* ]]; do as+=("$1"); shift; done
+    case "$1" in timeout|powershell.exe) ( [ ${#as[@]} -gt 0 ] && export "${as[@]}"; "$@" ) ;; *) command env "${as[@]}" "$@" ;; esac
+}
+export -f powershell.exe timeout env
 for t in $HOOK_TESTS; do
     [ -f "$TESTS_DIR/$t.sh" ] || { echo "FAIL: $TESTS_DIR/$t.sh not found"; FAILED=1; continue; }
-    bash "$TESTS_DIR/$t.sh" < /dev/null > /dev/null 2>&1
-    echo "    (ran $t.sh: exit $?)"
+    REQ25_TAG="$t" bash "$TESTS_DIR/$t.sh" < /dev/null > /dev/null 2>&1
+    echo "    (ran $t.sh: exit $? · hooked calls $(grep -cx "$t" "$CALLS"))"
 done
-unset -f powershell.exe timeout
+unset -f powershell.exe timeout env
+reached=0; for t in $HOOK_TESTS; do grep -qx "$t" "$CALLS" && reached=$((reached+1)); done
 
 # ── 2. evaluate the filters in settings.json ─────────────────────────────────
 EVAL=$(mktemp --suffix=.js); TMPS+=("$EVAL")
@@ -94,6 +108,7 @@ const HOOK8 = { 'require-tests-before-commit': ['commit'], 'check-commit-message
   'block-main-push': ['push'], 'require-changelog-no-dup': ['push'],
   'require-single-changelog-commit-before-rebase': ['rebase', 'pull'] };
 const NPM = 'block-npm-over-junction';
+const TIMEOUT = { 'require-tests-before-commit': 1800, 'require-bundle-build': 600 };   // every entry, both tools
 const settings = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const denies = fs.readFileSync(process.argv[3], 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
 const out = [];
@@ -126,6 +141,7 @@ for (const hook of Object.keys(HOOK8)) {
     if (JSON.stringify(want) !== JSON.stringify(got)) out.push(`FORM ${hook} ${tool} if: want ${JSON.stringify(want)} got ${JSON.stringify(got)}`);
   }
   for (const e of es) {
+    if (TIMEOUT[hook] !== undefined && e.h.timeout !== TIMEOUT[hook]) out.push(`FORM ${hook} ${e.h.if}: timeout want ${TIMEOUT[hook]} got ${e.h.timeout}`);
     const a = e.h.args, tail = e.h.if && e.h.if.startsWith('Bash(') ? 'bash' : 'ps';
     if (e.h.if === undefined) out.push(`FORM ${hook} entry without if`);
     else if (e.h.command !== 'powershell.exe' || a.length !== 5 || a[0] !== '-NoProfile' || a[3] !== '-Via' || !String(a[4]).startsWith(tail))
@@ -147,6 +163,7 @@ JS
 res=$(node "$(cygpath -w "$EVAL")" "$(cygpath -w "$SETTINGS")" "$(cygpath -w "$LOG")")
 printf '%s\n' "$res" | grep -E '^(DENY|MISS|LSFIRE|FORM|NPM)' | head -60 | sed 's/^/    /'
 
+check "[ctrl] all 10 hook test files reached the wrapper (none bypassed the capture)" 10 "$reached"
 nz=0; for h in $HOOK8; do n=$(printf '%s\n' "$res" | sed -n "s/^DENY $h //p"); [ "${n:-0}" -gt 0 ] 2>/dev/null && nz=$((nz+1)); done
 check "[ctrl] capture saw deny inputs for all 8 hooks" 8 "$nz"
 check "[ctrl] capture holds the literal 'git push origin main' from test-block-main-push" yes "$(printf '%s\n' "$res" | sed -n 's/^LIT //p')"
