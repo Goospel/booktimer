@@ -90,7 +90,8 @@ export default function NoteEditor(p: Props) {
         setSlash({
           items,
           index: 0,
-          ...slashPosition(rect, { width: window.innerWidth, height: window.innerHeight }, items.length),
+          // 앱 행은 44(손가락) · 웹 사본 셈은 34 — 같은 높이 이상이 되게 개수를 올려 넘긴다(뒤집기가 늦지 않게 · 사본은 바이트 잠금)
+          ...slashPosition(rect, { width: window.innerWidth, height: window.innerHeight }, Math.ceil((items.length * 44) / 34)),
           // 상자를 먼저 닫는다 — 두 번 고르면 두 번째가 이미 지워진 자리에 명령을 건다
           pick: (item) => {
             if (!slashRef.current) return;
@@ -319,13 +320,13 @@ const themeVars = (t: NoteTheme) =>
 const CSS = `
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { margin: 0; padding: 0; height: 100%; background: var(--bg); -webkit-text-size-adjust: 100%; }
-.note-root { position: relative; display: flex; flex-direction: column; height: 100vh; background: var(--bg); color: var(--ink);
+.note-root { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; overflow: hidden; height: 100vh; background: var(--bg); color: var(--ink);
   font-family: 'IBM Plex Sans KR', -apple-system, system-ui, sans-serif; font-size: var(--fs); line-height: var(--lh); }
 .note-title { flex: none; width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; caret-color: var(--ink);
   font-weight: 600; font-size: calc(var(--fs) * 1.294); line-height: 1.36; letter-spacing: -0.02em; padding: 14px 0 10px; }
 .note-title::placeholder { color: var(--text2); font-weight: 400; font-size: var(--fs); letter-spacing: 0; }
 .note-title:disabled { opacity: 1; -webkit-text-fill-color: var(--ink); }
-.note-tools { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 -6px; padding: 0 2px;
+.note-tools { flex: none; display: flex; overflow-x: auto; scrollbar-width: none;
   border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
 .note-tools::-webkit-scrollbar { display: none; }
 .note-tool { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; margin: 2px 0;
@@ -355,10 +356,10 @@ html, body, #root { margin: 0; padding: 0; height: 100%; background: var(--bg); 
 .note-body u { text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .note-body strong { font-weight: 600; }
 .note-photo { display: inline-block; padding: 0 8px; margin: 0 2px; border-radius: 2px; background: var(--bg2);
-  color: var(--text2); font-size: 13px; line-height: 22px; vertical-align: 1px; user-select: none; }
+  color: var(--text2); font-size: calc(var(--fs) * 0.77); line-height: calc(var(--lh) * 0.79); vertical-align: 1px; user-select: none; }
 .note-photo.ProseMirror-selectednode { outline: 1px solid var(--ink); }
 .note-slash { position: fixed; z-index: 2; min-width: 148px; max-height: 220px; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
   background: var(--bg2); border: 0.5px solid var(--line); border-radius: 8px; }
-.note-slash li { height: 34px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; font-size: 15px; color: var(--ink); }
+.note-slash li { height: 44px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; font-size: min(calc(var(--fs) * 0.88), 20px); color: var(--ink); white-space: nowrap; }
 .note-slash li.is-on { background: var(--bg); }
 `;
