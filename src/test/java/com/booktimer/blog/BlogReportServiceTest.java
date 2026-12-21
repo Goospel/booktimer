@@ -46,7 +46,7 @@ class BlogReportServiceTest {
     @BeforeEach
     void allow() {
         when(rateLimit.allow(RateLimitAction.REPORT, 1L)).thenReturn(true);
-        when(targets.publicAuthor(any(), any(), anyLong())).thenReturn(Optional.of(author));
+        when(targets.publicAuthor(any(), anyLong())).thenReturn(Optional.of(author));
         when(users.lockForShareById(2L)).thenReturn(Optional.of(author));
     }
 

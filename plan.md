@@ -583,7 +583,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 > ⏸ **보류(2026-12-21 사용자 결정)** — 원문: 「생각해보니까 지금 기능이 너무 계획에 비해서 구현이 안 된 것 같아서 이 수익화 빌드 작업이 너무 성급하다」. 「버리지 말라」(= 삭제하지 말라)는 뜻대로, 지우지 않고 main에서 뺀다 — 아래 절 내용과 원장 U-544~U-559는 그대로 두고 함께 보류한다(ABANDON이 아니다).
 > - **main에서 빼기**(PR마다 자기 칸만 체크):
 >   - [x] 약관 · 처리방침 공지 거두기 — PR-L(이 칸 · 2026-12-21)
->   - [ ] 서버 모임 S1 되돌리기(V112 · 표 · 엔티티 · 탈퇴 정리는 남김) — PR-S
+>   - [x] 서버 모임 S1 되돌리기(V112 · 표 · 엔티티 · 탈퇴 정리는 남김) — PR-S(이 칸 · 2026-12-21)
 >   - [x] 앱 T1~T3 되돌리기(1.3.4로 · ⌥P 수정도 함께 · OTA 게시 · 빌드 없음) — PR-A(이 칸 · 2026-12-21)
 > - **보관 위치**: main 이력의 원래 5커밋(`af39dd39` #1516 · `2a3bcf01` #1514 · `24768224` #1515 · `4a881f14` #1517 · `66610f2b` #1518 — revert는 되돌리는 커밋을 얹을 뿐 원 커밋은 남는다) + 로컬 브랜치 `archive/monetization-1.4.0`(`dd0dc44f` — 설계 md 2개 · 공개 레포라 원격에 올리지 않는다 · 지우지 않는다).
 > - **재개 때 할 일**:
@@ -592,7 +592,8 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 >   - 서버는 PR-S 커밋을 되돌리면 남겨 둔 V112 위에 그대로 다시 올라간다(새 마이그레이션 불필요).
 >   - 원장 U-544~U-559는 다시 채운다(되돌림 사이에 바뀐 값이 있을 수 있다).
 > - **미검증 가정 원장 — 되돌림**:
->   - [ ] **U-560** 운영 모임 데이터 0(PR-S 머지 조건). CHECK: `SELECT (SELECT COUNT(*) FROM circle), (SELECT COUNT(*) FROM circle_member), (SELECT COUNT(*) FROM blog_post WHERE circle_id IS NOT NULL), (SELECT COUNT(*) FROM users)`를 스크래치 파일에 써서 `bash .claude/scripts/prod-db-query.sh <파일>`(사용자 허락 뒤 · 읽기 전용). EXPECT: `0 0 0 N`(N ≥ 1 — 진짜 운영 DB를 읽었다는 대조값). EVIDENCE: pending
+>   - [x] **U-560** 운영 모임 데이터 0(PR-S 머지 조건). CHECK: `SELECT (SELECT COUNT(*) FROM circle), (SELECT COUNT(*) FROM circle_member), (SELECT COUNT(*) FROM blog_post WHERE circle_id IS NOT NULL), (SELECT COUNT(*) FROM users)`를 스크래치 파일에 써서 `bash .claude/scripts/prod-db-query.sh <파일>`(사용자 허락 뒤 · 읽기 전용). EXPECT: `0 0 0 N`(N ≥ 1 — 진짜 운영 DB를 읽었다는 대조값). EVIDENCE: 2026-12-21 사용자 승인 뒤 `prod-db-query.sh`(CommandId 43e2a23d-8935-4d39-9a1c-21cd99a8e0e6) — `circles 0 · members 0 · circle_posts 0 · users 52`
+>   - [ ] **U-562** PR-S 배포 뒤 서버 상태(머지 뒤 확인). CHECK: `bash .claude/scripts/prod-log.sh --since 20m --grep 'Started BooktimerApplication' --tail 0`(양성 대조)과 `--grep 'ERROR|Caused by:' --tail 0`. EXPECT: 앞의 matched ≥ 1 · 뒤는 `END matched=0`. EVIDENCE: pending
 >   - [x] **U-561** 약관 되돌림이 12-23 00:00 KST 전에 운영에 반영됨. CHECK: `gh run list --workflow deploy.yml -L 3 --json headSha,conclusion,updatedAt` · `curl -s https://booktimer.app/terms`와 `/privacy`에서 `grep -c '참가권'`(머지 전 값 ≥ 1을 양성 대조로 함께 적는다) · 철회 줄 고유 문구 `grep -c '시행 전에 거둠'` · 약관 `grep -c '제13조 (문의)'`. EXPECT: PR-L 머지 커밋이 `success`이고 `updatedAt` < `2026-12-22T15:00:00Z` · `참가권` 0 · `시행 전에 거둠` 1 · `제13조 (문의)` 1. EVIDENCE: deploy run 50704862694(head e66f4e77) success · updatedAt 2026-12-21T01:09:07Z · 운영 `curl` 머지 전→후: 약관 참가권 4→0 · 처리방침 참가권 8→0 · 「시행 전에 거둠」 0→1(두 문서) · 약관 「제13조 (문의)」 0→1
 >   - [x] **U-563** 앱 되돌림 결과가 1.3.4 출시판과 같다(PR-A 머지 조건). CHECK: 되돌림 브랜치에서 `git diff 24768224^ HEAD -- app | wc -l` · CI 지문 단계 로그. EXPECT: `0` · `fingerprint ok 365b1d3c5752`. EVIDENCE: `0`(main 들인 뒤 다시 잼) · CI 런 50655733418(head 945470fb) 「Verify app fingerprint lock」 `fingerprint ok 365b1d3c5752` · 「Run app tests」 892 passed
 >   - [ ] **U-564** T1 때 빌드한 1.4.0 개발 클라이언트가 되돌린 JS를 연다(머지 조건 아님 — 승인된 계획 · 다음 기기 확인 몫). CHECK: 다음 기기 확인 때 앱을 완전히 닫고 다시 연 뒤 Metro 탭. EXPECT: `[api] base http://<IP>:8080` 다음 `[fonts] ok 4/4` · 그 뒤 ERROR · WARN 0줄. EVIDENCE: pending — 되돌린 JS는 store-kit · expo-store-review를 부르지 않으므로 문제없을 것으로 추정
@@ -739,7 +740,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 ### 👥 앱 안 모임 — 기수제 글쓰기 모임 (설계 승인 · 구현 승인 2026-12-15 · 사용자 「네, 구현해」 · ⏸ 보류 2026-12-21)
 > ⏸ **보류(2026-12-21 사용자 결정 — 1.4.0과 함께, 원문 · main에서 빼기 칸 · 보관 위치 · 재개 때 할 일은 위 「💰 1.4.0」 절 머리)**. 약관 · 처리방침의 모임 조항은 PR-L이 시행 전에 거뒀다. S1 서버는 PR-S가 되돌리되 V112 · 빈 표 · 엔티티 4개 · 탈퇴 정리는 남긴다(V112는 운영에 적용됐다 — 파일을 지우거나 고치면 다음 배포가 막힌다). 아래 줄은 지우지 않는다.
 > 첫 앱 범위의 「소셜 전부 뺌」에 대한 예외 — 모임은 앱 안에서 한다(2026-12-15 사용자 결정: 앱 밖에서 하면 앱을 안 쓰는 경험만 쌓인다). 설계 = `claude-docs/plans/2026-12-15-in-app-moim.md`(gitignore — 메인 체크아웃엔 없고 설계를 쓴 세션 워크트리 `.claude/worktrees/sleepy-wozniak-213a8c/`에만 있다).
-- ✅ **S1 서버 — 모임 표 · 모임 글 보이기 판정 · 관리자 화면** (V112 `circle` · `circle_member` · `blog_post.circle_id`). 모임 글은 회원끼리만 보이고(공개 목록 · 인용 · 걸기 · 붙이기에서 빠진다) · 샌드박스 회원(심사 · TestFlight)은 자기 글과 진행자 글만 본다 · 진행자는 차단을 보지 않는다(REQ-28). 관리자가 사용자 번호(#id)로 만들기 · 넣기 · 빼기. reviewer 리뷰(밝은선: Flyway · ±150줄) 지적 반영.
+- ✅ **S1 서버 — 모임 표 · 모임 글 보이기 판정 · 관리자 화면** (V112 `circle` · `circle_member` · `blog_post.circle_id`). 모임 글은 회원끼리만 보이고(공개 목록 · 인용 · 걸기 · 붙이기에서 빠진다) · 샌드박스 회원(심사 · TestFlight)은 자기 글과 진행자 글만 본다 · 진행자는 차단을 보지 않는다(REQ-28). 관리자가 사용자 번호(#id)로 만들기 · 넣기 · 빼기. reviewer 리뷰(밝은선: Flyway · ±150줄) 지적 반영. ↩ 되돌림(2026-12-21 · 표 · V112 · 엔티티 · 탈퇴 정리는 남김)
 - [ ] S2 서버 — 참가권(IAP) 결제 검증 · 서버 알림
 - [ ] S3 서버 — 초대 코드
 - [ ] 앱 — 홈 「모임」 칸 · 방 · 참가(새 탭 없음 — 설계 결정 12)

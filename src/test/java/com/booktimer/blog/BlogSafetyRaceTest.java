@@ -170,7 +170,7 @@ class BlogSafetyRaceTest {
         Object[] outcome = new Object[1];
 
         try {
-            interleaved(() -> assertThat(targets.publicAuthor(reporter, BlogReport.Target.POST, post)).isPresent(), // 양성 대조 — 읽을 땐 있다
+            interleaved(() -> assertThat(targets.publicAuthor(BlogReport.Target.POST, post)).isPresent(), // 양성 대조 — 읽을 땐 있다
                     () -> accountService.deleteAccount("bsrauthor@booktimer.com", PASSWORD),
                     () -> reportService.report(reporter, BlogReport.Target.POST, post, "SPAM", null));
         } catch (RuntimeException e) {
