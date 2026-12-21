@@ -12,7 +12,7 @@ const asParagraph = (text: string): string =>
       .replace(/([\\`*_[\]~])/g, '\\$1'),
   );
 
-// shortcut: 빈 문단이 여럿인 문서 같은 드문 꼴은 편집기 값과 다를 수 있다 — 뒤이어 온 편집기 onChange가 바른 값으로 덮어 저장이 한 번 더 돌 뿐 글은 잃지 않는다
+// shortcut: 편집기 직렬화와 어긋나는 드문 꼴(빈 문단만 여럿인 새 장은 같다 — editorCore.test REQ-11)은 편집기 값과 다를 수 있다 — 뒤이어 온 편집기 onChange가 바른 값으로 덮어 저장이 한 번 더 돌 뿐 글은 잃지 않는다
 export function spokenMarkdown(body: string, text: string): string {
   if (text === '') return body;
   const md = asParagraph(text);

@@ -128,6 +128,17 @@ test('필기 REQ-11 · append: 빈 문단만 여럿인 새 장(엔터 · 웹뷰 
     expect([enters, e.state.doc.childCount, e.state.doc.firstChild!.textContent]).toEqual([enters, 1, '가나다']);
     expect([enters, noteMarkdown(e)]).toEqual([enters, spokenMarkdown(before, '가나다')]);
   }
+  // 대조군 — 글 · 구분선이 하나라도 있으면 덮지 않고 끝에 붙인다(덮기 갈래가 여러 자식에 열려 글을 지우는 변이를 잡는다)
+  const k = open('글');
+  k.e.commands.focus('start');
+  k.e.commands.splitBlock(); // [빈, 글]
+  appendParagraph(k.e, '말');
+  const kids: string[] = [];
+  k.e.state.doc.forEach((n) => kids.push(n.textContent));
+  expect(kids).toEqual(['', '글', '말']);
+  const hr = open('---');
+  appendParagraph(hr.e, '말');
+  expect([hr.e.state.doc.childCount, hr.e.state.doc.firstChild!.type.name]).toEqual([2, 'horizontalRule']);
 });
 
 test('필기 REQ-11 · append: 사진만 든 장이면 사진을 남기고 그 뒤에 새 문단', () => {

@@ -12,7 +12,7 @@ export const noteMarkdown = (e: Editor): string => cleanMarkdown(e.getMarkdown()
 export const setLocked = (e: Editor, locked: boolean): void => e.setEditable(!locked, false);
 
 /**
- * 들은 말 — 빈 문서면 첫 빈 문단을 바꾸고, 아니면 끝에 새 문단. 텍스트 노드로 넣어 입력 규칙을 타지 않는다.
+ * 들은 말 — 빈 문단만 든 문서면 통째로 바꾸고, 아니면 끝에 새 문단. 텍스트 노드로 넣어 입력 규칙을 타지 않는다.
  * 편집 불가여도 된다(view.dispatch는 editable을 보지 않는다). 빈 말이면 아무것도 하지 않는다(빈 텍스트 노드는 ProseMirror가 던진다).
  */
 export function appendParagraph(e: Editor, text: string): void {
