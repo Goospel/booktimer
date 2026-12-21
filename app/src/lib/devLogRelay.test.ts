@@ -1,4 +1,4 @@
-import { ACK_MS, createRelay, MAX_CHARS, MAX_LINES, type Sock, toText } from './devLogRelay';
+import { ACK_MS, createRelay, installDevLogRelay, MAX_CHARS, MAX_LINES, type Sock, toText } from './devLogRelay';
 
 // 개발 빌드 로그 중계(설계 2026-12-21-dev-log-background §6 T2 · T3) — 가짜 소켓 · 가짜 타이머로 상태 기계를 잰다.
 
@@ -253,4 +253,75 @@ test('중계 REQ-07 · 글로 바꾸는 중 다시 불려도 두 줄 다 번호�
     ['inner', '#2'],
     ['"outer"', '#3'],
   ]);
+});
+
+// ── 설치(T3) — 가짜 internals · 가짜 appState를 주입한다 ───────────────
+describe('installDevLogRelay', () => {
+  const g = globalThis as { __devLogRelayOn?: boolean };
+  beforeEach(() => {
+    delete g.__devLogRelayOn;
+  });
+  afterAll(() => {
+    delete g.__devLogRelayOn;
+  });
+
+  function fakes(dev: () => { url: string; bundleLoadedFromServer: boolean } = () => ({ url: 'http://10.0.0.5:8082/', bundleLoadedFromServer: true })) {
+    const original = jest.fn();
+    const rn = { HMRClient: { log: original as (level: string, data: readonly unknown[]) => void }, getDevServer: dev };
+    let onChange: ((s: string) => void) | null = null;
+    const appState = {
+      addEventListener: (_t: 'change', fn: (s: string) => void) => {
+        onChange = fn;
+      },
+    };
+    const socks: FakeSock[] = [];
+    const open = (u: string) => {
+      const s = new FakeSock(u);
+      socks.push(s);
+      return s;
+    };
+    return { rn, original, appState, socks, open, change: (s: string) => onChange?.(s) };
+  }
+
+  test('중계 REQ-01 · 설치 뒤 HMRClient.log로 온 줄이 ws://10.0.0.5:8082/hot 소켓으로 나가고 원래 함수는 안 불린다', () => {
+    const f = fakes();
+    expect(installDevLogRelay(f.rn, f.appState, f.open)).toBe(true);
+    f.rn.HMRClient.log('log', ['[pip] toggle stop ok']);
+    expect(f.socks).toHaveLength(1);
+    expect(f.socks[0].url).toBe('ws://10.0.0.5:8082/hot');
+    f.socks[0].open();
+    expect(logs(f.socks[0])).toEqual([{ type: 'log', level: 'log', data: ['[pip] toggle stop ok', '#1'] }]);
+    expect(f.original).not.toHaveBeenCalled();
+  });
+
+  test('중계 REQ-08 · 앱이 앞으로 오면 [devlog] active 한 줄', () => {
+    const f = fakes();
+    installDevLogRelay(f.rn, f.appState, f.open);
+    f.change('background');
+    f.change('inactive');
+    expect(f.socks).toHaveLength(0);
+    f.change('active');
+    f.socks[0].open();
+    expect(logs(f.socks[0]).map((l) => l.data)).toEqual([['[devlog] active', '#1']]);
+  });
+
+  test('중계 REQ-09 · Metro에서 실린 번들에서만 · 한 번만 설치한다', () => {
+    const embedded = fakes(() => ({ url: 'http://localhost:8081/', bundleLoadedFromServer: false }));
+    expect(installDevLogRelay(embedded.rn, embedded.appState, embedded.open)).toBe(false);
+    embedded.rn.HMRClient.log('log', ['x']);
+    expect(embedded.original).toHaveBeenCalledTimes(1); // 갈아 끼우지 않았다
+    expect(embedded.socks).toHaveLength(0);
+
+    const throwing = fakes(() => {
+      throw new Error('no dev server');
+    });
+    expect(installDevLogRelay(throwing.rn, throwing.appState, throwing.open)).toBe(false);
+
+    const first = fakes();
+    expect(installDevLogRelay(first.rn, first.appState, first.open)).toBe(true);
+    const second = fakes();
+    expect(installDevLogRelay(second.rn, second.appState, second.open)).toBe(false);
+    second.rn.HMRClient.log('log', ['y']);
+    expect(second.original).toHaveBeenCalledTimes(1);
+  });
 });

@@ -2,6 +2,7 @@
 // RN 자체 로그 소켓은 백그라운드를 다녀오면 닫힌 채 다시 붙지 않고 줄을 조용히 버린다(metro-runtime HMRClient — 재연결 없음).
 // 그래서 console 줄을 Metro /hot에 따로 연 소켓으로 보낸다 — 줄마다 실림 안 번호 #n · Metro가 heartbeat 원문을 되돌려 주는 것으로 받았음을 확인.
 // 여기서는 console을 부르지 않는다(자기 줄을 다시 싣는 고리).
+import { AppState } from 'react-native';
 
 export const MAX_LINES = 1000; // 넘치면 오래된 줄부터 버린다 — 번호 틈으로 드러난다
 export const MAX_CHARS = 2000; // 한 칸 글 길이 상한
@@ -141,4 +142,37 @@ export function createRelay(url: string, d: RelayDeps) {
       } catch {} // 던지면 console 원래 함수(LogBox · 기기 로그)까지 막힌다
     },
   };
+}
+
+type Internals = {
+  HMRClient: { log: (level: string, data: readonly unknown[]) => void };
+  getDevServer: () => { url: string; bundleLoadedFromServer: boolean };
+};
+
+/** Metro에서 실린 번들에서만 · 한 번만 HMRClient.log를 중계로 갈아 끼운다. 설치했으면 true */
+export function installDevLogRelay(
+  rn: Internals = require('react-native/unstable-internals-do-not-use'), // Expo metroServerLogs와 같은 입구
+  appState: { addEventListener(t: 'change', fn: (s: string) => void): unknown } = AppState,
+  open: (url: string) => Sock = (u) => new WebSocket(u) as unknown as Sock,
+): boolean {
+  const g = globalThis as { __devLogRelayOn?: boolean };
+  if (g.__devLogRelayOn) return false; // Fast Refresh로 boot가 다시 돌아도 한 번만
+  try {
+    const dev = rn.getDevServer(); // url은 끝에 / 가 있다(getDevServer.js). URL 객체는 쓰지 않는다 — RN 런타임 URL이 jest와 달라 가짜 green(baseUrl.ts)
+    if (!dev.bundleLoadedFromServer || typeof rn.HMRClient?.log !== 'function') return false; // 내장 · OTA 번들
+    const relay = createRelay(`${dev.url.replace(/^http/, 'ws')}hot`, {
+      open,
+      setTimer: (f, ms) => setTimeout(f, ms),
+      clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+    });
+    rn.HMRClient.log = (level, data) => relay.push(level, data); // 앞 것(Expo 래퍼 → RN 소켓)은 부르지 않는다 — 한 길
+    // 꼬리 표지 — 리터럴을 조립하지 않는다(운영 번들 grep U-627이 이 글로 모듈이 들어갔는지 잰다)
+    appState.addEventListener('change', (s) => {
+      if (s === 'active') relay.push('log', ['[devlog] active']);
+    });
+    g.__devLogRelayOn = true;
+    return true;
+  } catch {
+    return false;
+  }
 }
