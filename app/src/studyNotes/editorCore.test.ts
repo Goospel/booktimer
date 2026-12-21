@@ -117,6 +117,19 @@ test('필기 REQ-11 · append: 빈 문서면 첫 문단을 바꾸고 아니면 �
   expect(b.e.state.doc.lastChild!.textContent).toBe('**다**');
 });
 
+test('필기 REQ-11 · append: 빈 문단만 여럿인 새 장(엔터 · 웹뷰 입력)도 빈 문서다 — 들은 말 위에 빈 줄을 남기지 않고 spokenMarkdown과 같다', () => {
+  for (const enters of [1, 2]) {
+    const { e } = open('');
+    e.commands.focus('start');
+    for (let i = 0; i < enters; i += 1) e.commands.splitBlock(); // 아이패드 영상(2026-12-21): 글이 빈 문단 2칸 아래에 들어갔다
+    expect([enters, e.state.doc.childCount]).toEqual([enters, enters + 1]);
+    const before = noteMarkdown(e);
+    appendParagraph(e, '가나다');
+    expect([enters, e.state.doc.childCount, e.state.doc.firstChild!.textContent]).toEqual([enters, 1, '가나다']);
+    expect([enters, noteMarkdown(e)]).toEqual([enters, spokenMarkdown(before, '가나다')]);
+  }
+});
+
 test('필기 REQ-11 · append: 사진만 든 장이면 사진을 남기고 그 뒤에 새 문단', () => {
   const { e, notices } = open(IMG(3));
   appendParagraph(e, '들은 말');

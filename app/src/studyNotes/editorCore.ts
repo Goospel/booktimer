@@ -20,8 +20,10 @@ export function appendParagraph(e: Editor, text: string): void {
   const { state } = e;
   const { doc } = state;
   const para = state.schema.nodes.paragraph.create(null, state.schema.text(text));
-  // 빈 문서 = 「자식 0인 문단 하나」 — 글자 0으로 재면 사진만 든 문단을 덮어 사진 지키기가 들은 말까지 거부한다
-  const empty = doc.childCount === 1 && doc.firstChild!.type.name === 'paragraph' && doc.firstChild!.childCount === 0;
+  // 빈 문서 = 「자식 0인 문단만」(엔터 · 웹뷰 입력으로 여럿일 수 있다 — 저장값은 ''라 위에 빈 줄이 보이기만 한다) —
+  // 글자 0으로 재면 사진만 든 문단을 덮어 사진 지키기가 들은 말까지 거부한다
+  let empty = true;
+  doc.forEach((n) => (empty &&= n.type.name === 'paragraph' && n.childCount === 0));
   const tr = empty ? state.tr.replaceWith(0, doc.content.size, para) : state.tr.insert(doc.content.size, para);
   e.view.dispatch(tr);
 }
