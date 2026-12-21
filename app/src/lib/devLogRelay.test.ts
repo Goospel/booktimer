@@ -168,6 +168,39 @@ test('중계 REQ-04 · 여는 데 ACK_MS 가까이 걸려도 열린 뒤 감시�
   expect(socks).toHaveLength(1);
 });
 
+test('중계 REQ-04 · 열리지 않는 소켓도 ACK_MS 뒤 버리고 새로 연다', () => {
+  const { relay, socks } = setup();
+  relay.push('log', ['a']); // 연결이 CONNECTING에 묻힌다 — 열림도 닫힘도 오지 않는다
+  jest.advanceTimersByTime(ACK_MS);
+  expect(socks).toHaveLength(2);
+  expect(socks[0].closed).toBe(true);
+  socks[1].open();
+  expect(tails(socks[1])).toEqual(['#1']);
+});
+
+test('중계 REQ-04 · 버린 소켓의 늦은 닫힘이 새 소켓을 건드리지 않는다', () => {
+  const { relay, socks } = setup();
+  relay.push('log', ['a']);
+  jest.advanceTimersByTime(ACK_MS); // 감시가 socks[0]을 버리고 socks[1]을 연다
+  socks[0].die(); // RN은 close() 뒤에 close 이벤트를 늦게 낸다
+  expect(socks[1].closed).toBe(false);
+  jest.advanceTimersByTime(ACK_MS - 1);
+  expect(socks).toHaveLength(2);
+  socks[1].open();
+  expect(tails(socks[1])).toEqual(['#1']);
+});
+
+test('중계 REQ-04 · heartbeat가 아닌 메시지는 확인으로 치지 않는다', () => {
+  const { relay, socks } = setup();
+  relay.push('log', ['a']);
+  socks[0].open();
+  socks[0].onmessage?.({ data: JSON.stringify({ type: 'error', body: { message: 'x' } }) });
+  socks[0].die();
+  jest.advanceTimersByTime(ACK_MS);
+  socks[1].open();
+  expect(tails(socks[1])).toEqual(['#1']);
+});
+
 test('중계 REQ-05 · MAX_LINES를 넘으면 오래된 줄부터 버려 번호 틈이 생긴다', () => {
   const { relay, socks } = setup();
   for (let i = 1; i <= MAX_LINES + 5; i += 1) relay.push('log', [`l${i}`]);

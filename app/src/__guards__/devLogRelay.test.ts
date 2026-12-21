@@ -17,14 +17,15 @@ function sources(dir: string): Src[] {
 }
 
 const BOOT = join('lib', 'devLogBoot.ts');
-const DEV_ONLY = /^\s*if \(__DEV__\) require\('\.\/devLogRelay'\)\.installDevLogRelay\(\);/;
+const DEV_ONLY = /^\s*if \(__DEV__\) require\('\.\/devLogRelay'\)\.installDevLogRelay\(\);\s*(\/\/.*)?$/; // 줄 끝까지 — 뒤에 붙인 재수출도 잡는다
+const REF = /devLogRelay(\.tsx?)?['"`]/; // 따옴표 종류와 무관하게 중계 모듈을 가리키는 글
 
 /** 중계를 가리키는 줄 가운데 boot의 `if (__DEV__) require(...)` 꼴이 아닌 것 — 주석 줄은 보지 않는다 */
 function relayLeaks(files: Src[]): string[] {
   const out: string[] = [];
   for (const f of files)
     for (const line of f.text.split('\n'))
-      if (line.includes("devLogRelay'") && !/^\s*\/\//.test(line) && !(f.rel === BOOT && DEV_ONLY.test(line))) out.push(`${f.rel}: ${line.trim()}`);
+      if (REF.test(line) && !/^\s*\/\//.test(line) && !(f.rel === BOOT && DEV_ONLY.test(line))) out.push(`${f.rel}: ${line.trim()}`);
   return out;
 }
 
@@ -35,9 +36,15 @@ const BOOT_IMPORT = /^import '\.\.\/lib\/devLogBoot';/;
 test('중계 REQ-10 · boot만 __DEV__ 안에서 중계를 부른다', () => {
   const all = sources(APP_SRC);
   expect(relayLeaks(all)).toEqual([]);
-  expect(all.filter((f) => f.text.includes("devLogRelay'")).map((f) => f.rel)).toEqual([BOOT]);
-  // 양성 대조 둘 — __DEV__ 밖에서 가져오면 잡힌다(boot 자리에 심어도)
-  for (const planted of ["import { installDevLogRelay } from './devLogRelay';", "require('./devLogRelay').installDevLogRelay();"]) {
+  expect(all.filter((f) => REF.test(f.text)).map((f) => f.rel)).toEqual([BOOT]);
+  // 양성 대조 넷 — __DEV__ 밖에서 가져오면 잡힌다(boot 자리에 심어도)
+  // 큰따옴표 import(앱엔 prettier가 없어 따옴표가 정규화되지 않는다) · boot 줄 뒤에 붙인 재수출도
+  for (const planted of [
+    "import { installDevLogRelay } from './devLogRelay';",
+    "require('./devLogRelay').installDevLogRelay();",
+    'import { installDevLogRelay } from "../lib/devLogRelay";',
+    "if (__DEV__) require('./devLogRelay').installDevLogRelay(); export * from './devLogRelay';",
+  ]) {
     expect([planted, relayLeaks([{ rel: BOOT, text: planted }])]).toEqual([planted, [expect.any(String)]]);
     expect([planted, relayLeaks([{ rel: join('app', '_layout.tsx'), text: planted }])]).toEqual([planted, [expect.any(String)]]);
   }
