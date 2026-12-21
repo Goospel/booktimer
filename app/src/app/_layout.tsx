@@ -10,7 +10,6 @@ import '../../widgets/ReadingWidget';
 import '../../widgets/ReadingActivity';
 import { session } from '../api/client';
 import { startSlotSync } from '../lib/draftMigrate';
-import { startIap } from '../lib/iap';
 import { pending } from '../lib/measureLedger';
 import { flushMeasures, measureStore, RETRY_MS } from '../lib/measureSync';
 import { studySwitch } from '../lib/studySwitch';
@@ -52,8 +51,6 @@ export default function RootLayout() {
     void SystemUI.setBackgroundColorAsync(palette[scheme].bg);
   }, [scheme]);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-
-  useEffect(() => startIap(), []); // 응원(· 1.4.1 모임) 거래 — 로그인과 무관하게 켤 때 한 번 훑고 갱신을 듣는다(REQ-06)
 
   useEffect(() => {
     session.token().then(
@@ -124,8 +121,6 @@ export default function RootLayout() {
           <Stack.Screen name="margin/[bookId]" options={head} />
           {/* 계정 삭제(PR-I — 결정 A ① 쌓는 화면) */}
           <Stack.Screen name="account-delete" options={head} />
-          {/* 개발자 응원하기(1.4.0 — 설정 「안내」 맨 끝에서 연다 · 제목은 화면이 단다) */}
-          <Stack.Screen name="tip" options={head} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)/login" />
