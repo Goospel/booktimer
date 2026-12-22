@@ -26,12 +26,14 @@ public class LoginAttemptEventListener {
 
     @EventListener
     public void onFailure(AbstractAuthenticationFailureEvent event) {
-        clientIp(event.getAuthentication()).ifPresent(loginAttemptService::recordFailure);
+        clientIp(event.getAuthentication()).ifPresent(
+                ip -> loginAttemptService.recordFailure(ip, event.getAuthentication().getName()));
     }
 
     @EventListener
     public void onSuccess(AuthenticationSuccessEvent event) {
-        clientIp(event.getAuthentication()).ifPresent(loginAttemptService::recordSuccess);
+        clientIp(event.getAuthentication()).ifPresent(
+                ip -> loginAttemptService.recordSuccess(ip, event.getAuthentication().getName()));
     }
 
     private static java.util.Optional<String> clientIp(Authentication authentication) {

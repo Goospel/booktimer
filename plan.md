@@ -6352,6 +6352,8 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
       자동 계정 연결 탈취 방어. 개념 **N-026**.
 - [x] **로그인 무차별 대입 방어** (완료 2026-06-02) — IP별 연속 실패 5회→15분 잠금(`LoginAttemptService` + 인증 이벤트 집계
       + `LoginAttemptFilter` 단락). 키를 이메일 아닌 IP로(피해자 잠금 DoS 회피). 개념 **N-026**.
+- [x] **계정 안전 묶음** (완료 2026-12-22) — 로그인 시도 제한 보강 · 인증 메일 재발송 제한
+      (`VERIFY_RESEND` 사용자당 시간당 3회) · 비공개 책 서술 노출 정리(책방도 공개 완독 책이 있을 때만 책BTI 서술을 싣는다).
 - [x] **세션 쿠키 `SameSite=Lax` 명시** (완료 2026-06-02) — `WebConfig#cookieSerializer` 명시 빈으로 SameSite=Lax
       + HttpOnly + (prod)Secure. 세션 외부화 후 세션 쿠키는 `DefaultCookieSerializer`가 써서
       `server.servlet.session.cookie.*` 프로퍼티가 무동작이라 명시 빈 필요(T-021, N-031). **파생 수정**: 이

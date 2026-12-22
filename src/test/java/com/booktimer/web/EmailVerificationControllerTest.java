@@ -155,6 +155,25 @@ class EmailVerificationControllerTest {
     }
 
     @Test
+    @DisplayName("POST /verify-email/resend: 시간당 상한을 넘으면 토큰을 더 만들지 않고 limited 안내 — 다른 사용자는 그대로 보낸다")
+    void resend_overLimit_isLimitedPerUser() throws Exception {
+        User user = persistUser("resend-limit@booktimer.com", "resendlimit");
+        persistUser("resend-other@booktimer.com", "resendother");
+
+        for (int i = 0; i < 3; i++) {
+            mockMvc.perform(post("/verify-email/resend").with(user("resendlimit")).with(csrf()))
+                    .andExpect(flash().attribute("verifyResendResult", "sent"));
+        }
+        mockMvc.perform(post("/verify-email/resend").with(user("resendlimit")).with(csrf()))
+                .andExpect(redirectedUrl("/settings"))
+                .andExpect(flash().attribute("verifyResendResult", "limited"));
+
+        assertThat(tokenRepository.findByUserAndTypeAndUsedAtIsNull(user, EmailTokenType.VERIFICATION)).hasSize(3);
+        mockMvc.perform(post("/verify-email/resend").with(user("resendother")).with(csrf()))
+                .andExpect(flash().attribute("verifyResendResult", "sent"));
+    }
+
+    @Test
     @DisplayName("POST /verify-email/resend: 이미 검증된 사용자면 재발송하지 않고 already 안내")
     void resend_alreadyVerified_skips() throws Exception {
         User user = persistUser("already@booktimer.com", "already1");

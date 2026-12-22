@@ -10,10 +10,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
+
+import java.util.List;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
@@ -50,8 +53,12 @@ class LoginBruteForceTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        User u = User.of(EMAIL, passwordEncoder.encode(PASSWORD), "책벌레", "Asia/Seoul", Role.USER);
-        u.assignLoginId(LOGIN_ID);
+        saveUser(EMAIL, LOGIN_ID);
+    }
+
+    private void saveUser(String email, String loginId) {
+        User u = User.of(email, passwordEncoder.encode(PASSWORD), "책벌레", "Asia/Seoul", Role.USER);
+        u.assignLoginId(loginId);
         userRepository.save(u);
     }
 
@@ -63,8 +70,12 @@ class LoginBruteForceTest {
     }
 
     private void attemptLogin(String ip, String password) throws Exception {
-        mvc.perform(post("/login")
-                .param("username", LOGIN_ID)
+        login(ip, LOGIN_ID, password);
+    }
+
+    private ResultActions login(String ip, String loginId, String password) throws Exception {
+        return mvc.perform(post("/login")
+                .param("username", loginId)
                 .param("password", password)
                 .with(csrf())
                 .with(fromIp(ip)));
@@ -100,6 +111,35 @@ class LoginBruteForceTest {
                         .with(csrf())
                         .with(fromIp("198.51.100.20")))
                 .andExpect(authenticated().withUsername(LOGIN_ID));
+    }
+
+    @Test
+    @DisplayName("여러 계정이 섞여도 시도 제한 합계가 맞다")
+    void mixedAccounts_countTogether() throws Exception {
+        String ip = "203.0.113.62";
+        saveUser("other@booktimer.com", "other1");
+        for (int i = 0; i < LoginAttemptService.MAX_ATTEMPTS - 1; i++) {
+            attemptLogin(ip, "WRONG");
+        }
+        login(ip, "other1", PASSWORD).andExpect(authenticated().withUsername("other1"));
+        attemptLogin(ip, "WRONG");
+
+        login(ip, LOGIN_ID, PASSWORD)
+                .andExpect(unauthenticated())
+                .andExpect(redirectedUrl("/login?error"));
+    }
+
+    @Test
+    @DisplayName("같은 IP를 쓰는 여러 사용자가 저마다 몇 번 틀린 뒤 로그인해도 아무도 잠기지 않는다")
+    void sharedIp_usersWhoEventuallySucceed_areNotBlocked() throws Exception {
+        String ip = "203.0.113.63";
+        for (String loginId : List.of("family1", "family2", "family3")) {
+            saveUser(loginId + "@booktimer.com", loginId);
+            for (int i = 0; i < LoginAttemptService.MAX_ATTEMPTS - 1; i++) {
+                login(ip, loginId, "WRONG").andExpect(unauthenticated());
+            }
+            login(ip, loginId, PASSWORD).andExpect(authenticated().withUsername(loginId));
+        }
     }
 
     @Test
