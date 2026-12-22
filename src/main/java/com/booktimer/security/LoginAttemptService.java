@@ -5,6 +5,9 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -12,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Spring Security는 레이트리밋/계정 잠금을 기본 제공하지 않는다(N-026). 이 서비스가 인메모리로
  * 키별 연속 실패 횟수를 세고, {@link #MAX_ATTEMPTS}회에 도달하면 {@link #LOCKOUT} 동안 잠근다.
- * 성공하면 카운터를 초기화하고, 마지막 실패로부터 잠금 시간이 지나면 자동으로 풀린다.
+ * 로그인에 성공하면 그 계정의 실패를 지우고, 마지막 실패로부터 잠금 시간이 지나면 자동으로 풀린다.
  *
  * <p><b>키를 이메일이 아니라 IP로 두는 이유</b>: 이메일을 키로 하면 공격자가 피해자 이메일로 일부러
  * 실패시켜 그 계정을 잠가버리는 DoS가 가능하다. IP 기준이면 공격 출처만 차단된다.
@@ -36,6 +39,9 @@ public class LoginAttemptService {
      */
     static final int SWEEP_THRESHOLD = 10_000;
 
+    /** {@code users.login_id} 컬럼 길이. */
+    private static final int MAX_ACCOUNT_LENGTH = 50;
+
     private final Clock clock;
     private final ConcurrentHashMap<String, Attempt> attempts = new ConcurrentHashMap<>();
 
@@ -44,13 +50,13 @@ public class LoginAttemptService {
     }
 
     /** 인증 실패를 기록한다. 마지막 실패가 잠금 시간보다 오래됐으면 카운터를 새로 시작한다(윈도우 리셋). */
-    public void recordFailure(String key) {
+    public void recordFailure(String key, String account) {
         Instant now = clock.instant();
         attempts.compute(key, (k, prev) -> {
-            if (prev == null || isExpired(prev, now)) {
-                return new Attempt(1, now);
-            }
-            return new Attempt(prev.count() + 1, now);
+            Map<String, Integer> failures = prev == null || isExpired(prev, now)
+                    ? new HashMap<>() : new HashMap<>(prev.failures());
+            failures.merge(normalize(account), 1, Integer::sum);
+            return new Attempt(failures, now);
         });
         sweepIfCrowded(now);
     }
@@ -73,9 +79,21 @@ public class LoginAttemptService {
         return attempts.size();
     }
 
-    /** 인증 성공을 기록한다 — 해당 키의 실패 카운터를 비운다. */
-    public void recordSuccess(String key) {
-        attempts.remove(key);
+    /** 인증 성공을 기록한다 — 해당 키에서 그 계정의 실패를 지운다. */
+    public void recordSuccess(String key, String account) {
+        if (account.length() > MAX_ACCOUNT_LENGTH) {
+            return; // 긴 이름은 여럿이 한 칸을 함께 쓴다
+        }
+        attempts.computeIfPresent(key, (k, prev) -> {
+            Map<String, Integer> failures = new HashMap<>(prev.failures());
+            failures.remove(normalize(account));
+            return failures.isEmpty() ? null : new Attempt(failures, prev.lastFailure());
+        });
+    }
+
+    /** 저장된 login_id 꼴(소문자)로 맞춘다. 그보다 긴 입력은 있을 수 없는 계정이라 한 칸에 모은다(메모리 상한). */
+    private static String normalize(String account) {
+        return account.length() > MAX_ACCOUNT_LENGTH ? "" : account.toLowerCase(Locale.ROOT);
     }
 
     /** 해당 키가 현재 잠겨 있는지. 잠금 시간이 지났으면 자동으로 풀린 것으로 본다. */
@@ -96,6 +114,10 @@ public class LoginAttemptService {
         return a.lastFailure().plus(LOCKOUT).isBefore(now);
     }
 
-    private record Attempt(int count, Instant lastFailure) {
+    /** 한 키의 계정별 실패 수. 잠금은 합계로 판정한다. */
+    private record Attempt(Map<String, Integer> failures, Instant lastFailure) {
+        int count() {
+            return failures.values().stream().mapToInt(Integer::intValue).sum();
+        }
     }
 }

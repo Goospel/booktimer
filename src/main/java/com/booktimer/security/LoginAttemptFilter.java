@@ -4,6 +4,9 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -20,6 +23,10 @@ import java.io.IOException;
  */
 public class LoginAttemptFilter extends OncePerRequestFilter {
 
+    /** 폼 로그인과 같은 매처. */
+    private static final RequestMatcher LOGIN_POST =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/login");
+
     private final LoginAttemptService loginAttemptService;
 
     public LoginAttemptFilter(LoginAttemptService loginAttemptService) {
@@ -29,19 +36,10 @@ public class LoginAttemptFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (isLoginPost(request) && loginAttemptService.isBlocked(request.getRemoteAddr())) {
+        if (LOGIN_POST.matches(request) && loginAttemptService.isBlocked(request.getRemoteAddr())) {
             response.sendRedirect(request.getContextPath() + "/login?error");
             return;
         }
         filterChain.doFilter(request, response);
-    }
-
-    /** 로그인 처리 엔드포인트(POST /login)인지 — 컨텍스트 경로를 제외한 경로로 판정. */
-    private static boolean isLoginPost(HttpServletRequest request) {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            return false;
-        }
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        return "/login".equals(path);
     }
 }
