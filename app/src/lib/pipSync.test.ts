@@ -677,3 +677,25 @@ test('PiP REQ-26 · 통화 뒤 · 통화 중에 사람이 누른 ▶는 첫 번�
   expect(await play([[0, '벨'], [100, '끼어들기'], [30_000, '재생'], [30_300, '통화 끝'], [31_000, '끼어들기 끝']])).toEqual(expect.objectContaining({ stops: [0], start: 30_000, shown: [false, true] }));
   expect((await play([[0, '벨'], [30_000, '재생'], [60_000, '벨']])).stops).toEqual([0, 60_000]); // 통화 중 새 측정에 온 다른 전화는 또 멈춘다
 });
+
+test('PiP REQ-26 · 통화 중 · 통화 뒤에 ▶로 새로 잰 측정은 끼어들기의 끝 신호가 없어도 그 뒤 ■ 시각에 멈춘다 — ▶ 뒤에 새로 온 끼어들기의 ■는 지금처럼 버린다', async () => {
+  const call: [number, Step][] = [[0, '벨'], [20, '끼어들기'], [50, '멈춤']];
+  expect(await play([...call, [30_000, '재생'], [40_000, '멈춤']])).toEqual(expect.objectContaining({ stops: [0, 40_000], start: null, shown: [false, true, false] }));
+  expect((await play([...call, [5000, '통화 끝'], [10_000, '재생'], [90_000, '멈춤']])).stops).toEqual([0, 90_000]);
+  const r = await play([...call, [30_000, '재생'], [40_000, '끼어들기'], [45_000, '멈춤']]); // 양성 대조 — 새 측정 중에 울린 알람
+  expect([r.stops, r.start, r.logs.at(-1)]).toEqual([[0], 30_000, 'stop drop interrupted']);
+});
+
+test('PiP REQ-20 · 끼어들기 중에 누른 ▶도 판정(1.5초)을 기다리지 않고 흐르는 그림을 보낸다', async () => {
+  const m = fresh();
+  await openWith(readingLedger(T - 60_000));
+  syncFromStore(m, T - 1000);
+  m.syncPip(dash(), T - 500, noop); // 멈춘 창
+  m.notePipState({ state: 'interrupt-began', at: T - 30_000 });
+  const { wait, release } = gated();
+  const job = m.handlePipToggle({ playing: true, at: T }, { sync: async () => undefined, now: now0, wait, run: async () => ({}) });
+  await tick();
+  expect(lastSent()!.running).toBe(true);
+  release();
+  await job;
+});
