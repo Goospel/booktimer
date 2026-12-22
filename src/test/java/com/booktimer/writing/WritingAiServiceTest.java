@@ -1,5 +1,10 @@
 package com.booktimer.writing;
 
+import com.booktimer.ai.AiBudgetService;
+import com.booktimer.ai.AiPrice;
+import com.booktimer.ai.AiPrice.Usage;
+import com.booktimer.ai.AiSpendMonth;
+import com.booktimer.ai.AiSpendMonthRepository;
 import com.booktimer.blog.BlogPost;
 import com.booktimer.blog.BlogPostRepository;
 import com.booktimer.blog.BlogSentence;
@@ -11,6 +16,7 @@ import com.booktimer.blog.QuoteBoxService;
 import com.booktimer.book.Book;
 import com.booktimer.book.BookRepository;
 import com.booktimer.book.BookStatus;
+import com.booktimer.story.NoteTurns;
 import com.booktimer.story.Story;
 import com.booktimer.story.StoryRepository;
 import com.booktimer.story.StoryService;
@@ -25,7 +31,6 @@ import com.booktimer.user.User;
 import com.booktimer.user.UserRepository;
 import com.booktimer.writing.ClaudeWritingAssistant.Failure;
 import com.booktimer.writing.ClaudeWritingAssistant.Questions;
-import com.booktimer.writing.ClaudeWritingAssistant.Usage;
 import com.booktimer.writing.ClaudeWritingAssistant.WritingAiResult;
 import com.booktimer.writing.WritingAiService.AiView;
 import org.junit.jupiter.api.BeforeEach;
@@ -167,7 +172,7 @@ class WritingAiServiceTest {
         QuestionLog log = QuestionLog.parse(d.getAiLog());
         for (int i = 1; i <= n; i++) {
             log = log.append(new QuestionLog.Round(Step.ASK, CONSENT_AT, null, 0,
-                    List.of(new Question("r" + i + "-a?", null), new Question("r" + i + "-b?", null))));
+                    List.of(new Question("r" + i + "-a?", null), new Question("r" + i + "-b?", null)), null));
         }
         d.recordRound(log.toJson(), 0, CONSENT_AT);
         storyRepository.saveAndFlush(d);
@@ -238,7 +243,7 @@ class WritingAiServiceTest {
     }
 
     @Test
-    @DisplayName("REQ-19 · 어댑터 실패는 두 몫을 환불한다")
+    @DisplayName("REQ-19 · 원가 0인 어댑터 실패(HTTP 오류)는 두 몫을 환불한다")
     void failureRefundsBoth() {
         User u = user(true);
         Story d = note(u, true, null);
@@ -252,6 +257,27 @@ class WritingAiServiceTest {
         // 양성 대조 — 성공은 두 몫을 쓴다(위 단언이 「선점이 아예 없는」 구현으로 통과하지 않게)
         given(assistant.ask(anyString())).willReturn(answer("왜 그랬나요?"));
         aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null);
+        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
+        assertThat(globalUsed()).isEqualTo(globalBefore + 1);
+    }
+
+    @Test
+    @DisplayName("REQ-08 · 응답을 받아 원가가 있는 어댑터 실패는 두 몫을 돌려주지 않는다 — 같은 UNAVAILABLE도 원가가 0이면 돌려준다")
+    void chargedFailureKeepsBoth() {
+        User u = user(true);
+        Story d = note(u, true, null);
+        int globalBefore = globalUsed();
+        given(assistant.ask(anyString())).willReturn(
+                fail(Failure.UNAVAILABLE, new Usage(1_000, 0, 0, 500)), // 잘림 · 파싱 실패처럼 응답이 있는 실패
+                fail(Failure.UNAVAILABLE, null));                        // HTTP 오류 — 원가 0
+
+        assertThat(statusOf(() -> aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null)))
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
+        assertThat(globalUsed()).isEqualTo(globalBefore + 1);
+        // 양성 대조 — 원가 0 실패는 깎았다 돌려준다(실패는 revision을 올리지 않는다)
+        assertThat(statusOf(() -> aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null)))
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
         assertThat(globalUsed()).isEqualTo(globalBefore + 1);
     }
@@ -271,7 +297,7 @@ class WritingAiServiceTest {
         try {
             Story d = note(me, true, "처음 쓴 본문입니다");
             given(assistant.ask(anyString())).willAnswer(inv -> {
-                storyService.editNote(me, d.getId(), null, "AI를 기다리는 동안 이어 쓴 본문", 0, null); // 다른 요청의 PUT
+                storyService.editNote(me, d.getId(), null, "AI를 기다리는 동안 이어 쓴 본문", 0, null, null); // 다른 요청의 PUT
                 return answer("어떤 투쟁이었나요?");
             });
 
@@ -407,7 +433,7 @@ class WritingAiServiceTest {
     void monthlyBudgetBlocks() {
         User u = user(true);
         Story d = note(u, true, null);
-        budgetService.add(clock.instant(), 20_000_000L); // 기본 상한 $20
+        budgetService.add(clock.instant(), 100_000_000L); // 기본 상한 $100
 
         assertThat(statusOf(() -> aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null)))
                 .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
@@ -417,7 +443,7 @@ class WritingAiServiceTest {
     }
 
     @Test
-    @DisplayName("REQ-22 · 가드가 결과를 비워도 비용은 월 누적과 글에 더해진다")
+    @DisplayName("REQ-22 · 가드가 결과를 비워도 비용은 월 누적과 글에 더해지고 두 몫은 돌려주지 않는다")
     void guardEmptiedStillCosts() {
         User u = user(true);
         Story d = note(u, true, null);
@@ -433,8 +459,8 @@ class WritingAiServiceTest {
         Story after = storyRepository.findById(d.getId()).orElseThrow();
         assertThat(after.getAiCostMicroUsd()).isEqualTo(cost);
         assertThat(QuestionLog.parse(after.getAiLog()).rounds()).isEmpty();
-        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max());
-        assertThat(globalUsed()).as("전역 하루 몫도 돌려준다").isEqualTo(globalBefore);
+        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
+        assertThat(globalUsed()).as("원가가 있어 전역 몫도 돌려주지 않는다").isEqualTo(globalBefore + 1);
     }
 
     @Test
@@ -454,7 +480,7 @@ class WritingAiServiceTest {
     }
 
     @Test
-    @DisplayName("REQ-22 · 응답 없이 시간 초과된 호출은 보수 추정치를 월 누적과 글에 더한다")
+    @DisplayName("REQ-22 · 응답 없이 시간 초과된 호출은 보수 추정치를 월 누적과 글에 더하고, 청구가 확정되지 않아 하루 몫은 돌려준다")
     void noResponseAddsEstimate() {
         User u = user(true);
         Story d = note(u, true, "가".repeat(40));
@@ -490,7 +516,7 @@ class WritingAiServiceTest {
     // ── REQ-27 거절 ───────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("REQ-27 · refusal은 REFUSED로 422 안내이고 몫을 환불한다")
+    @DisplayName("REQ-27 · refusal은 REFUSED로 422 안내이고 원가가 있어 몫을 돌려주지 않는다")
     void refusalIs422() {
         User u = user(true);
         Story d = note(u, true, null);
@@ -499,7 +525,7 @@ class WritingAiServiceTest {
 
         assertThat(statusOf(() -> aiService.run(u, d.getId(), Step.ASK, d.getRevision(), null)))
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max());
+        assertThat(remaining(u)).isEqualTo(Kind.WRITE.max() - 1);
         assertThat(monthSpend() - before).as("거절도 과금된다 — 비용은 기록").isEqualTo(AiPrice.microUsd(MODEL, new Usage(1_000, 0, 0, 20)));
     }
 
@@ -537,6 +563,76 @@ class WritingAiServiceTest {
         assertThat(r.bodyChars()).isEqualTo(sentBody.getValue().length()).isEqualTo(body.length());
         assertThat(r.questions()).extracting(Question::text).containsExactly("그날 공기는 어땠나요?");
         assertThat(r.at()).isNotNull();
+    }
+
+    // ── 여백 채팅 — 라운드의 자리 · AI 입력(설계 2026-12-13-margin-owl-chat REQ-706 · 711) ─────────────────
+
+    private static NoteTurns.Turn turn(String text, Integer round, Integer question) {
+        return new NoteTurns.Turn(text, round, question);
+    }
+
+    @Test
+    @DisplayName("REQ-706 · 라운드에 부를 때의 차례 수가 적힌다(빈 차례 포함 · 옛 쪽지는 글이 있으면 1 · 빈 글은 0)")
+    void roundRecordsTurnCount() {
+        User u = user(true);
+        given(assistant.follow(anyString(), anyList(), any(), anyString())).willReturn(answer("왜 그랬나요?"));
+        given(assistant.ask(anyString())).willReturn(answer("무엇이 떠올랐나요?"));
+
+        Story legacy = note(u, true, "옛 쪽지의 글은 차례 문서 없이 한 덩어리로 남아 있습니다. 서른 자를 넘깁니다.");
+        assertThat(aiService.run(u, legacy.getId(), Step.FOLLOW, legacy.getRevision(), null).questions().rounds().get(0).after())
+                .isEqualTo(1);
+
+        Story quoteOnly = note(u, true, null);
+        assertThat(aiService.run(u, quoteOnly.getId(), Step.ASK, quoteOnly.getRevision(), null).questions().rounds().get(0).after())
+                .isZero();
+
+        Story chat = note(u, true, "곧 차례로 바뀔 글");
+        storyService.editNote(u, chat.getId(), null, null, 0, null, new NoteTurns(List.of(
+                turn("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.", null, null), turn("", null, null),
+                turn("세탁소 골목이 아직 그대로였다.", null, null)), ""));
+        assertThat(aiService.run(u, chat.getId(), Step.FOLLOW, 1, null).questions().rounds().get(0).after()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("REQ-711 · FOLLOW의 사용자 글은 이은 글이고 질문 글자가 없다(질문을 이어 붙인 견본은 잡힌다)")
+    void followBodyIsJoinedTextWithoutQuestion() {
+        User u = user(true);
+        Story d = note(u, true, "곧 차례로 바뀔 글");
+        rounds(d, 1); // 질문 "r1-a?" · "r1-b?"
+        storyService.editNote(u, d.getId(), null, null, 0, null, new NoteTurns(List.of(
+                turn("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.", null, null),
+                turn("초등학교 뒤 세탁소 골목이 떠올랐다.", 0, 0)), "아직 안 보낸 글"));
+        ArgumentCaptor<String> sentBody = ArgumentCaptor.forClass(String.class);
+        given(assistant.follow(anyString(), anyList(), any(), sentBody.capture())).willReturn(answer("그 골목엔 누가 있었나요?"));
+
+        aiService.run(u, d.getId(), Step.FOLLOW, 1, "r1-a?");
+
+        String joined = "출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.\n\n초등학교 뒤 세탁소 골목이 떠올랐다.\n\n아직 안 보낸 글";
+        java.util.function.Predicate<String> userWordsOnly = b -> b.equals(joined) && !b.contains("r1-a?");
+        assertThat(userWordsOnly).accepts(sentBody.getValue())
+                .rejects("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.\n\nr1-a?\n\n초등학교 뒤 세탁소 골목이 떠올랐다.\n\n아직 안 보낸 글");
+    }
+
+    @Test
+    @DisplayName("REQ-758 · FOLLOW 사용자 글에 이전 글 글자가 없다(이전 글을 이어 붙인 견본은 잡힌다)")
+    void followBodyHasNoVersions() {
+        User u = user(true);
+        Story d = note(u, true, "곧 차례로 바뀔 글");
+        rounds(d, 1);
+        storyService.editNote(u, d.getId(), null, null, 0, null, new NoteTurns(List.of(
+                turn("출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.", null, null),
+                new NoteTurns.Turn("초등학교 뒤 골목이 떠올랐다.", 0, 0, "2026-12-13T15:05:00.000Z",
+                        List.of(new NoteTurns.Version("이전글표지 세탁소 골목", "2026-12-13T14:40:00.000Z", 0)))), ""));
+        ArgumentCaptor<String> first = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> sentBody = ArgumentCaptor.forClass(String.class);
+        given(assistant.follow(first.capture(), anyList(), any(), sentBody.capture())).willReturn(answer("그 골목엔 누가 있었나요?"));
+
+        aiService.run(u, d.getId(), Step.FOLLOW, 1, "r1-a?");
+
+        String joined = "출근길에 늘 큰길로만 다녔는데 오늘은 골목으로 들어갔다.\n\n초등학교 뒤 골목이 떠올랐다.";
+        java.util.function.Predicate<String> nowOnly = b -> b.equals(joined) && !b.contains("이전글표지");
+        assertThat(nowOnly).accepts(sentBody.getValue()).rejects(joined + "\n\n이전글표지 세탁소 골목");
+        assertThat(first.getValue()).doesNotContain("이전글표지");
     }
 
     // ── REQ-47 사용자 글은 읽기 전용 ──────────────────────────────────────────

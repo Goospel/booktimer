@@ -23,8 +23,10 @@ public record QuestionLog(List<Round> rounds) {
      *
      * @param focus     FOLLOW가 답하던 질문(없으면 {@code null})
      * @param bodyChars 그때 글의 글자 수
+     * @param after     부를 때의 쪽지 차례 수(빈 차례 포함 · 옛 쪽지는 글이 있으면 1) — 채팅에서 이 라운드는 그 차례들 뒤에 놓인다.
+     *                  {@code after}가 없는 옛 기록은 {@code null}이다(0은 「첫 차례 앞」이라는 진짜 값 — 박스형인 까닭)
      */
-    public record Round(Step step, Instant at, String focus, int bodyChars, List<Question> questions) {
+    public record Round(Step step, Instant at, String focus, int bodyChars, List<Question> questions, Integer after) {
     }
 
     public QuestionLog {

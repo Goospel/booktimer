@@ -7,6 +7,8 @@ import com.booktimer.blog.BlogSentenceRevRepository;
 import com.booktimer.blog.BlogCommentRepository;
 import com.booktimer.blog.BlogReportRepository;
 import com.booktimer.blog.QuoteBoxRepository;
+import com.booktimer.circle.CircleMemberRepository;
+import com.booktimer.circle.CircleRepository;
 import com.booktimer.block.BlockRepository;
 import com.booktimer.chat.ChatMessageRepository;
 import com.booktimer.chat.ChatRoomRepository;
@@ -32,10 +34,15 @@ import com.booktimer.study.StudyRecallRepository;
 import com.booktimer.timer.ReadingGoalChangeRepository;
 import com.booktimer.timer.ReadingTimerRepository;
 import com.booktimer.writing.WritingDraftRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -50,6 +57,8 @@ import java.util.Optional;
 @Service
 @Transactional
 public class AccountService {
+
+    private static final Logger log = LoggerFactory.getLogger(AccountService.class);
 
     private final UserRepository userRepository;
     private final ReadingTimerRepository timerRepository;
@@ -84,6 +93,8 @@ public class AccountService {
     private final QuoteBoxRepository quoteBoxRepository;
     private final BlogCommentRepository blogCommentRepository;
     private final BlogReportRepository blogReportRepository;
+    private final CircleRepository circleRepository;
+    private final CircleMemberRepository circleMemberRepository;
     private final SessionInvalidator sessionInvalidator;
     private final PasswordEncoder passwordEncoder;
     private final GoogleAccountResolver googleAccountResolver;
@@ -121,6 +132,8 @@ public class AccountService {
                           QuoteBoxRepository quoteBoxRepository,
                           BlogCommentRepository blogCommentRepository,
                           BlogReportRepository blogReportRepository,
+                          CircleRepository circleRepository,
+                          CircleMemberRepository circleMemberRepository,
                           SessionInvalidator sessionInvalidator,
                           PasswordEncoder passwordEncoder,
                           GoogleAccountResolver googleAccountResolver) {
@@ -157,6 +170,8 @@ public class AccountService {
         this.quoteBoxRepository = quoteBoxRepository;
         this.blogCommentRepository = blogCommentRepository;
         this.blogReportRepository = blogReportRepository;
+        this.circleRepository = circleRepository;
+        this.circleMemberRepository = circleMemberRepository;
         this.sessionInvalidator = sessionInvalidator;
         this.passwordEncoder = passwordEncoder;
         this.googleAccountResolver = googleAccountResolver;
@@ -215,7 +230,7 @@ public class AccountService {
     public void deleteAccount(String email, String rawPassword) {
         User user = load(email);
         verifyPassword(user, rawPassword);
-        purge(user);
+        purge(user, "password");
     }
 
     /**
@@ -239,7 +254,7 @@ public class AccountService {
         if (!handleMatches(user, confirmHandle)) {
             throw new AccountDeletionConfirmationException();
         }
-        purge(user);
+        purge(user, "handle");
     }
 
     /**
@@ -262,7 +277,7 @@ public class AccountService {
         if (user.getTossUserKey() == null || !user.getTossUserKey().equals(verifiedUserKey)) {
             throw new AccountDeletionConfirmationException();
         }
-        purge(user);
+        purge(user, "toss");
     }
 
     /**
@@ -313,7 +328,7 @@ public class AccountService {
             }
             default -> throw new AccountDeletionConfirmationException();
         }
-        purge(user);
+        purge(user, provider.name().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -355,7 +370,7 @@ public class AccountService {
         }
         User user = found.get();
         if (!user.canSignInWithoutToss()) {
-            purge(user);
+            purge(user, "toss-unlink");
             return TossUnlinkOutcome.PURGED;
         }
         sessionInvalidator.invalidate(user, null);   // 토스 코드로 열었을 수 있는 웹 세션까지 — 이메일을 바꾸기 전에
@@ -412,8 +427,10 @@ public class AccountService {
      *
      * <p>마지막의 세션 정리는 FK와 무관하다 — {@code SPRING_SESSION}은 users를 참조하지 않아 제약 위반이
      * 나지 않고, 대신 <b>지워진 계정의 인증 세션이 그대로 살아남는다</b>.
+     *
+     * <p>끝에 커밋 뒤 탈퇴 줄 한 줄(REQ-615).
      */
-    private void purge(User user) {
+    private void purge(User user, String via) {
         sessionRepository.deleteByUser(user);
         studySessionRepository.deleteByUser(user);  // FK: study_session.user_id → users (공부 측정 원장)
         studyDailyCheckRepository.deleteByUser(user); // FK: study_daily_check.user_id → users (공부 일정 판정)
@@ -451,6 +468,8 @@ public class AccountService {
         blogSentenceRevRepository.deleteBySentencePostUser(user); // blog_post.user_id FK — 유저보다 앞 · 문장 · 판이 글보다 앞
         blogSentenceRepository.deleteByPostUser(user);
         blogPostRepository.deleteByUser(user);
+        circleMemberRepository.deleteByUser(user);     // 모임 회원 줄(circle_member.user_id FK · 모임 설계 REQ-11)
+        circleRepository.clearHost(user);              // 진행자였던 모임은 진행자 없이 남는다(circle.host_user_id FK)
         storyRepository.deleteByUser(user);            // 내가 여백에 남긴 글 — story.book_id 때문에 책보다 앞
         writingDraftRepository.deleteByUser(user);     // 앱 글 원장 — writing_draft.book_id·user_id FK 때문에 책·유저보다 앞
         bookRepository.deleteByUser(user);
@@ -469,6 +488,21 @@ public class AccountService {
         // 세션은 users를 FK 참조하지 않아 계정을 지워도 남는다 — 그대로 두면 계정 없는 principal이
         // 인증된 채 떠다닌다(운영 실측: 계정 하나 삭제에 616건 잔존). 남길 창이 없으므로 전부 끊는다.
         sessionInvalidator.invalidate(user, null);
+        logPurged(user.getId(), via);
+    }
+
+    /** 탈퇴 한 줄(REQ-615) — 커밋된 뒤에만 남긴다(롤백된 탈퇴를 「지웠다」로 적지 않는다). 이메일 · 핸들은 싣지 않는다(처리방침 2절). */
+    private static void logPurged(Long userId, String via) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            log.info("account purged userId={} via={}", userId, via);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                log.info("account purged userId={} via={}", userId, via);
+            }
+        });
     }
 
     /**
@@ -481,7 +515,7 @@ public class AccountService {
      * 그래서 폐기 후 즉시 flush해 같은 트랜잭션 안에서 삭제→삽입 순서를 강제한다.
      */
     public void purgeUnverifiedLocalAccount(User user) {
-        purge(user);
+        purge(user, "google-prehijack");
         userRepository.flush();
     }
 

@@ -30,8 +30,10 @@
   못 채운 항목은 지우지 말고 `ABANDON: <id> <이유>`로 남겨 PR body에 드러낸다(조용한 범위 축소 금지 — 보이는 포기가 정직하다).
   ⚠️ `EXPECT:`는 **성공에서만 나오는 문자열**로 잡는다 — 「완료」처럼 실패해도 찍히는 말은 게이트가 아니다.
   이 원장은 읽고 끝낼 목록이 아니라 **머지 전 체크리스트**다 — T-176은 「이 애니메이션은 목 모드에서 판단」이 **설계에 적혀 있었는데도** 건너뛰고 머지됐다(산문은 게이트가 아니었다).
-  ⚠️ `CHECK:`가 탈퇴·삭제·발송처럼 **되돌릴 수 없는 동작**에 닿으면 **버리는 계정으로만** 짠다 — 본 계정은 「화면만 보고 누르지 않기」로도
-  그 단추 앞에 세우지 않는다. 운영은 binlog가 꺼져 있어 되살릴 길이 하루 1회 백업뿐이다(T-276 — 운영 본인 계정이 그렇게 지워졌다).
+  ⚠️ 기기 확인 `CHECK:`는 **PC 시험 서버의 시험 계정**으로 짠다 — 개발 앱은 운영을 부를 수 없다(`app/src/api/baseUrl.ts`, 2026-12-14~).
+  운영 본 계정에 「[시험]」 데이터를 만들지 않는다. 운영에서만 되는 확인(배포 뒤 마이그레이션 · 출시 바이너리)은 읽기 전용으로 하고,
+  쓰기가 꼭 필요하면 **버리는 계정으로만** 한다. 탈퇴 · 삭제 · 발송처럼 **되돌릴 수 없는 동작** 앞에는 본 계정을 「화면만 보고 누르지 않기」로도
+  세우지 않는다. 운영은 binlog가 꺼져 있어 되살릴 길이 하루 1회 백업뿐이다(T-276 — 운영 본인 계정이 그렇게 지워졌다).
 - **경쟁사 대조 — 사용자에게 보이는 변경이면 (필수, 2026-10-22~)** — 화면·기능·스토어 문구·온보딩·수익화를 추가·개선하는
   계획은 [claude-docs/competitors/](claude-docs/competitors/README.md)를 읽고 세 줄을 담는다: ① 경쟁사에 같은 게 있나
   (대조표의 행 id와 판정으로 — 같음·비슷·다른 방식·북트랙만·우리만, 경쟁사 쪽을 모르면 「모름」) ② 이 변경이 우리 차별점을
@@ -114,7 +116,7 @@
      설계가 바뀌었으면 옛 기록과 화해. "plan.md에 원래 그 항목이 있었는가"와 **무관하게** 점검하고(없던 작업일수록 더),
      마무리 직전 자가 점검: **"changelog 한 줄 + plan.md 본문이 실제와 일치하는가? 안 그러면 지금 고친다."**
 5. **머지** — 사용자 확인 후. **표준 경로 = `bash .claude/scripts/pr-merge.sh <PR번호> --arm`** (레포 `allow_auto_merge=true`): `gh pr merge --auto --squash`를 걸고 → `mergeStateStatus`를 1회 점검해 **BEHIND면 `gh pr update-branch`**, DIRTY면 rebase(`--rebase` 동반 시)로 풀어준 뒤 **즉시 종료**한다 — 머지는 서버(`--auto`)가 `test` 통과 시 마저 하므로 세션을 묶지 않는다(머지 hang 클래스 제거, T-094).
-   - **main 머지 = 운영 배포** — [deploy.yml](.github/workflows/deploy.yml)이 테스트 → ECR → EC2 blue-green 전환까지 한다. 바뀐 파일이 전부 `**.md`·`claude-docs/`·`.claude/`·`app/`(앱은 EAS로 따로 게시)이면 건너뛴다. 전역 규칙의 「머지가 곧 배포인 레포」다.
+   - **main 머지 = 운영 배포** — [deploy.yml](.github/workflows/deploy.yml)이 테스트 → ECR → 서버(Lightsail) blue-green 전환까지 한다. 바뀐 파일이 전부 `**.md`·`claude-docs/`·`.claude/`·`app/`(앱은 EAS로 따로 게시)이면 건너뛴다. 전역 규칙의 「머지가 곧 배포인 레포」다.
    - ⚠️ **bare `gh pr merge --auto --squash` 단독은 쓰지 않는다** — 이 레포는 「머지 전 브랜치 최신화 필수」 정책 + auto-update off라 BEHIND면 영영 대기한다(T-111).
    - 스크립트 밖에서 머지하면 **`mergeStateStatus` 진단이 먼저다** — `no checks reported`는 DIRTY(충돌)여서 CI가 안 붙은 것일 수 있다(T-083). **DIRTY** → `git rebase origin/main` → `git push --force-with-lease` / **BEHIND** → `gh pr update-branch <PR>` 후 CI 재실행 / **BLOCKED** → CI 통과 후 / **CLEAN** → 즉시 머지.
    - **동기 머지(이 세션에서 끝까지 보고)** = `bash .claude/scripts/pr-merge.sh <PR번호>` (`--arm` 없이): DIRTY 즉시 차단(또는 `--rebase` 자동 해결) + BEHIND 자동 해소 + CI 폴링 + 하드 타임아웃(12분) — 머지 완료까지 확인이 필요할 때.
@@ -149,7 +151,7 @@ git worktree list           # 워크트리가 이미 여럿인가?
 ```
 git fetch origin
 git worktree add ../BookTimer-<task> -b <type>/<summary> origin/main
-# → 그 폴더에서 작업(절대경로 편집/커밋). frontend·miniapp node_modules 정션은 SessionStart 훅이 새 세션마다
+# → 그 폴더에서 작업(절대경로 편집/커밋). frontend node_modules 정션은 SessionStart 훅이 새 세션마다
 #   자동 연결한다(수동: powershell -File .claude/scripts/link-node-modules.ps1).
 # 머지 후 정리 — remove-worktree(일회성 세션 전용): 정션 끊기 → worktree remove → 로컬 브랜치 정리를 한 번에.
 #   대상 워크트리 바깥(메인)에서 실행(그 워크트리 안이면 거부), 먼저 -DryRun 으로 확인 가능.
@@ -158,6 +160,7 @@ powershell -File .claude/scripts/remove-worktree.ps1 ../BookTimer-<task>   # 또
 
 - ⚠️ 정션이 걸린 워크트리를 `git worktree remove`로 직접 지우지 않는다 — 정션을 따라가 메인의 node_modules까지 비운다(T-110). 정리는 위 스크립트로.
 - 워크트리 = **새 브랜치 한 세트**(같은 브랜치를 두 워크트리에 동시 체크아웃 불가). PR 우선 워크플로와 그대로 맞물린다.
+- 워크트리 세션에서 서브에이전트·워크플로에 일을 넘길 때 **파일 경로는 그 워크트리 기준 절대경로**로 준다 — 메인 체크아웃이나 다른 워크트리 경로를 주면 앱의 워크트리 가드가 그 편집을 막아 턴이 헛돈다(세션 신호 `perm_reject/hook.hook` 2026-12-21 보고서: 한 주 52건, 대부분 위임받은 에이전트).
 
 ### 🔁 연속 구현 전용 세션 — 자기 워크트리 삭제 금지·재사용 (필수, 2026-06-30)
 
@@ -215,7 +218,7 @@ Red(구현 전 실패 테스트를 **실제로 실행해** 「의도한 이유�
 > **구체 예 2건(필수)** — ① 발견/노출/목록 기능엔 **null-state 엔티티(예: 온보딩 전 `login_id=null`)를 일부러 만들어
 > 결과에서 빠지는지** 경계 테스트로 단언한다(완성된 픽스처만으론 영영 못 잡음 — 전문은 [N-055](claude-docs/learning-notes.md)).
 > ② 부모 엔티티 삭제 경로엔 **자식 픽스처를 가진 부모를 만들어 실 H2 통합 테스트**로 FK 제약 위반 없이 삭제되는지
-> 단언한다(mock은 FK를 검증 못 함 — 전문은 [T-023·T-029](claude-docs/troubleshooting.md)).
+> 단언한다(mock은 FK를 검증 못 함 — 전문은 [T-023](claude-docs/troubleshooting/archive/T-023.md)·[T-029](claude-docs/troubleshooting/archive/T-029.md)).
 
 ### 강제 (커밋 시 테스트 게이트)
 
@@ -253,16 +256,23 @@ esc 는 이미 뜬 gradle 자식·데몬을 안 죽여 **다음 커밋도 또 ha
 **왜**: `defer`/`async`가 실행 시점을 바꿔, 헤드리스 재현이 동기 로드로 단순화되면 **버그가 사라진 가짜 green**이 나온다(T-053·T-054 — 정원 Phaser 위젯에서 반복 실측).
 
 - 📌 **브라우저 표면 선택·CDP 함정은 글로벌 「🖥️ 브라우저 확인」 → `browser-verify` 스킬이 단일 출처다.** 아래는 **이 레포 고유분만**.
-- **목 모드 dev 서버 (이 레포)**: Claude가 백그라운드로 띄울 땐 miniapp 폴더에서 `node node_modules/vite/bin/vite.js --mode mock --port 5300 --strictPort` — `npm run dev:mock`을 거치면 TaskStop이 손자 vite를 못 끄고 포트가 남는다(T-264, 훅 `warn-devmock-npm-background`가 경고). 사람이 터미널에서 돌릴 땐 `npm --prefix miniapp run dev:mock`. 포트 5300은 `miniapp/vite.config.ts`에 고정(T-197).
 - **진단**: 막히면 추측 전에 **실 배포/로컬 페이지에 붙어 콘솔·네트워크를 직접 읽는다.** "UI는 멀쩡한데 한 기능만 안 됨"일수록 콘솔에 답이 있다.
-- **미니앱 실계정·실데이터 화면은 사용자 폰이 유일 경로다** — API 토큰이 토스 SDK의 `authorizationCode`로만 발급돼(`TossAuthApiController`) 브라우저·curl로 만들 수 없고, 운영 CORS에도 localhost가 없다. 목 모드로 찍고, 실데이터가 필요하면 **사용자에게 촬영을 요청**한다(찍은 척 목 화면을 올리지 않는다).
 - **재현 하니스**: 만든다면 production의 `defer`/로드 순서·반응성 래핑까지 충실히 복제한다 — 동기 로드로 단순화하면 그 버그를 못 잡는다(T-053).
 - **게이트**: 로드순서·타이밍·반응성이 걸린 변경은 **머지 전 실 브라우저 1회 확인**. 순수 로직은 단위테스트(TDD), 클라이언트 통합은 실 브라우저 — 역할 분담.
-- ⚠️ **미니앱의 성능·합성(CSS 애니메이션·큰 리스트·이미지 다량)이 걸린 변경은 실기기가 유일한 게이트다 (T-176).**
-  데스크톱 크롬·목 모드는 여유가 커서 **이 클래스를 원리상 못 잡는다** — **검증 환경이 실환경보다 관대하면 그 클래스는 가짜 green으로 통과한다**(위 「로드순서」와 같은 뿌리).
+- **서버 로그 판정 (2026-12-09~)**: 이 워크트리에서 띄운 `bootRun`에 붙는 확인(SSR 화면 · Vue 섬 · E2E · 개발 앱 기기 확인)에만 —
+  **그 워크트리 루트에서** 확인 직전 `bash .claude/scripts/local-log-gate.sh mark`, 끝나면 `bash .claude/scripts/local-log-gate.sh check`
+  (Bash 도구 기본 cwd는 메인 체크아웃일 수 있다 — `cd <워크트리> && …`).
+  exit 0(`ok — 구간 N줄 · WARN·ERROR 0줄`)이어야 통과. exit 1이면 찍힌 줄을 읽고 원인을 보고에 적는다 — 「화면은 맞았다」로
+  덮지 않는다(예상된 줄이면 그 줄과 이유를 — 예: 로컬에 Claude 키가 없으면 기동 1분 뒤 `claude-key-probe DOWN` WARN 한 번,
+  브라우저 첫 방문의 `No static resource favicon.ico` WARN — 아이콘 파일이 아직 없다, 2026-12-09 실측).
+  **exit 3은 「서버 로그 판정 불가」로 보고한다 — 통과가 아니다**(포트에 서버가 없거나, 다른 워크트리 · 메인 체크아웃에서 뜬 서버).
+  8080이 아니면 `LOCAL_LOG_PORT=<포트>`. Claude가 브라우저 도구로 확인할 때는 콘솔 error와 5xx 응답 0건도 같은 무게로 본다.
+  찍힌 줄의 `[요청ID]`로 `grep -n '<요청ID>' build/logs/app.log` 해 같은 요청의 앞뒤를 읽는다 — API 5xx는 `RequestIdFilter`의 `http 5xx …` 줄로 남는다.
+- ⚠️ **모바일(앱 · 모바일 웹)의 성능·합성(CSS 애니메이션·큰 리스트·이미지 다량)이 걸린 변경은 실기기가 유일한 게이트다 (T-176).**
+  데스크톱 크롬은 여유가 커서 **이 클래스를 원리상 못 잡는다** — **검증 환경이 실환경보다 관대하면 그 클래스는 가짜 green으로 통과한다**(위 「로드순서」와 같은 뿌리).
   **애니메이션할 속성은 `transform`·`opacity`로 제한**하고(그 외는 페인트·레이아웃 유발), 특히 **이미지·텍스트를
   감싸는 요소에 걸지 않는다**(콘텐츠 재래스터화까지 끌고 온다). 실기기 확인 전이라면 애니메이션 없는 정적 표현을 기본값으로.
-- **E2E(Playwright)는 로컬 수동 — 커밋 훅 금지, 승격은 CI 잡(머지 게이트)으로** (2026-06-26 결정): `frontend/e2e/` 표적 2개(로그인·정원 저장). 승격 트리거 = E2E가 잡았어야 할 회귀가 또 새거나, 스펙이 2~3개 흐름 이상으로 커질 때. 실행법은 N-127.
+- **E2E(Playwright)는 로컬 수동 — 커밋 훅 금지, 승격은 CI 잡(머지 게이트)으로** (2026-06-26 결정): `frontend/e2e/` 표적 2개(로그인·정원 저장). 승격 트리거 = E2E가 잡았어야 할 회귀가 또 새거나, 스펙이 2~3개 흐름 이상으로 커질 때. 실행법은 N-127. 모든 스펙은 `./fixtures`에서 `test`를 가져온다(오류 · 5xx 자동 실패, REQ-623).
 
 ---
 
@@ -279,18 +289,19 @@ esc 는 이미 뜬 gradle 자식·데몬을 안 죽여 **다음 커밋도 또 ha
 
 ## 🧯 트러블슈팅 활용 — `claude-docs/troubleshooting/T-###.md`
 
-함정과 해결법은 항목 1건 = 파일 1개로 누적한다(허브 [claude-docs/troubleshooting.md](claude-docs/troubleshooting.md)는 자동 목차 — 손대지 않는다). 쓰기 규칙은 글로벌 CLAUDE.md 「작업 추적 3종」이 정한다: 먼저 가드로 막고 `summary:`+`guard:` 두 줄, 문서로만 막을 수 있을 때만 4필드, 2회차는 새 번호 대신 그 파일 끝 `- **N회차**` 줄 + `/hookify`.
+함정과 해결법은 항목 1건 = 파일 1개로 누적한다(허브 [claude-docs/troubleshooting.md](claude-docs/troubleshooting.md)는 자동 목차 — 손대지 않는다). 쓰기 규칙은 글로벌 CLAUDE.md 「작업 추적 3종」이 정한다: 먼저 가드로 막고 **막았으면 T 파일 대신 [claude-docs/guards.md](claude-docs/guards.md)에 한 줄**(키 · 함정 · 강제 수단 · 양성 대조 · 근거), 못 막았을 때만 T 파일 4필드, 2회차는 새 번호 대신 그 파일 끝 `- **N회차**` 줄 + `/hookify`. guards.md 행이 있는 함정이 다시 나면 가드가 샌 것이다 — T를 쓰지 말고 가드를 고친 뒤 그 행을 갱신한다(강제 수단이 「문서」·「없음·문서」뿐인 행은 막지 않은 것 — archive/ 원문을 `git mv`로 되돌려 회차 줄을 더하고 그 행의 근거 경로를 고친다).
+`claude-docs/troubleshooting/archive/` = 2026-12 정리로 옮긴 닫힌 항목(guards.md 행으로 바뀐 51개)과 1회차 옛 항목 — 목차에 없고, 번호로 찾으면 나온다.
 
 ### 작업 시작 / 디버깅 전 — 먼저 검색
 
-- 빌드·git·PowerShell·테스트 등에서 막히면 **추측하기 전에** `summary:`를 검색한다 — `Select-String -Path claude-docs/troubleshooting/T-*.md -Pattern '^summary:' | Select-String '<증상 키워드>'`. 허브는 Read하지 않는다(목차뿐, 길다).
+- 빌드·git·PowerShell·테스트 등에서 막히면 **추측하기 전에** `summary:`와 가드 표를 검색한다 — `Select-String -Path claude-docs/troubleshooting/T-*.md, claude-docs/troubleshooting/archive*/T-*.md -Pattern '^summary:' | Select-String '<증상 키워드>'` · `Select-String -Path claude-docs/guards*.md -Pattern '<증상 키워드>'`(guards.md 행이 나오면 가드가 샌 것 — 단 「문서」·「없음·문서」 행은 막지 않은 함정). 코드 주석의 `T-###`는 `git grep -n "T-###" -- claude-docs/`로 guards.md 행과 archive/ 원문이 함께 나온다. 허브는 Read하지 않는다(목차뿐, 길다).
 - 이미 기록된 트랩이면 그 해법을 그대로 적용한다.
-- 옛 개념 노트 `claude-docs/learning-notes.md`는 **아카이브**다(2026-08-18 폐기) — 검색해 읽는 건 유용하니 막지 않되 새로 쓰지 않는다. 그 안의 `troubleshooting.md#t-###` 앵커 링크는 이관(2026-09-25)으로 깨져 있다 — 번호로 `troubleshooting/T-###.md`를 연다.
+- 옛 개념 노트 `claude-docs/learning-notes.md`는 **아카이브**다(2026-08-18 폐기) — 검색해 읽는 건 유용하니 막지 않되 새로 쓰지 않는다. 그 안의 `troubleshooting.md#t-###` 앵커 링크는 이관(2026-09-25)으로 깨져 있다 — 번호로 `troubleshooting/T-###.md` 또는 `troubleshooting/archive/T-###.md`를 연다.
 
 ### 디버깅 후
 
-- 해결 직후 답변 끝에 **"🧯 troubleshooting 추가 후보 — `<한 줄 요약>`. 박을까?"**를 짧게 제안한다. OK면 `claude-docs/troubleshooting/T-###.md`를 만들고 `powershell -ExecutionPolicy Bypass -File scripts/rebuild-troubleshooting-index.ps1 -HubPath claude-docs/troubleshooting.md`로 목차를 재생성한다(커밋 훅 `require-troubleshooting-toc.ps1`이 자동으로 해 주지만, 형식이 틀리면 그 훅이 커밋을 막는다). 훅의 검사기는 스테이징이 아니라 워킹 트리를 읽으니 미완성 T 파일은 커밋 전에 치우거나 함께 커밋한다. 번호는 `git ls-tree --name-only origin/main claude-docs/troubleshooting/ | tail -1` 다음 번호.
-- **2회 이상 재발한 트랩은 승격**한다 — prose 한 줄보다 하드픽스(훅·스크립트) 우선(사용자 합의 2026-06-22). 하드픽스가 안 되는 이 레포 고유의 예방 규칙·행동 트리거는 이 `CLAUDE.md`(항상 로드)의 해당 섹션에 둔다(T-276·T-277의 `guard:`가 가리키는 줄이 그런 예다). 배경·수치·경위는 참조 문서로, 그 밖의 배치는 `/hookify`의 배치 사다리로 정한다. 승격했으면 그 파일 frontmatter에 `promoted:`(또는 `guard:`)를 단다.
+- 해결 직후 답변 끝에 짧게 제안한다 — 가드로 막았으면 **"🧯 guards.md 한 줄 — `<함정>` ↔ `<가드>`. 박을까?"**, 못 막았으면 **"🧯 troubleshooting 추가 후보 — `<한 줄 요약>`. 박을까?"**. OK면 막은 것은 같은 PR에서 `claude-docs/guards.md`에 한 줄을 더하고(키는 강제 수단의 이름 — 새 번호를 만들지 않는다), 못 막은 것은 `claude-docs/troubleshooting/T-###.md`를 만들고 `powershell -ExecutionPolicy Bypass -File scripts/rebuild-troubleshooting-index.ps1 -HubPath claude-docs/troubleshooting.md`로 목차를 재생성한다(커밋 훅 `require-troubleshooting-toc.ps1`이 자동으로 해 주지만, 형식이 틀리면 그 훅이 커밋을 막는다). 훅의 검사기는 스테이징이 아니라 워킹 트리를 읽으니 미완성 T 파일은 커밋 전에 치우거나 함께 커밋한다. 번호는 `git fetch origin` 뒤 `git ls-tree -r --name-only origin/main claude-docs/troubleshooting/ | grep -o 'T-[0-9]*' | sort -V | tail -1` 다음 번호(`-r` — `archive/`의 번호까지 센다).
+- **2회 이상 재발한 트랩은 승격**한다 — prose 한 줄보다 하드픽스(훅·스크립트) 우선(사용자 합의 2026-06-22). 하드픽스가 안 되는 이 레포 고유의 예방 규칙·행동 트리거는 이 `CLAUDE.md`(항상 로드)의 해당 섹션에 둔다(guards.md의 T-276·T-277 행이 가리키는 줄이 그런 예다). 배경·수치·경위는 참조 문서로, 그 밖의 배치는 `/hookify`의 배치 사다리로 정한다. 승격했으면 그 파일 frontmatter에 `promoted:`(또는 `guard:`)를 단다.
 - 옛 「🔁 재발·승격 트래커」 표는 [claude-docs/troubleshooting-tracker.md](claude-docs/troubleshooting-tracker.md)에 동결(참고용). 재발 카운팅은 표가 아니라 **회차 줄**이다.
 - 이관 항목(`legacy:`)은 원문 한 줄 그대로다 — 그 파일을 만질 일이 있으면 그때 4필드로 다듬는다(강제 아님).
 
@@ -307,7 +318,7 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
 ## 🛠️ 빌드 / 실행 메모
 
 - 빌드: `./gradlew build` (Windows: `gradlew.bat`)
-- 실행: `./gradlew bootRun` — **`local` 프로파일** 자동 활성(build.gradle `bootRun` 태스크). Security 가 있어 전 엔드포인트 기본 잠김(로컬은 아래 시드 계정으로 로그인).
+- 실행: `./gradlew bootRun` — **`local` 프로파일** 자동 활성(build.gradle `bootRun` 태스크). Security 가 있어 전 엔드포인트 기본 잠김(로컬은 아래 시드 계정으로 로그인). 로그는 콘솔과 `build/logs/app.log`에 함께 쌓인다(판정은 「🖥️ 프론트 검증」 서버 로그 판정). 서버가 떠 있는 동안 Windows는 그 파일을 잠근다 — `./gradlew clean`·워크트리 삭제는 서버를 끈 뒤에.
 - **로컬 테스트 계정(시드)** — **로컬 전용이다. 운영엔 테스트 계정이 없다.**
   - `bootRun` 시 `LocalTestAccountSeeder(@Profile("local"))`가 멱등하게 시드. login_id: `testid`
     (소문자 — loadUserByUsername이 입력을 소문자화하지 않음), 비번: `1234qwer!!`, 이메일: `testid@local.test`.
@@ -321,37 +332,28 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
 - toolchain: Java 21 (로컬에 없어도 foojay-resolver 가 자동 다운로드)
 - **프론트 번들 (Vue 섬)**: `npm --prefix frontend run build` — `src/main/resources/static/<앱>/<앱>.js` 재생성. `frontend/` TS 수정 후 `bootRun` 전에 반드시 재실행 (T-063). 산출물은 git add·commit까지 해야 반영.
   **(훅 `require-bundle-build.ps1`이 `frontend/**` 스테이징 커밋 전 재빌드·diff를 검사한다.)**
-- **책생글 앱 화면 확인 = 개발 앱 「책생글 개발」 + Metro**: PR 워크트리의 `app/`에서(`npm --prefix app ci` 먼저 — 정션 금지) 사용자 터미널 탭에 Git Bash `APP_VARIANT=development npx expo start --dev-client --port 8082 --scheme booktimer-dev`(PowerShell은 `$env:APP_VARIANT='development'; npx expo start --dev-client --port 8082 --scheme booktimer-dev` — 그 탭은 Metro 전용, 게시 · 지문 검사는 다른 탭). npm 스크립트로 만들지 않는다 — `package.json` scripts는 production 지문에 해시된다.
+- **책생글 앱 화면 확인 = 개발 앱 「책생글 개발」 + Metro**: PR 워크트리의 `app/`에서(`npm --prefix app ci` 먼저 — 정션 금지) 사용자 터미널 탭에 Git Bash `APP_VARIANT=development EXPO_PUBLIC_DUMMY_BLOG=1 npx expo start --dev-client --port 8082 --scheme booktimer-dev`(PowerShell은 `$env:APP_VARIANT='development'; $env:EXPO_PUBLIC_DUMMY_BLOG='1'; npx expo start --dev-client --port 8082 --scheme booktimer-dev` — 그 탭은 Metro 전용, 게시 · 지문 검사는 다른 탭). npm 스크립트로 만들지 않는다 — `package.json` scripts는 production 지문에 해시된다.
+  **개발 앱의 서버 = PC 시험 서버(2026-12-14~)**: 개발 앱은 Metro를 띄운 PC의 `http://<Metro IP>:8080`만 부른다 — 운영 주소는 앱이 거부한다(`app/src/api/baseUrl.ts`). 그래서 Metro보다 먼저 세 가지를 한다.
+  ① Docker Desktop을 켠다(Claude 밖에서 — `Start-ScheduledTask StartDockerDesktop`).
+  ② 서버 탭(Metro 탭과 따로)에서 `./gradlew bootRun`. 앱만 바꾼 PR이면 그 PR 워크트리, 서버도 바꾼 짝 PR이면 서버 쪽 워크트리에서 띄운다.
+  ③ 그 서버 워크트리 루트에서 `bash .claude/scripts/local-log-gate.sh mark`가 exit 0이어야 한다(exit 3 = 8080이 다른 워크트리 서버 → 멈춘다).
+  시험 계정은 그 서버에 애플 · 구글 · 카카오로 로그인하면 생긴다(빈 계정 · 운영과 무관). AI 질문 · 책 검색은 레포 밖 `~/.booktimer/local.properties`가 있어야 된다. 키는 사용자가 넣고, Claude는 값을 읽지 않고 `grep -oE '^[a-z][a-z.-]*=' ~/.booktimer/local.properties`로 이름만 본다.
+  로컬 데이터는 손으로 지우지 않는다 — 세션 정리 훅이 꺼진 컨테이너째 지운다(여러 날 이어 보는 시험은 서버를 켜 둔다). 바로 비우려면 서버를 끄고 그 워크트리 루트에서 `docker compose down -v`.
+  로컬 DB 조회(허락 불필요)는 그 워크트리 루트에서 `docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -N' <<'SQL'` … `SQL`(heredoc이라 SQL 속 `'$.turns'` 따옴표가 깨지지 않는다).
+  기본이 「개발 버전」이다(사용자 지정 2026-12-08): 개발 모드 + 더미 글(`EXPO_PUBLIC_DUMMY_BLOG=1` — 홈에 앱 안 가짜 글을 채워 스크롤 · 탭 바 확인이 되게, 서버에 쓰지 않는다 · `app/src/api/devFixtures.ts`). 더미 글은 개발 모드에서만 켜진다 — 끊김 측정처럼 릴리스 모드(`--no-dev --minify`)가 필요할 때만 그 둘을 붙이고, 그때는 더미 글이 꺼져 실데이터로 본다.
+  **Metro 로그 판정 (2026-12-09~ · 로그 중계 2026-12-21~)**: 기기 확인을 시작할 때 앱을 앱 전환기에서 완전히 닫고 다시 열게 한다(또는 Metro 탭에서 `r` — 백그라운드에서 돌아오는 것만으로는 안 찍힌다. 앱이 실릴 때마다 Metro에
+  `[fonts] ok 4/4`가 찍힌다 — `app/src/theme/fontCheck.ts`). 개발 빌드의 console 줄은 앱이 Metro에 따로 연 소켓(`app/src/lib/devLogRelay.ts`)으로 가서 백그라운드(홈 · 다른 앱 · PiP)를 다녀와도 오고, 줄 끝(여러 줄이면 그 항목 끝)에 실림 안 번호 `#n`이 붙는다.
+  끝나면 앱을 한 번 앞으로 가져와 10초 뒤 터미널 읽기 도구로 Metro 탭을 읽는다 — 앞으로 올 때마다 꼬리 표지 `[devlog] active #k`가 한 줄 온다.
+  판정 구간은 둘이다. **번호 구간** = 마지막 `[fonts] ok 4/4` ~ 그 뒤 마지막 `[devlog] active` — 번호 연속은 여기서 잰다. **세는 구간** = 같은 실림의 `[fonts] ok 4/4` 뒤 보이는 줄 전부(마지막 꼬리 뒤 줄과 10초 기다린 끝까지) — ERROR · WARN 수 · `[api] fail` · 있음 · 없음 판정은 여기서 한다(꼬리는 앞으로 오는 순간 다른 처리보다 먼저 번호를 받아, 그 순간 찍힌 줄은 꼬리 뒤에 온다). 확인을 시작할 때 실린 `[fonts] ok 4/4 #n`이 확인 끝까지 마지막이어야 한다 — 그 뒤 `[fonts] ok`가 또 있으면 「Metro 판정 불가(다시 실림)」로 보고한다(다시 실리면 번호가 1부터 다시 시작해, 그 앞에서 빠진 줄이 구간 밖으로 가려진다). 번호 구간의 번호가 빈 곳 없이 이어져야 한다(같은 번호가 두 번이면 다시 보낸 것 — 하나로 센다 · 번호가 다 있으면 찍힌 순서는 보지 않는다 — 스택이 달린 WARN · ERROR는 Expo가 심볼화를 마친 뒤 찍어 뒤 번호보다 늦게 올 수 있다). 빈 번호가 있거나 꼬리 표지가 안 오면(한 번 더 앞으로 가져와 10초 뒤에도) 「Metro 판정 불가(빈 번호 a~b · 꼬리 없음)」로 보고한다 — 「그 줄이 안 왔다」는 없음 판정은 이 조건을 채운 구간에서만 통과로 적는다.
+  세는 구간의 ERROR · WARN 머리 줄을 센다 — 예상 줄을 빼고 0이어야 통과, 있으면 원인을 보고에(`[fonts] missing …`이 찍혀도 보고 대상). 예상 줄은 둘: 실릴 때마다 한 번 `WARN  Linking found multiple possible URI schemes …`(expo-linking — `_layout.tsx`의 LogBox 숨김은 Metro엔 안 듣는다) · 실림당 많아야 한 번 — `WARN  Disconnected from Metro…` 또는 `WARN  Cannot connect to Metro.`(둘 중 먼저 난 하나 — RN 자체 HMR 소켓이 닫혔다는 알림. 실패로 닫히면 RN이 error를 close보다 먼저 내서 뒤의 문구가 된다. 백그라운드 · Metro 재시작 · 와이파이 끊김. Fast Refresh만 멈추고 판정 줄은 중계로 온다. 기기 화면 위 빨간 띠 「Fast Refresh disconnected」도 같은 것 — 닫기 단추로 닫는다).
+  세는 구간의 `[api] fail` 줄(개발 빌드의 서버 요청 실패 — LOG라 위 수에 안 든다 · `app/src/api/failLog.ts`)도 세어 줄마다 기대한 실패(일부러 끊은 연결 · 409 낡은 판 등)인지 적는다 — 기대 밖이면 원인을 보고에(통과로 덮지 않는다). `rid=`가 있으면 서버 워크트리에서 `grep -n '<rid>' build/logs/app.log`.
+  같은 실림의 `[fonts] ok 4/4` 바로 위에 `[api] base http://<IP>:8080`이 있어야 한다. IP가 Metro QR 주소의 IP와 다르거나 `[api] base none`이면 멈춘다(엉뚱한 서버 · 주소 없음).
+  `[fonts] ok 4/4` 줄이 안 보이면(다른 탭 · 앱이 안 붙음 · 밀려남 — 읽을 줄 수를 늘려도) 「Metro 판정 불가」로 보고한다. 탭에서 밀려났으면 `app/`에서 `npx expo command:events <Metro를 띄운 워크트리 폴더 이름> --filter metro:client_log --since 30m`으로 다시 읽는다(JSONL — `data` 끝 칸이 번호). 시각은 줄 안의 `@` 값(기기 UTC)으로 비교한다 — 중계가 몰아 보낸 줄은 Metro에 늦게 찍힌다.
+  서버 쪽은 그 서버 워크트리의 `build/logs/app.log`다.
   `--scheme booktimer-dev`는 빼지 않는다 — 없으면 QR 스킴이 `exp+chaeksaenggeul`이 되는데 TestFlight 앱도 그 스킴을 가져 카메라 QR이 어느 앱을 열지 정해지지 않는다.
-  개발 앱이 깔린 기기에서는 내 Metro QR 말고는 앱을 여는 링크·QR을 (스킴과 무관하게 — 「책생글 개발」 · `exp+chaeksaenggeul` · `booktimer-dev` · 구글 역순 스킴 · 카카오 스킴 모두) 열지 않는다 — 개발 클라이언트는 등록된 어느 스킴으로든 `__expo_*` 매개변수가 붙은 링크 하나로 남의 JS를 확인 없이 싣고(expo-dev-menu `ExpoLauncherURL.swift` — 스킴 검사 없음), 그 JS는 기기에 저장된 운영 로그인 토큰을 읽을 수 있다(문서 규칙 — 자동 검사 없음 · PR-L 설계 D2).
+  개발 앱이 깔린 기기에서는 내 Metro QR 말고는 앱을 여는 링크·QR을 (스킴과 무관하게 — 「책생글 개발」 · `exp+chaeksaenggeul` · `booktimer-dev` · 구글 역순 스킴 · 카카오 스킴 모두) 열지 않는다 — 개발 클라이언트는 등록된 어느 스킴으로든 `__expo_*` 매개변수가 붙은 링크 하나로 남의 JS를 확인 없이 싣고(expo-dev-menu `ExpoLauncherURL.swift` — 스킴 검사 없음), 그 JS는 기기에 저장된 로그인 토큰 · 초안을 읽을 수 있다(문서 규칙 — 자동 검사 없음 · PR-L 설계 D2).
   예외: 앱이 스스로 그린 위젯 단추(`app/src/lib/widgetIntent.ts`의 `WIDGET_URL` — 위젯 파일엔 주소 글 0을 `widgetIntent.test.ts` 가드가 잠근다) · Live Activity를 눌렀을 때 여는 주소(`app/src/lib/surfaces.ts`) — 둘 다 소스 상수 · `__expo` 없음 — 는 눌러도 된다(위젯 확장 설계 D8).
   개발 앱은 모든 PR 세션이 함께 쓰는 한 대다 — 하룻밤 기기 확인(위젯 자정 등)은 「쓰기 ~ 확인」 동안 다른 세션이 개발 앱을 열거나 8082에 Metro를 띄우지 않게 원장 CHECK에 적고, 쓰기 직전 8082 주인 프로세스의 명령줄이 내 워크트리인지 본다. 개발 클라이언트는 다시 켤 때 마지막 주소(PC:8082)를 저절로 열고, 위젯 쓰기는 저장값을 통째로 덮어 그 세션의 옛 JS가 내 쓰기를 지운다(T-277).
-
-### 미니앱 개발 루프 — 기본은 브라우저 목 모드 (2026-08-12 실측 갱신)
-
-미니앱 화면 작업 시 **Claude가 직접 목 모드 vite를 백그라운드로 띄워 브라우저(vite HMR, 포트 5300)로 확인한다** — 명령은 위 「🖥️ 프론트 검증 → 목 모드 dev 서버」 줄(npm 경유 금지 — T-264) — 사용자에게 명령어를 요구하지 않는다(사용자 지정). 목 모드는 `api.ts`가 서버 대신 `src/dev-mock.ts`의 픽스처를 돌려주고 토큰을 더미로 두므로, 서버·토스 SDK·에뮬레이터 없이 홈·서재·소셜·스토리·기록·목표가 전부 뜬다. 목에 없는 경로는 404로 던져 조용히 빈 화면이 되지 않는다.
-
-- 픽스처를 고치려면 `miniapp/src/dev-mock.ts` 한 곳(모듈 메모리 상태라 새로고침이 초기화다).
-- **실기기·SDK 연동(실로그인·광고·알림 동의)만** `bash miniapp/deploy.sh --expect "<이번 변경 문구>"` + 실기기다 — 목 모드로는 원리상 확인되지 않는다. ⚠️ **`--expect` 마커는 「소스에 따옴표째 적혀 있어 번들에 그대로 실리는」 문구여야 한다**(T-153) — ① `slice(0,15)` 같은 **코드 조각**은 minify가 `slice(0,EGe)`로 변형하고 ② `11시간 5분`처럼 **런타임에 조립되는 값**(`formatDuration(...)` 결과·템플릿 보간)은 애초에 번들에 리터럴로 없다. 판별법: 그 문구를 소스에서 따옴표째 찾을 수 있는가. **새 UI 문구가 0인 변경**(순수 동작·레이아웃 수정)은 마커를 억지로 만들지 말고 `--expect` 없이 클린 빌드 + `.ait` 해시 검증에 맡긴다.
-- ⚠️ **진입 직후 화면을 덮는 것을 만들지 않는다 — 심사가 두 번 반려한 자리다 (T-183).**
-  시트·딤·모달·**툴팁까지 전부**다. 심사가 막는 것은 「바텀시트」라는 모양이 아니라 **사용자 동의 없이 진입
-  직후 화면을 덮는 행위**다. 안내가 필요하면 **화면 안 요소**(배너·링크)로
-  두고 사용자가 눌러 시작하게 한다.
-  - **판정은 첫 진입을 실제로 재현해서** 한다: 목 모드에서 `localStorage.clear()` → 진입 → **`position:fixed` ·
-    `z-index ≥ 99` 요소가 0개**임을 세고, **거절·완주·재방문**까지 밟는다. 「자동 노출을 껐다」는 코드 판독으로
-    끝내지 않는다 — 실제로 **거절 경로에서 재발**했다(길 안내 키가 남아 인라인 안내의 게이트가 열렸다).
-  - 훅 강제는 불가하다(「진입 직후 뜨는가」는 정적 분석으로 판정할 수 없다) — 이 prose와 위 재현 절차가 게이트다.
-- **배포 권한 경계**: Claude는 `deploy.sh` 업로드(deploymentId 확보)에 더해 **앱인토스 콘솔 MCP**(`mcp__apps-in-toss-console__*`, 워크스페이스 69821 · miniAppId 61047)로 **라이브 번들 조회(`bundle_get_live_version`)·테스트 푸시(`bundle_test_push`)·검수 요청(`bundle_submit_review`, 출시노트 포함)까지 직접** 할 수 있다. **[출시하기](라이브 전환)만 콘솔 웹 전용**(MCP에 해당 tool 없음)이라 사용자 몫이다. 운용 원칙: **검수 제출은 사용자 지시가 있을 때만** 한다 — 선제 제출 금지. 배포 보고 시 "검수 요청까지 완료, [출시하기]는 콘솔에서"처럼 경계를 명시하고 출시 완료로 오보고하지 않는다.
-- **심사·제출이 언급되면 스토어 스크린샷을 점검한다 (필수)**: 사용자가 심사·[출시하기]를 입에 올리거나 **Claude가 검수 요청(`bundle_submit_review`)을 실행하기 직전**이면 그 자리에서
-  `miniapp/screenshots/`의 그림들이 **지금 배포될 UI와 일치하는지** 확인하고, 어긋나면 갱신한다.
-  화면이 바뀐 채 옛 그림이 콘솔에 남으면 "실제 앱과 다르다"는 반려 사유가 된다.
-  - **Claude가 찍을 수 있는 건 목 모드뿐이다** — 목 모드 vite(위 「목 모드 dev 서버」 줄의 직접 실행) + 크롬 기기 뷰포트(390×844@3x), 촬영 전 포커스 링 blur.
-    실계정 화면이 필요하면 위 「🖥️ 프론트 검증」대로 **사용자에게 촬영을 요청**한다(찍은 척 목 화면을 올리지 않는다).
-  - 규격(해상도·장수)은 콘솔 확인값을 `miniapp/screenshots/README.md`에 적어 단일 출처로 둔다.
-  - 보조 훅: `.claude/hooks/remind-screenshot-on-review.ps1`(UserPromptSubmit)이 프롬프트에서 「심사」·「출시하기」를 만나면 리마인더를 넣는다.
-    **훅은 리마인드만 한다** — 점검·촬영 판단은 이 규칙(soft)이 맡는다.
-- **검수 요청 직전 [비게임 출시 체크리스트](https://developers-apps-in-toss.toss.im/checklist/app-nongame)의 필수 항목을 대조한다 (필수, T-220)** — 연속 통과는 「허용」의 증거가 아니다(자체 「돌아가기」와 토스 네이티브 뒤로가기의 동시 노출이 열 번쯤 통과한 뒤 반려됐는데, 그 규칙은 처음부터 공개돼 있었다). 그래서 **T-185의 「반려가 직전 통과분 diff에 안 닿으면 무변경 재제출」에는 선행 조건이 있다**: 그 사유가 공개 필수 항목에 있는지부터 본다(있으면 편차가 아니라 규칙 위반이라 재제출해도 같은 자리에서 막힌다).
-- ⚠️ **잔디 방향 규약**: 서버 `ContributionGraphBuilder`가 weeks를 뒤집어 보낸다 — **`weeks[0]` = 최신 주 = 왼쪽**, `monthLabels`도 그 순서 기준. 최근 N주는 `slice(0, N)`. oldest-first로 가정하면 안 된다 — 두 화면이 같은 오가정으로 깨졌고 조사 서브에이전트도 오독했다. 규약 테스트는 `api.ts` 주석 + 최신 주만 초록인 픽스처 단언.
-- **테스트 하니스**(`npm --prefix miniapp test` = vitest): **jsdom 없음** — `renderToStaticMarkup` 정적 렌더라 effect·클릭이 안 돈다. 로직은 순수 함수로 꺼내 계측하고, effect·핸들러에 대한 부정 단언("호출 안 한다")은 항상 통과라 금지(T-149). TDS `BottomSheet` 등 **포털 컴포넌트는 정적 렌더에서 마크업이 통째로 빈다**(그래서 시트는 자체 구현). `miniapp/.env.test`가 `.env.local` 누수를 차단한다 — 머신 로컬 env로 테스트가 깨지면 이걸 의심.
-
-⚠️ **샌드박스 앱의 dev(핫 리로드) 연결은 웹 미니앱에서 불가능하다** — 샌드박스의 dev 프로토콜은 granite(RN) 전용이고 `@apps-in-toss/web-framework`엔 dev 서버·vite 플러그인 자체가 없다(2026-08-12 실측, T-152). 그래서 `.claude/scripts/miniapp-emulator.ps1`은 **개발 루프의 기본 경로가 아니다** — 향후 지원 대비 + 샌드박스 앱 설치·`adb reverse` 자동화용으로 보존한다(사용법은 스크립트 헤더 주석). 부팅이 5분+ 걸리면 Quick Boot 스냅샷 꼬임(T-151) — `-ColdBoot`로 재시도.
+  서버 쪽: 확인을 마치면 그 서버 워크트리 루트에서 `bash .claude/scripts/local-log-gate.sh check`(exit 0). 끝나면 8080을 반납한다(기존 규칙).
+- ⚠️ **잔디 방향 규약**: 서버 `ContributionGraphBuilder`가 weeks를 뒤집어 보낸다 — **`weeks[0]` = 최신 주 = 왼쪽**, `monthLabels`도 그 순서 기준. 최근 N주는 `slice(0, N)`. oldest-first로 가정하면 안 된다 — 두 화면이 같은 오가정으로 깨졌고 조사 서브에이전트도 오독했다. 규약은 `app/src/api/types.ts` 주석 + 최신 주만 초록인 픽스처 단언(`app/src/lib/widgetPayload.test.ts`).
+- **웹 콘솔(App Store Connect · 카카오 · 구글)은 「사용자 몫」이 아니다 — 사용자에게 넘기는 건 로그인(비밀번호 · 인증 코드)뿐**(2026-12-08 사용자 교정 — 반복).

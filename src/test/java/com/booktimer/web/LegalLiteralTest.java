@@ -42,6 +42,20 @@ class LegalLiteralTest {
         return s -> between(s, "<h2>2.", "<h2>3.");
     }
 
+    /**
+     * 블로그 각주(올빼미의 질문) 시행일(KST) = R-12 개정 공지일 + 31일 이상(설계 2026-12-13-margin-owl-chat Q2).
+     * 공지일({@code PrivacyControllerTest.R12_NOTICE})이 밀리면 함께 다시 센다. PR-5의 {@code BlogFootnotes.FROM}도 이 날이다.
+     */
+    static final String FOOTNOTE_EFFECTIVE = "2027-01-15";
+
+    private static Function<String, String> privacy4() {
+        return s -> between(s, "<h2>4.", "<h2>5.");
+    }
+
+    private static Function<String, String> terms12() {
+        return s -> between(s, "<h2>제12조", "<h2>제13조");
+    }
+
     static final List<Rule> RULES = List.of(
             new Rule("privacy 2절 · 카카오 로그인 식별자", true, privacy2(), "카카오 로그인 식별자", true),
             new Rule("privacy 2절 · 구글 로그인 식별자", true, privacy2(), "구글 로그인 식별자", true),
@@ -59,6 +73,29 @@ class LegalLiteralTest {
             new Rule("terms 제3조 ② · 구글 워크스페이스 주소", false, s -> article3Item(s, 2), "구글 워크스페이스 주소", true),
             new Rule("terms 제3조 ④ · 구글로 다시 확인", false, s -> article3Item(s, 4), "구글로 다시 확인", true),
             new Rule("terms 제3조 ④ · 구글 워크스페이스 주소", false, s -> article3Item(s, 4), "구글 워크스페이스 주소", true),
+            // REQ-738 — 블로그 각주(올빼미의 질문): 글쓴이가 고른 것만(Q4 기본 끔) 공개 · AI 표시 · 글과 함께 보관
+            new Rule("terms 제11조 · 각주로 넣기로 고른 올빼미의 질문", false, s -> between(s, "<h2>제11조", "<h2>제12조"),
+                    "(" + FOOTNOTE_EFFECTIVE + " 시행) 글쓴이가 올리기 전에 각주로 넣기로 고른 「올빼미의 질문」(그 글을 쓰며 받은 AI 질문)은 읽는 화면에도 보입니다", true),
+            new Rule("terms 제11조 · 각주로 넣은 질문의 AI 표시", false, s -> between(s, "<h2>제11조", "<h2>제12조"),
+                    "(" + FOOTNOTE_EFFECTIVE + " 시행) 각주로 넣은 질문에는 AI가 만든 것이라는 표시가 붙으며", true),
+            new Rule("terms 제12조 ① · 인용하거나 각주로 넣기로 고른 부분만", false, terms12(),
+                    "블로그 글에 인용하거나 (" + FOOTNOTE_EFFECTIVE + " 시행) 각주로 넣기로 고른 부분만 공개됩니다", true),
+            new Rule("terms 제12조 ① · 옛 문장 「인용한 부분만 공개」 없음", false, terms12(), "블로그 글에 인용한 부분만 공개됩니다", false),
+            new Rule("privacy 4절 · 각주로 넣기로 고른 올빼미의 질문", true, privacy4(),
+                    "(" + FOOTNOTE_EFFECTIVE + " 시행) 글쓴이가 올리기 전에 각주로 넣기로 고른 「올빼미의 질문」(그 글을 쓰며 받은 AI 질문과 받은 날짜)", true),
+            new Rule("privacy 4절 · 인용하거나 각주로 넣은 부분만", true, privacy4(), "블로그 글에 인용하거나 각주로 넣은 부분만 공개됩니다", true),
+            new Rule("privacy 4절 · 옛 문장 「인용한 부분만 공개」 없음", true, privacy4(), "블로그 글에 인용한 부분만 공개됩니다", false),
+            new Rule("privacy 5절 · 각주로 넣은 질문은 글과 함께 파기", true, s -> between(s, "<h2>5.", "<h2>6."),
+                    "다만 (" + FOOTNOTE_EFFECTIVE + " 시행) 블로그 글에 각주로 넣은 질문은 그 글의 일부로 남아, 그 글을 지우거나 회원 탈퇴할 때 파기합니다", true),
+            new Rule("privacy 6-3절 · 각주로 넣은 질문은 글과 함께 파기", true, s -> between(s, "<h2>6-3.", "<h2>6-4."),
+                    "(" + FOOTNOTE_EFFECTIVE + " 시행) 블로그 글에 각주로 넣은 질문은 그 글의 일부로 남아 그 글을 지우거나 회원 탈퇴할 때 파기합니다(5절)", true),
+            new Rule("privacy 2절 · 블로그 글에 넣은 각주", true, privacy2(),
+                    "(" + FOOTNOTE_EFFECTIVE + " 시행) 글에 넣은 각주(올빼미의 질문과 받은 날짜)", true),
+            new Rule("privacy 4절 · 각주 질문에 다른 쪽지 문장이 들 수 있음", true, privacy4(),
+                    "각주로 넣은 질문에는 같은 책의 다른 쪽지 문장이 따옴표째 들어 있을 수 있습니다", true),
+            // REQ-755 · Q8 (가) — 쪽지 차례의 이전 글(여백 채팅 PR-S · 즉시)
+            new Rule("privacy 2절 · 쪽지 차례의 쓴 시각 · 이전 글", true, privacy2(),
+                    "쪽지를 공유(내보내기)한 시각, 쪽지 차례마다 쓴 시각, 고친 글의 고치기 전 글(이전 글)과 그 글을 쓴 시각, 쪽지에서 쓴 AI의", true),
             // 지키는 줄 — 11/23 시행 공지와 그 조각들은 이 PR이 한 글자도 바꾸지 않는다
             new Rule("지키는 줄 · privacy 6-3절 시행일", true, s -> between(s, "<h2>6-3.", "<h2>6-4."), "시행: 2026-11-23", true),
             new Rule("지키는 줄 · privacy 10-21 개정 공지", true, s -> s,
@@ -93,7 +130,7 @@ class LegalLiteralTest {
     }
 
     @Test
-    @DisplayName("REQ-85 · 처리방침·약관의 그 절·조 안에 카카오·구글 식별자·Expo·같은 이메일·처음 로그인한 구글 계정·구글 워크스페이스 주소·구글로 다시 확인·아이패드 문장이 있고 옛 문장 「만 전달받아」가 없으며 지키는 줄 넷이 그대로다(뺀 픽스처·다른 조 픽스처·옛 문장 픽스처는 그 이름을 돌려준다)")
+    @DisplayName("REQ-85 · REQ-738 · 처리방침·약관의 그 절·조 안에 블로그 각주(올빼미의 질문)의 수집·공개·보관·AI 표시 문장과 시행일이 있고, 그 절·조 안에 카카오·구글 식별자·Expo·같은 이메일·처음 로그인한 구글 계정·구글 워크스페이스 주소·구글로 다시 확인·아이패드 문장이 있고 옛 문장 「만 전달받아」가 없으며 지키는 줄 넷이 그대로다(뺀 픽스처·다른 조 픽스처·옛 문장 픽스처는 그 이름을 돌려준다)")
     void legalLiteralsInTheirSections() throws IOException {
         String privacy = template("privacy.html");
         String terms = template("terms.html");
@@ -122,5 +159,10 @@ class LegalLiteralTest {
         String shifted = squash(privacy).replace("시행: 2026-11-23", "시행: 곧");
         shifted = shifted.replace("<h2>7.", "<p>시행: 2026-11-23</p><h2>7.");
         assertThat(violations(shifted, terms)).containsExactly("지키는 줄 · privacy 6-3절 시행일");
+        // ⑦ REQ-738 — 각주 문장을 옛 문장으로 되돌린 픽스처: 새 문장 규칙과 옛 문장 없음 규칙이 함께 잡는다(4절 · 제12조 구간이 비지 않았다)
+        assertThat(violations(squash(privacy).replace("인용하거나 각주로 넣은 부분만", "인용한 부분만"), terms))
+                .containsExactlyInAnyOrder("privacy 4절 · 인용하거나 각주로 넣은 부분만", "privacy 4절 · 옛 문장 「인용한 부분만 공개」 없음");
+        assertThat(violations(privacy, squash(terms).replace("인용하거나 (" + FOOTNOTE_EFFECTIVE + " 시행) 각주로 넣기로 고른 부분만", "인용한 부분만")))
+                .containsExactlyInAnyOrder("terms 제12조 ① · 인용하거나 각주로 넣기로 고른 부분만", "terms 제12조 ① · 옛 문장 「인용한 부분만 공개」 없음");
     }
 }

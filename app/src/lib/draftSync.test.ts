@@ -6,8 +6,10 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 import { ApiError, NetworkError } from '../api/client';
-import type { CreateMargin, DraftView, SaveDraft } from '../api/types';
-import { adoptNewNote, clearAll, deleteNote, draftSync, type KV, newNoteKey, pendingAll, sendNewNotes, shouldDiscard, slotKey, startNewNote } from './draftSync';
+import type { CreateMargin, DraftView, SaveDraft, Turn } from '../api/types';
+import { chatDoc, joinText, withTyped } from './chat';
+import { adoptNewNote, clearAll, deleteNote, draftSync, type KV, newNoteKey, pendingAll, sendNewNotes, shouldDiscard, slotKey, startNewNote, type SyncDoc } from './draftSync';
+import { javaStrip, keptDoc } from './marginSave';
 
 function memoryKV(): KV & { map: Map<string, string> } {
   const map = new Map<string, string>();
@@ -332,4 +334,106 @@ test('REQ-142 · 제목·본문이 공백뿐이고 받은 질문이 0인 글만 
   expect(shouldDiscard({ title: '', body: 'a', rounds: 0 })).toBe(false);
   expect(shouldDiscard({ title: '제목', body: '', rounds: 0 })).toBe(false);
   expect(shouldDiscard({ title: '', body: '', rounds: 1 })).toBe(false);
+});
+
+// ── 여백 채팅 PR-2 — 칸의 차례(설계 2026-12-13-margin-owl-chat §5.3). 새 꼴 칸: body = 입력칸 글(unsent) · turns = 보낸 차례 ──────
+describe('REQ-722 · 칸의 차례 저장 · 대조', () => {
+  const tn = (text: string, round: number | null = null, question: number | null = null): Turn => ({ text, round, question });
+  const doc = (p: Partial<SyncDoc> = {}): SyncDoc => ({ id: 7, title: '옮긴 문장', body: '', revision: 3, ...p });
+  type Put = (id: number, b: SaveDraft & { turns?: Turn[] }) => Promise<SyncDoc>;
+  function marginSetup(put: Put, kv = memoryKV()) {
+    const calls: (SaveDraft & { turns?: Turn[] })[] = [];
+    const sync = draftSync({ kv, userId: 1, prefix: 'margin', put: async (id, b) => { calls.push(b); return put(id, b); } });
+    const slot = () => JSON.parse(kv.map.get(slotKey(1, 7, 'margin'))!);
+    return { kv, calls, sync, slot };
+  }
+  // 새 서버 + 새 put 어댑터 꼴 — 서버가 저장한 판을 keptDoc으로 칸 꼴에 맞춘다(PR-3 화면이 쓸 꼴)
+  const view = (b: SaveDraft & { turns?: Turn[] }, turns: Turn[] | undefined, text: string) =>
+    ({ id: 7, title: b.title, revision: b.revision + 1, ...keptDoc(b, { text, turns, unsent: turns === undefined ? undefined : javaStrip(b.body) }) });
+
+  test('REQ-722 · 차례 바뀜은 dirty · 응답 차례가 다르면 mismatch · 공백만 다르면 보낸 글', async () => {
+    const { sync, slot, calls } = marginSetup(async (_id, b) => view(b, b.turns!.map((x) => ({ ...x, text: javaStrip(x.text) })), ''));
+    await sync.open(doc({ turns: [tn('처음')] }));
+    await sync.edit(7, { focus: '고른 질문인가요?' });
+    expect(slot().dirty).toBe(false); // 질문 고르기만이면 저장할 글이 아니다(그대로)
+    await sync.edit(7, { turns: [tn('처음'), tn(' 보낸 답 ', 0, 1)] });
+    expect(slot()).toMatchObject({ dirty: true, turns: [tn('처음'), tn(' 보낸 답 ', 0, 1)] });
+    expect(await sync.flush(7)).toEqual({ kind: 'saved', revision: 4 }); // 서버가 공백만 걷었다 — 보낸 글
+    expect(calls.at(-1)?.turns).toEqual([tn('처음'), tn(' 보낸 답 ', 0, 1)]);
+    expect(slot()).toMatchObject({ dirty: false, base: 4, turns: [tn('처음'), tn(' 보낸 답 ', 0, 1)] });
+
+    // 응답 차례가 다르면 mismatch — 칸을 지우지 않는다
+    const other = marginSetup(async (_id, b) => ({ id: 7, title: b.title, body: b.body, revision: b.revision + 1, turns: [tn('서버가 바꾼 차례')] }));
+    await other.sync.open(doc({ turns: [tn('처음')] }));
+    await other.sync.edit(7, { turns: [tn('처음'), tn('답', 0, 1)] });
+    expect(await other.sync.flush(7)).toEqual({ kind: 'mismatch', revision: 4 });
+    expect(other.slot()).toMatchObject({ dirty: true, turns: [tn('처음'), tn('답', 0, 1)] });
+  });
+
+  test('REQ-722 · 서버가 지운 참조는 불일치가 아니다', async () => {
+    const dropRefs = (b: SaveDraft & { turns?: Turn[] }) => b.turns!.map((x) => ({ ...x, round: null, question: null })); // 기록에 없는 참조(REQ-703)
+    const { sync, slot, calls } = marginSetup(async (_id, b) => view(b, dropRefs(b), ''));
+    await sync.open(doc({ turns: [] }));
+    await sync.edit(7, { turns: [tn('답', 4, 0)] });
+    expect(await sync.flush(7)).toEqual({ kind: 'saved', revision: 4 });
+    expect(slot().dirty).toBe(false);
+    await sync.flush(7);
+    expect(calls).toHaveLength(1); // dirty가 되풀이되지 않는다
+    // 대조군 — keptDoc 없이 서버 차례를 그대로 대조하면 mismatch가 난다
+    const raw = marginSetup(async (_id, b) => ({ id: 7, title: b.title, body: b.body, revision: b.revision + 1, turns: dropRefs(b) }));
+    await raw.sync.open(doc({ turns: [] }));
+    await raw.sync.edit(7, { turns: [tn('답', 4, 0)] });
+    expect(await raw.sync.flush(7)).toEqual({ kind: 'mismatch', revision: 4 });
+  });
+
+  test('REQ-722 · turns 없이 보낸 칸은 차례를 대조하지 않는다', async () => {
+    // PR-2만 실린 앱: 옛 화면은 turns 없는 칸(body = 글 전체)으로 돈다 — 응답에 무엇이 와도 차례는 보지 않는다
+    const { sync, slot, calls } = marginSetup(async (_id, b) => ({ id: 7, title: b.title, body: b.body, revision: b.revision + 1, turns: [tn(b.body)] }));
+    await sync.open(doc({ body: '옛 글' }));
+    await sync.edit(7, { body: '옛 글 고침' });
+    expect(await sync.flush(7)).toEqual({ kind: 'saved', revision: 4 });
+    expect('turns' in calls[0]).toBe(false); // 옛 칸은 PUT 몸에 turns 키가 없다
+    expect(slot()).toMatchObject({ dirty: false });
+    expect('turns' in slot()).toBe(false);
+  });
+
+  test('REQ-722 · 저장소에서 따로 읽은 같은 차례는 dirty가 아니다', async () => {
+    // 응답 차례 = 보낸 차례를 JSON으로 왕복한 새 배열 — 동일성(!==)이 아니라 구조로 비교해야 깨끗해진다
+    const { sync, slot } = marginSetup(async (_id, b) => ({ id: 7, title: b.title, body: b.body, revision: b.revision + 1, turns: JSON.parse(JSON.stringify(b.turns)) }));
+    await sync.open(doc({ turns: [tn('처음')] }));
+    await sync.edit(7, { body: '쓰는 중', turns: [tn('처음'), tn('답', 0, 0)] });
+    expect(await sync.flush(7)).toEqual({ kind: 'saved', revision: 4 });
+    expect(slot()).toMatchObject({ dirty: false, body: '쓰는 중' });
+  });
+
+  test('REQ-712 · 옛 칸은 첫 편집에 새 꼴이 되고 옛 글은 turns에 남는다', async () => {
+    const { sync, slot } = marginSetup(async () => { throw new NetworkError(); });
+    await sync.open(doc({ body: '옛 글 전체' })); // 옛 칸(turns 없음)
+    const d = withTyped(chatDoc(slot()), 'unsent', '새로 쓰는 글');
+    await sync.edit(7, { body: d.unsent, turns: d.turns }); // 화면의 칸 쓰기는 늘 둘을 함께
+    expect(slot()).toMatchObject({ body: '새로 쓰는 글', turns: [tn('옛 글 전체')], dirty: true });
+    expect(joinText(chatDoc(slot()))).toBe('옛 글 전체\n\n새로 쓰는 글');
+  });
+
+  test('REQ-723 · 앱 시작 재전송이 차례를 싣는다', async () => {
+    const kv = memoryKV();
+    const turns = [tn('처음 생각')];
+    await startNewNote(kv, 1, { bookId: 3, quote: '옮긴 문장', text: '처음 생각\n\n쓰는 중', turns, unsent: '쓰는 중', dirty: true });
+    await startNewNote(kv, 1, { bookId: 4, quote: null, text: '옛 새 쪽지', dirty: true });
+    const sent: CreateMargin[] = [];
+    await sendNewNotes(kv, 1, async (b) => void sent.push(b));
+    expect(sent).toContainEqual({ bookId: 3, quote: '옮긴 문장', text: '처음 생각\n\n쓰는 중', turns, unsent: '쓰는 중' });
+    expect(sent.find((b) => b.bookId === 4)).toStrictEqual({ bookId: 4, quote: null, text: '옛 새 쪽지' }); // 옛 칸은 지금처럼 text만
+
+    // 첫 POST 뒤 id 칸 = 새 꼴(body = unsent · turns) — 옛 새 쪽지 칸은 지금처럼 body = text
+    const kv2 = memoryKV();
+    const a = await startNewNote(kv2, 1, { bookId: 3, quote: '옮긴 문장', text: '처음 생각\n\n쓰는 중', turns, unsent: '쓰는 중', dirty: true });
+    await adoptNewNote(kv2, 1, a, 80);
+    expect(JSON.parse(kv2.map.get(slotKey(1, 80, 'margin'))!)).toEqual({ title: '옮긴 문장', body: '쓰는 중', turns, focus: null, base: 0, dirty: true });
+
+    // 차례는 있고 unsent가 없는 칸 → body = '' (text로 채우면 이은 글이 입력칸에 들어가 글이 겹친다)
+    const b = await startNewNote(kv2, 1, { bookId: 3, quote: null, text: '처음 생각', turns, dirty: true });
+    await adoptNewNote(kv2, 1, b, 81);
+    expect(JSON.parse(kv2.map.get(slotKey(1, 81, 'margin'))!).body).toBe('');
+  });
 });

@@ -91,6 +91,157 @@ class StoryTest {
         assertThat(s.getRevision()).isEqualTo(1);
     }
 
+    // ── 여백 채팅 — 차례 문서(설계 2026-12-13-margin-owl-chat · REQ-702 · 704 · 705 · 707) ──────────────
+
+    private static NoteTurns chat(String unsent, String... texts) {
+        return new NoteTurns(java.util.Arrays.stream(texts).map(t -> new NoteTurns.Turn(t, null, null)).toList(), unsent);
+    }
+
+    @Test
+    @DisplayName("REQ-701 · 차례로 고치면 text는 이은 글이고 몸의 text는 무시한다 · turns()가 그 문서를 돌려준다")
+    void edit_withTurnsJoinsText() {
+        User me = author();
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+
+        s.edit(null, "무시될 글", chat(" 아직 ", " 처음 생각 ", "답"), 0, false);
+
+        assertThat(s.getText()).isEqualTo("처음 생각\n\n답\n\n아직");
+        assertThat(s.turns()).isEqualTo(chat("아직", "처음 생각", "답"));
+        assertThat(s.getRevision()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("REQ-704 · 옛 앱이 글을 고치면 차례 구조를 버리고 글은 남긴다")
+    void edit_legacyTextChangeDropsTurns() {
+        User me = author();
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        s.edit(null, null, chat("", "처음 생각", "답"), 0, false);
+
+        s.edit(null, "처음 생각\n\n답 고침", 1); // 출시본 1.3.4 — turns 없이 이은 글을 고쳐 보낸다
+
+        assertThat(s.getText()).isEqualTo("처음 생각\n\n답 고침");
+        assertThat(s.turns()).isEqualTo(NoteTurns.legacy("처음 생각\n\n답 고침"));
+
+        // 버린 구조는 되살아나지 않는다 — 옛 앱이 글을 처음 이은 글로 되돌려도 차례 하나다(문서를 지우지 않고 어긋남 검사에만 기대면
+        // 여기서 옛 차례 · 참조가 다시 나온다)
+        s.edit(null, "처음 생각\n\n답", 2);
+        assertThat(s.turns()).isEqualTo(NoteTurns.legacy("처음 생각\n\n답"));
+    }
+
+    @Test
+    @DisplayName("REQ-704 · 옛 앱이 옮긴 문장만 고치면 차례 구조를 지킨다")
+    void edit_legacyQuoteOnlyChangeKeepsTurns() {
+        User me = author();
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        s.edit(null, null, chat("남은 글", "처음 생각", "답"), 0, false);
+
+        s.edit("새로 옮긴 문장", "처음 생각\n\n답\n\n남은 글", 1);
+
+        assertThat(s.getQuote()).isEqualTo("새로 옮긴 문장");
+        assertThat(s.turns()).isEqualTo(chat("남은 글", "처음 생각", "답"));
+    }
+
+    @Test
+    @DisplayName("REQ-705 · 옛 쪽지의 turns()는 글 전체 한 차례 · 빈 글은 0개(읽기만 — 문서를 쓰지 않는다)")
+    void turns_legacyNote() {
+        User me = author();
+        Book book = publicBookOf(me);
+
+        assertThat(Story.of(me, "옛 쪽지 글", book, null).turns()).isEqualTo(chat("", "옛 쪽지 글"));
+        assertThat(Story.of(me, "", book, null, "옮긴 문장만").turns()).isEqualTo(chat(""));
+    }
+
+    @Test
+    @DisplayName("REQ-707 · 차례가 모두 비면 지금과 같은 400 문구 · 판 그대로")
+    void edit_allEmptyTurnsIsEmptyNote() {
+        User me = author();
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+
+        assertThatThrownBy(() -> s.edit(null, "몸의 글은 무시된다", chat(" ", "", "\n"), 0, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("옮긴 문장이나 생각을 하나는 적어 주세요");
+        assertThat(s.getRevision()).isZero();
+        assertThat(s.getText()).isEqualTo("처음");
+    }
+
+    @Test
+    @DisplayName("REQ-702 · 제어 문자로 JSON이 262,145바이트면 400(262,144바이트는 된다)")
+    void edit_turnsJsonByteCap() {
+        User me = author();
+        java.util.List<NoteTurns.Turn> turns = new java.util.ArrayList<>(
+                java.util.List.of(new NoteTurns.Turn("\u0001".repeat(10_000), null, null))); // JSON에서 한 글자가 6바이트
+        // 빈 차례는 글자 수 0 · 목록엔 남는다 — 100개씩 더하고 끝만 하나씩 맞춘다(한 번 직렬화가 26만 바이트라 하나씩이면 5천 번)
+        while (bytes(new NoteTurns(turns, "")) < 262_145 - 5_000) {
+            for (int i = 0; i < 100; i++) turns.add(new NoteTurns.Turn("", null, null));
+        }
+        while (bytes(new NoteTurns(turns, "")) < 262_145 - 120) {
+            turns.add(new NoteTurns.Turn("", null, null));
+        }
+        int pad = 262_145 - bytes(new NoteTurns(turns, ""));
+        NoteTurns over = new NoteTurns(turns, "a".repeat(pad)); // 이전 글이 없는 문서 — 물러남이 줄여 주지 못한다
+        NoteTurns fits = new NoteTurns(turns, "a".repeat(pad - 1));
+        assertThat(over.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSize(262_145);
+        assertThat(over.text().length()).as("글자 상한 안에서 바이트만 넘는다").isLessThanOrEqualTo(Story.TEXT_MAX);
+
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        assertThatThrownBy(() -> s.edit(null, null, over, 0, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("쪽지가 너무 길어요 — 새 쪽지로 이어 가 주세요");
+        assertThat(s.getRevision()).isZero();
+        s.edit(null, null, fits, 0, false);
+        assertThat(s.turns().unsent()).hasSize(pad - 1);
+    }
+
+    private static int bytes(NoteTurns d) {
+        return d.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+
+    // ── 이전 글 — 저장 상한과 물러남(설계 2026-12-13-margin-owl-chat §18.3 · PR-S · REQ-757) ─────────────────
+
+    private static final String SENT = "2026-12-13T14:40:00.000Z";
+    private static final String NOW = "2026-12-13T15:05:00.000Z";
+
+    private static java.util.List<NoteTurns.Version> versions(int count, int chars) {
+        return java.util.stream.IntStream.range(0, count)
+                .mapToObj(n -> new NoteTurns.Version(String.valueOf((char) ('가' + n)).repeat(chars), SENT, n)).toList();
+    }
+
+    @Test
+    @DisplayName("REQ-757 · 이전 글이 든 10만 바이트 문서를 그대로 저장한다")
+    void edit_versionsUpTo100kBytesAreKept() {
+        User me = author();
+        NoteTurns d = new NoteTurns(java.util.List.of(new NoteTurns.Turn("처음 생각", null, null),
+                new NoteTurns.Turn("고친 답", 0, 1, NOW, versions(3, 11_000))), "");
+        assertThat(bytes(d)).isBetween(99_000, 110_000);
+
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        s.edit(null, null, d, 0, false);
+
+        assertThat(s.turns()).isEqualTo(d);
+        assertThat(s.turns().turns().get(1).prev()).hasSize(3);
+        assertThat(s.getText()).isEqualTo("처음 생각\n\n고친 답");
+    }
+
+    @Test
+    @DisplayName("REQ-757 · 이전 글 때문에 상한을 넘으면 이전 글만 버리고 저장한다(WARN 한 줄 — 바이트 길이만, 글자 0)")
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void edit_versionsOverCapAreDroppedTextKept(org.springframework.boot.test.system.CapturedOutput output) {
+        User me = author();
+        // 차례 3개 × 이전 글 4개 × 한글 1만 자 ≈ 36만 바이트
+        NoteTurns d = new NoteTurns(java.util.List.of(new NoteTurns.Turn("처음 생각", null, null, NOW, versions(4, 10_000)),
+                new NoteTurns.Turn("답 하나", 0, 0, NOW, versions(4, 10_000)),
+                new NoteTurns.Turn("답 둘", 1, 0, NOW, versions(4, 10_000))), "남은 글");
+        assertThat(bytes(d)).isGreaterThan(262_144);
+
+        Story s = Story.of(me, "처음", publicBookOf(me), null);
+        s.edit(null, null, d, 0, false);
+
+        assertThat(s.turns()).isEqualTo(new NoteTurns(java.util.List.of(new NoteTurns.Turn("처음 생각", null, null, NOW, null),
+                new NoteTurns.Turn("답 하나", 0, 0, NOW, null), new NoteTurns.Turn("답 둘", 1, 0, NOW, null)), "남은 글"));
+        assertThat(s.getText()).isEqualTo("처음 생각\n\n답 하나\n\n답 둘\n\n남은 글");
+        assertThat(s.getRevision()).isEqualTo(1);
+        assertThat(output.getAll()).contains("turns_json versions dropped bytes=" + bytes(d))
+                .doesNotContain("가가가").doesNotContain("답 하나").doesNotContain("남은 글");
+    }
+
     @Test
     @DisplayName("of: null·공백만 문장은 거부한다")
     void of_rejectsBlankText() {

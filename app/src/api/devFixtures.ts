@@ -1,4 +1,4 @@
-// 개발 앱 전용 가짜 데이터 — 개발 앱도 운영 서버에 붙으므로(client.ts BASE_URL) 기기 확인용 글을 서버에 쓰지 않고 앱 안에서만 보인다.
+// 개발 앱 전용 가짜 데이터 — 홈 스크롤 확인용 가짜 글(개발 앱은 시험 서버에 붙는다 — baseUrl.ts). 서버에 쓰지 않고 앱 안에서만 보인다.
 // 켜는 법: Metro를 띄울 때 EXPO_PUBLIC_DUMMY_BLOG=1(개발 모드에서만 듣는다 — 출시 번들은 __DEV__ false라 늘 꺼짐).
 import type { BlogPostRow } from './types';
 

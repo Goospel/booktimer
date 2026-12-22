@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EC2 최초 1회 셋업 (Amazon Linux 2023). SSM Session Manager로 접속해 `sudo bash bootstrap-ec2.sh`.
+# 서버 최초 1회 셋업 (Amazon Linux 2023). Run Command 또는 Lightsail 브라우저 SSH로 `sudo bash bootstrap-ec2.sh`.
 # 멱등 — 여러 번 돌려도 안전하다.
 set -euo pipefail
 

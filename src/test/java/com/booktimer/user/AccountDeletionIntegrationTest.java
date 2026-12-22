@@ -6,6 +6,10 @@ import com.booktimer.book.BookRepository;
 import com.booktimer.book.BookStatus;
 import com.booktimer.book.StudyBook;
 import com.booktimer.book.StudyBookRepository;
+import com.booktimer.circle.Circle;
+import com.booktimer.circle.CircleMember;
+import com.booktimer.circle.CircleMemberRepository;
+import com.booktimer.circle.CircleRepository;
 import com.booktimer.follow.Follow;
 import com.booktimer.follow.FollowRepository;
 import com.booktimer.report.ReportReason;
@@ -96,6 +100,10 @@ class AccountDeletionIntegrationTest {
     private TossUserProvisioningService tossUserProvisioningService;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private CircleRepository circleRepository;
+    @Autowired
+    private CircleMemberRepository circleMemberRepository;
 
     @Test
     @DisplayName("책을 가진 사용자가 탈퇴해도 FK 위반 없이 계정·책이 삭제된다")
@@ -471,6 +479,36 @@ class AccountDeletionIntegrationTest {
             accountService.deleteAccount(email, "rawpw1234");
             assertThat(userRepository.findByEmail(email)).isEmpty();
         }).doesNotThrowAnyException();
+    }
+
+    /**
+     * 모임 기능은 2026-12-21 보류로 되돌렸지만 V112 표(circle · circle_member)는 운영에 남는다 — 그 행을 가진 사용자의
+     * 탈퇴를 막지 않게 purge의 두 줄(회원 줄 지우기 · 진행자 비우기)을 남겼다. 이 줄들을 재던 시험(AppCircleApiTest)은
+     * 되돌림과 함께 빠져 여기서 실 스키마로 잠근다 — {@code FlywayMigrationTest}의 FK 대조는 목록만 본다.
+     */
+    @Test
+    @DisplayName("모임 진행자 · 회원 줄을 가진 사용자도 FK 위반 없이 탈퇴되고, 모임은 진행자 없이 남는다")
+    void deleteAccount_withCircleHostAndMember_succeeds() {
+        String email = "circlehost@booktimer.com";
+        User host = userRepository.saveAndFlush(
+                User.of(email, passwordEncoder.encode("rawpw1234"), "진행자", "Asia/Seoul", Role.USER));
+        User other = userRepository.saveAndFlush(
+                User.of("circlemate@booktimer.com", passwordEncoder.encode("rawpw1234"), "회원", "Asia/Seoul", Role.USER));
+        Circle circle = circleRepository.saveAndFlush(Circle.of("기수 모임", "소개", LocalDate.now(), null, null, null,
+                null, host, Instant.now()));
+        circleMemberRepository.saveAndFlush(CircleMember.of(circle.getId(), host, CircleMember.Source.GRANT, false, Instant.now()));
+        circleMemberRepository.saveAndFlush(CircleMember.of(circle.getId(), other, CircleMember.Source.GRANT, false, Instant.now()));
+
+        // circle.host_user_id · circle_member.user_id FK가 정리되지 않으면 flush 시 제약 위반.
+        assertThatCode(() -> {
+            accountService.deleteAccount(email, "rawpw1234");
+            assertThat(userRepository.findByEmail(email)).isEmpty();
+        }).doesNotThrowAnyException();
+        entityManager.clear();
+
+        assertThat(circleRepository.findById(circle.getId()).orElseThrow().getHostId()).isNull();
+        assertThat(circleMemberRepository.findByCircleIdAndUserId(circle.getId(), host.getId())).isEmpty();
+        assertThat(circleMemberRepository.findByCircleIdAndUserId(circle.getId(), other.getId())).isPresent(); // 이웃 줄은 남는다
     }
 
     @Test
