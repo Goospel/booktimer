@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # 매일 MySQL 덤프 → S3. RDS 자동 백업을 대체한다(서버 자체 MySQL은 백업이 없다).
 # cron: 매일 18:00 UTC(=03:00 KST). 보존은 S3 lifecycle 규칙(7일)에 맡긴다.
+# 배포 로그 보관본(logs/*.log.gz — deploy-on-ec2.sh archive_logs)의 7일 정리도 여기서 한다(cron이 매일 부른다 — REQ-618).
 set -euo pipefail
 
 cd "$(dirname "$0")"
+
+# 배포가 남긴 앱 로그 보관본을 7일 지나면 지운다 — 배포가 끊겨도 매일 돈다(REQ-618). 아래 aws 줄보다 앞이라
+# 그 줄이 죽어도(T-138) 지우기는 한다. 처리방침 5절 「7일이 지나면」과 deploy-on-ec2.sh archive_logs의 같은 줄과 함께 고친다.
+find logs -name '*.log.gz' -mtime +6 -delete 2>/dev/null || true
 
 REGION="${AWS_REGION:-ap-northeast-2}"
 # 배포 자산과 같은 ops 버킷을 쓴다. cron 환경에는 어떤 변수도 실려 오지 않으므로

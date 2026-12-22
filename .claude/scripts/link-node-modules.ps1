@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env pwsh
-# link-node-modules.ps1 — 워크트리의 frontend·miniapp node_modules 를 main 워크트리 것으로 정션 연결
+# link-node-modules.ps1 — 워크트리의 frontend node_modules 를 main 워크트리 것으로 정션 연결
 #
 # 목적: git worktree 로 작업 폴더를 분리할 때마다 npm 의존성을 새로 install 하는
 #   마찰을 없앤다. node_modules 는 git 미추적(.gitignore:55)이라 워크트리엔 안 따라오는데,
@@ -8,7 +8,7 @@
 #   재사용한다 — 다운로드 0·디스크 추가 0. 빌드·테스트 전용(watch 아님)이라 읽기 공유 안전.
 #   배경 개념: claude-docs/learning-notes.md N-132.
 #
-# 동작: $NodeModulesDirs 의 각 디렉토리(frontend·miniapp)에 대해 독립적으로,
+# 동작: $NodeModulesDirs 의 각 디렉토리(frontend)에 대해 독립적으로,
 #   1) main 워크트리의 <dir>/node_modules 가 비어있으면 거기서 'npm ci' 로 채운다(정션 타깃 확보).
 #   2) 현재 워크트리가 main 이면 정션 불필요 — 그대로 둔다.
 #   3) 현재 워크트리의 <dir>/node_modules 가
@@ -22,14 +22,14 @@
 #   .claude/scripts/link-node-modules.ps1 -Force     # 기존 실제 node_modules 를 지우고 정션으로 교체
 #   .claude/scripts/link-node-modules.ps1 -DryRun    # 무엇을 할지만 출력, 실제 변경 안 함
 #
-#   ⚠️ 어떤 브랜치가 frontend/miniapp 의 package-lock.json 을 바꿨다면 그 워크트리는 정션을 쓰지 말고
+#   ⚠️ 어떤 브랜치가 frontend 의 package-lock.json 을 바꿨다면 그 워크트리는 정션을 쓰지 말고
 #      따로 'npm --prefix <dir> ci' 로 자기 의존성을 깔아라(정션은 main 의 의존성을 본다).
 #
 # 정션은 Windows 전용 · 관리자권한 불필요(심볼릭 링크와 달리). 종료코드: 0 정상, 1 오류.
 param([switch]$Force, [switch]$DryRun)
 
 # node_modules 를 공유할 npm 패키지 디렉토리들(각각 독립 처리 — 없으면 skip).
-$NodeModulesDirs = @('frontend', 'miniapp')
+$NodeModulesDirs = @('frontend')
 
 function info($m) { Write-Host "[link-node-modules] $m" }
 

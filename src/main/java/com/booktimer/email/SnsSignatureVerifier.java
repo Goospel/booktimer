@@ -1,5 +1,6 @@
 package com.booktimer.email;
 
+import com.booktimer.common.LogCause;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -40,7 +41,8 @@ public class SnsSignatureVerifier {
             verifier.update(canonicalString(message).getBytes(StandardCharsets.UTF_8));
             return verifier.verify(Base64.getDecoder().decode(message.signature()));
         } catch (RuntimeException | java.security.GeneralSecurityException e) {
-            log.warn("SNS 서명 검증 실패 — type={}, messageId={}", message.type(), message.messageId());
+            log.warn("SNS 서명 검증 실패 — type={}, messageId={}, cause={}", message.type(), message.messageId(),
+                    LogCause.of(e));
             return false;
         }
     }

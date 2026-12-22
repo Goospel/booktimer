@@ -203,4 +203,19 @@ dn10=no; [ -e "$R10/linger-done.txt" ] && dn10=yes
 check "[REQ-04 RED] hook pipes close with the hook, not with a lingering grandchild (EOF after ${el10}s)" \
     "yes no" "$st10 $dn10"
 
+# ── Case 11: a failing frontend gate shows the tail of the test output (T-283) ──
+# The gate used to send npm output to nul: on 2026-12-10 it blocked a merge commit twice while the
+# same suite passed by hand (78/78), and nothing told us why. The fake test script prints a marker
+# and fails; the marker must reach the hook's stderr. exit 2 is the positive control (gate really ran).
+R11=$(make_repo); W11=$(to_win "$R11")
+mkdir -p "$R11/frontend"
+printf '{"scripts":{"test":"node -e \\"console.log(\x27FE-MARKER-7731\x27); process.exit(1)\\""}}' > "$R11/frontend/package.json"
+git -C "$R11" add frontend/package.json >/dev/null 2>&1
+esc_cmd11=$(json_esc "git commit -m \"feat: x\""); esc_cwd11=$(json_esc "$W11")
+err11=$(printf '{"tool_input":{"command":"%s"},"cwd":"%s"}' "$esc_cmd11" "$esc_cwd11" \
+    | timeout 120 powershell.exe -NoProfile -File "$HOOK" 2>&1 >/dev/null; echo "exit=$?")
+case "$err11" in *exit=2*) ex11=2 ;; *) ex11=other ;; esac
+case "$err11" in *FE-MARKER-7731*) mk11=shown ;; *) mk11=hidden ;; esac
+check "[T-283 RED] failing frontend gate blocks and shows the test output tail" "2 shown" "$ex11 $mk11"
+
 exit $FAILED

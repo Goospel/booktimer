@@ -27,6 +27,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -58,6 +66,8 @@ class AppMarginApiControllerTest {
     @Autowired StoryRepository storyRepository;
     @Autowired RateLimitService rateLimitService;
     @Autowired Clock clock;
+    @Autowired JdbcTemplate jdbcTemplate;
+    @PersistenceContext EntityManager entityManager;
 
     @BeforeEach
     void clearRateLimits() {
@@ -272,6 +282,267 @@ class AppMarginApiControllerTest {
         json(put("/api/app/margins/" + id), token, edit(null, "내보낼 생각", 1, true)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.exported").value(true));
         assertThat(storyRepository.findById(id).orElseThrow().getExportedAt()).isNotNull();
+    }
+
+    // ── 여백 채팅 — 차례 저장(설계 2026-12-13-margin-owl-chat PR-1 · REQ-700 ~ 705 · 709) ──────────────────
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private static Map<String, Object> turn(String text, Integer round, Integer question) {
+        Map<String, Object> t = new LinkedHashMap<>();
+        t.put("text", text);
+        t.put("round", round);
+        t.put("question", question);
+        return t;
+    }
+
+    private static String turnsEdit(String text, int revision, String unsent, List<Map<String, Object>> turns) {
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("quote", null);
+        b.put("text", text);
+        b.put("revision", revision);
+        b.put("turns", turns);
+        b.put("unsent", unsent);
+        return JSON.writeValueAsString(b);
+    }
+
+    @Test
+    @DisplayName("REQ-700 · PUT 차례 · 보내지 않은 글이 응답과 다시 읽기에 그대로 온다(몸의 text는 무시하고 이은 글 — REQ-701)")
+    void putTurnsRoundTrips() throws Exception {
+        String token = apiTokenService.issue(register("mturn"));
+        Long id = create(token, note(null, null, "처음"));
+
+        json(put("/api/app/margins/" + id), token, turnsEdit("무시될 글", 0, " 지금 이걸 ",
+                List.of(turn("출근길에 늘 큰길로만", null, null), turn("", null, null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("출근길에 늘 큰길로만\n\n지금 이걸"))
+                .andExpect(jsonPath("$.turns", hasSize(2)))
+                .andExpect(jsonPath("$.turns[0].text").value("출근길에 늘 큰길로만"))
+                .andExpect(jsonPath("$.turns[1].text").value(""))
+                .andExpect(jsonPath("$.unsent").value("지금 이걸"));
+
+        call(get("/api/app/margins/" + id), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("출근길에 늘 큰길로만\n\n지금 이걸"))
+                .andExpect(jsonPath("$.turns", hasSize(2)))
+                .andExpect(jsonPath("$.turns[0].round").doesNotExist())
+                .andExpect(jsonPath("$.unsent").value("지금 이걸"))
+                .andExpect(jsonPath("$.revision").value(1));
+    }
+
+    @Test
+    @DisplayName("REQ-700 · turns 없이 unsent만 온 PUT은 unsent를 무시하고 몸의 글을 저장한다(옛 앱 보호)")
+    void putUnsentWithoutTurnsKeepsBodyText() throws Exception {
+        String token = apiTokenService.issue(register("munsent"));
+        Long id = create(token, note(null, null, "처음"));
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("quote", null);
+        b.put("text", "긴 글 그대로");
+        b.put("revision", 0);
+        b.put("unsent", "x");
+
+        json(put("/api/app/margins/" + id), token, JSON.writeValueAsString(b))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("긴 글 그대로"))
+                .andExpect(jsonPath("$.turns", hasSize(1)))
+                .andExpect(jsonPath("$.turns[0].text").value("긴 글 그대로"))
+                .andExpect(jsonPath("$.unsent").value(""));
+    }
+
+    @Test
+    @DisplayName("REQ-700 · POST로 차례가 든 새 쪽지를 만든다(라운드가 없으니 참조는 지워진다)")
+    void postWithTurns() throws Exception {
+        String token = apiTokenService.issue(register("mturnpost"));
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("bookId", null);
+        b.put("text", "무시될 글");
+        b.put("turns", List.of(turn("오프라인에서 보낸 처음 생각", null, null), turn("오프라인 답", 0, 1)));
+        b.put("unsent", "남은 글");
+
+        Long id = create(token, JSON.writeValueAsString(b));
+
+        call(get("/api/app/margins/" + id), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("오프라인에서 보낸 처음 생각\n\n오프라인 답\n\n남은 글"))
+                .andExpect(jsonPath("$.turns", hasSize(2)))
+                .andExpect(jsonPath("$.turns[1].text").value("오프라인 답"))
+                .andExpect(jsonPath("$.turns[1].round").doesNotExist())
+                .andExpect(jsonPath("$.unsent").value("남은 글"));
+    }
+
+    @Test
+    @DisplayName("REQ-702 · 이은 글이 10,201자면 400(10,200자는 된다)")
+    void joinedTextCap() throws Exception {
+        String token = apiTokenService.issue(register("mturncap"));
+        Long id = create(token, note(null, null, "처음"));
+
+        json(put("/api/app/margins/" + id), token, turnsEdit(null, 0, "",
+                List.of(turn("가".repeat(5_100), null, null), turn("나".repeat(5_099), null, null))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("생각은 10,200자까지 쓸 수 있어요"));
+        json(put("/api/app/margins/" + id), token, turnsEdit(null, 0, "",
+                List.of(turn("가".repeat(5_100), null, null), turn("나".repeat(5_098), null, null))))
+                .andExpect(status().isOk());
+        assertThat(storyRepository.findById(id).orElseThrow().getText()).hasSize(10_200);
+    }
+
+    @Test
+    @DisplayName("REQ-703 · 없는 질문을 가리키는 참조는 지우고 글은 남긴다(그 쪽지 ai_log 기준)")
+    void invalidRefsDropped() throws Exception {
+        String token = apiTokenService.issue(register("mturnref"));
+        Long id = create(token, note(null, null, "처음"));
+        Story s = storyRepository.findById(id).orElseThrow();
+        s.recordRound("{\"rounds\":[{\"step\":\"ASK\",\"at\":\"2026-11-23T00:00:00Z\",\"focus\":null,\"bodyChars\":2,"
+                + "\"questions\":[{\"text\":\"무엇이 떠올랐나요?\",\"anchor\":null},{\"text\":\"누가 있었나요?\",\"anchor\":null}]}]}",
+                10, Instant.parse("2026-11-23T00:00:00Z"));
+        storyRepository.saveAndFlush(s);
+
+        json(put("/api/app/margins/" + id), token, turnsEdit(null, 0, "", List.of(turn("맞는 참조", 0, 1),
+                turn("질문 번호 밖", 0, 2), turn("라운드 밖", 1, 0), turn("한쪽만", 0, null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.turns[0].round").value(0))
+                .andExpect(jsonPath("$.turns[0].question").value(1))
+                .andExpect(jsonPath("$.turns[1].round").doesNotExist())
+                .andExpect(jsonPath("$.turns[1].text").value("질문 번호 밖"))
+                .andExpect(jsonPath("$.turns[2].round").doesNotExist())
+                .andExpect(jsonPath("$.turns[3].round").doesNotExist())
+                .andExpect(jsonPath("$.text").value("맞는 참조\n\n질문 번호 밖\n\n라운드 밖\n\n한쪽만"));
+    }
+
+    @Test
+    @DisplayName("REQ-705 · 옛 쪽지 GET은 차례 하나 · 빈 글은 0개 · 행은 그대로")
+    void legacyNoteGet() throws Exception {
+        User me = register("mturnold");
+        String token = apiTokenService.issue(me);
+        Long id = create(token, note(null, null, "옛 쪽지의 글\\n\\n둘째 문단")); // JSON 이스케이프 — 실제 글은 빈 줄 하나
+        Long quoteOnly = create(token, note(book(me).getId(), "옮긴 문장만", null));
+
+        call(get("/api/app/margins/" + id), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.turns", hasSize(1)))
+                .andExpect(jsonPath("$.turns[0].text").value("옛 쪽지의 글\n\n둘째 문단"))
+                .andExpect(jsonPath("$.unsent").value(""));
+        call(get("/api/app/margins/" + quoteOnly), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.turns", hasSize(0)));
+        entityManager.flush();
+        assertThat(jdbcTemplate.queryForObject("SELECT turns_json FROM story WHERE id = ?", String.class, id))
+                .as("읽기는 DB에 쓰지 않는다").isNull();
+    }
+
+    @Test
+    @DisplayName("REQ-705 · 차례 문서가 글과 어긋나면 옛 쪽지처럼 본다(되돌리기 안전)")
+    void mismatchedTurnsFallBack() throws Exception {
+        String token = apiTokenService.issue(register("mturnrb"));
+        Long id = create(token, note(null, null, "처음"));
+        json(put("/api/app/margins/" + id), token, turnsEdit(null, 0, "", List.of(turn("처음 생각", null, null), turn("답", null, null))))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE story SET text = ? WHERE id = ?", "되돌린 서버가 고친 글", id); // 옛 서버는 turns_json을 모른다
+        entityManager.clear();
+
+        call(get("/api/app/margins/" + id), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("되돌린 서버가 고친 글"))
+                .andExpect(jsonPath("$.turns", hasSize(1)))
+                .andExpect(jsonPath("$.turns[0].text").value("되돌린 서버가 고친 글"));
+    }
+
+    @Test
+    @DisplayName("REQ-705 · 깨진 turns_json은 옛 쪽지로 물러나고 500이 아니다")
+    void brokenTurnsJsonFallsBack() throws Exception {
+        String token = apiTokenService.issue(register("mturnbad"));
+        Long id = create(token, note(null, null, "깨진 문서의 쪽지"));
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE story SET turns_json = ? WHERE id = ?", "{\"turns\":[{\"text\":", id);
+        entityManager.clear();
+
+        call(get("/api/app/margins/" + id), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.turns", hasSize(1)))
+                .andExpect(jsonPath("$.turns[0].text").value("깨진 문서의 쪽지"));
+    }
+
+    @Test
+    @DisplayName("REQ-709 · 낡은 판 PUT은 409이고 차례를 바꾸지 않는다")
+    void staleTurnsPutIs409() throws Exception {
+        String token = apiTokenService.issue(register("mturnstale"));
+        Long id = create(token, note(null, null, "처음"));
+        json(put("/api/app/margins/" + id), token, turnsEdit(null, 0, "남은 글", List.of(turn("이 기기 차례", null, null))))
+                .andExpect(status().isOk());
+
+        json(put("/api/app/margins/" + id), token, turnsEdit(null, 0, "", List.of(turn("낡은 판의 차례", null, null))))
+                .andExpect(status().isConflict());
+
+        call(get("/api/app/margins/" + id), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.revision").value(1))
+                .andExpect(jsonPath("$.text").value("이 기기 차례\n\n남은 글"))
+                .andExpect(jsonPath("$.turns[0].text").value("이 기기 차례"))
+                .andExpect(jsonPath("$.unsent").value("남은 글"));
+    }
+
+    // ── 이전 글(설계 2026-12-13-margin-owl-chat §18.3 · PR-S · REQ-755) ──────────────────────────────────────
+
+    private static final String SENT = "2026-12-13T14:40:00.000Z";
+    private static final String NOW = "2026-12-13T15:05:00.000Z";
+
+    private static Map<String, Object> version(String text, String at, int n) {
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("text", text);
+        if (at != null) v.put("at", at);
+        v.put("n", n);
+        return v;
+    }
+
+    private static Map<String, Object> revised(String text, Integer round, Integer question) {
+        Map<String, Object> t = turn(text, round, question);
+        t.put("at", NOW);
+        t.put("prev", List.of(version("처음 보낸 답", SENT, 0), version("시각 없는 옛 답", null, 1)));
+        return t;
+    }
+
+    @Test
+    @DisplayName("REQ-755 · 차례의 시각과 이전 글이 저장과 응답에 그대로 온다")
+    void versionsRoundTrip() throws Exception {
+        String token = apiTokenService.issue(register("mver"));
+        Long id = create(token, note(null, null, "처음"));
+
+        json(put("/api/app/margins/" + id), token, turnsEdit(null, 0, "", List.of(turn("처음 생각", null, null),
+                revised("고친 답", null, null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("처음 생각\n\n고친 답"))
+                .andExpect(jsonPath("$.turns[1].at").value(NOW))
+                .andExpect(jsonPath("$.turns[1].prev", hasSize(2)))
+                .andExpect(jsonPath("$.turns[1].prev[0].text").value("처음 보낸 답"))
+                .andExpect(jsonPath("$.turns[1].prev[0].at").value(SENT))
+                .andExpect(jsonPath("$.turns[1].prev[1].n").value(1));
+
+        call(get("/api/app/margins/" + id), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.turns[1].at").value(NOW))
+                .andExpect(jsonPath("$.turns[1].prev[0].text").value("처음 보낸 답"))
+                .andExpect(jsonPath("$.turns[1].prev[1].text").value("시각 없는 옛 답"))
+                .andExpect(jsonPath("$.turns[1].prev[1].n").value(1));
+
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("bookId", null);
+        b.put("text", "무시될 글");
+        b.put("turns", List.of(revised("오프라인에서 고친 생각", null, null)));
+        b.put("unsent", "");
+        Long created = create(token, JSON.writeValueAsString(b));
+        call(get("/api/app/margins/" + created), token).andExpect(status().isOk())
+                .andExpect(jsonPath("$.turns[0].at").value(NOW))
+                .andExpect(jsonPath("$.turns[0].prev[0].text").value("처음 보낸 답"));
+    }
+
+    /** Red가 없는 계약 잠금 — 매퍼 설정이 모르는 키를 거부하게 바뀌면 빨개진다(되돌린 서버가 새 앱의 PUT을 받는다는 전제 — §18.7). */
+    @Test
+    @DisplayName("REQ-755 · 모르는 키가 든 차례를 PUT해도 받는다")
+    void unknownTurnKeysAreAccepted() throws Exception {
+        String token = apiTokenService.issue(register("mverzz"));
+        Long id = create(token, note(null, null, "처음"));
+        Map<String, Object> t = turn("새 앱의 차례", null, null);
+        t.put("zz", 1);
+        Map<String, Object> v = version("이전", SENT, 0);
+        v.put("zz", "x");
+        t.put("prev", List.of(v));
+
+        json(put("/api/app/margins/" + id), token, turnsEdit(null, 0, "", List.of(t)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("새 앱의 차례"));
     }
 
     @Test

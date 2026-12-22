@@ -9,6 +9,8 @@
 #   4) 헬스체크 실패 -> **새 컨테이너만 제거하고 옛 컨테이너는 살려둔 채** exit 1.
 #      가장 중요한 실패경로: 여기서 옛 것을 먼저 내리면 배포 실패가 곧 서비스 전면 중단이 된다.
 #   5) 헬스 실패 시 이미지 prune 같은 뒷정리로 넘어가지 않는다(성공 경로 오염 방지).
+#   6) 내리는 컨테이너 로그는 stop 뒤 · rm 앞에 보관한다(실패 배포는 rm -sf 앞).
+#   7) 보관이 실패해도 배포 판정은 그대로다.
 #
 # Pure dry-run: DEPLOY_DRYRUN=1 + DEPLOY_FAKE_* 로 실제 docker 호출을 전부 우회한다.
 
@@ -34,6 +36,7 @@ assert_has() {   # $1=label $2=haystack $3=needle
 assert_not() {   # $1=label $2=haystack $3=needle
     if printf '%s' "$2" | grep -qF -- "$3"; then echo "FAIL: $1 — unexpected '$3'"; FAILED=1; else echo "PASS: $1"; fi
 }
+assert_eq() { if [ "$2" = "$3" ]; then echo "PASS: $1"; else echo "FAIL: $1 — got '$2' want '$3'"; FAILED=1; fi; }
 
 # ── Case 1: blue 실행중 + 헬스 OK → green으로 전환 ──
 r="$(run "app-blue" ok)"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
@@ -96,6 +99,37 @@ assert_not  "  옛 blue 를 지우지 않는다"            "$out" "rm -f app-bl
 r="$(run "app-blue" ok ok)"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
 assert_exit "헬스 OK + 인증서 읽힘 → 정상 전환" "$rc" "0"
 assert_has  "  옛 blue 를 내린다"                "$out" "stop -t 30 app-blue"
+
+# ── Case 8: 성공 배포는 옛 컨테이너를 내린(stop) 뒤 · 지우기(rm) 전에 로그를 보관한다(REQ-617) ──
+# stop 앞이면 graceful 종료 줄이 빠지고, rm 뒤면 로그가 이미 없다.
+r="$(run "app-blue" ok)"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
+assert_exit "REQ-617 · 성공 배포는 stop → 보관 → rm 순서" "$rc" "0"
+assert_eq   "  순서" "$(printf '%s' "$out" | grep -oE 'stop -t 30 app-blue|archive app-blue retired|rm -f app-blue' | tr '\n' ',')" \
+            "stop -t 30 app-blue,archive app-blue retired,rm -f app-blue,"
+
+# ── Case 9: 실패 배포는 새(실패한) 컨테이너 로그를 지우기 전에 보관한다 — 왜 죽었는지가 거기 있다(REQ-617) ──
+r="$(run "app-blue" fail)"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
+assert_exit "REQ-617 · 실패 배포는 보관 → rm -sf 순서" "$rc" "1"
+assert_eq   "  순서" "$(printf '%s' "$out" | grep -oE 'archive app-green failed|rm -sf app-green' | tr '\n' ',')" \
+            "archive app-green failed,rm -sf app-green,"
+assert_not  "  옛 blue 로그는 건드리지 않는다" "$out" "archive app-blue"
+
+# ── Case 10: 보관이 실패해도 배포 판정은 그대로다(REQ-618) — 보관은 덤이다 ──
+r="$(DEPLOY_FAKE_ARCHIVE=fail run "app-blue" ok)"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
+assert_exit "REQ-618 · 보관이 실패해도 성공 배포는 완료(보관 시도 줄이 있다)" "$rc" "0"
+assert_has  "  보관을 시도했다(이 사례가 공허하지 않다)" "$out" "archive app-blue retired"
+assert_has  "  실패를 알린다" "$out" "로그 보관 실패"
+assert_has  "  옛 blue를 지운다" "$out" "rm -f app-blue"
+assert_has  "  완료" "$out" "[deploy] 완료"
+r="$(DEPLOY_FAKE_ARCHIVE=fail run "app-blue" fail)"; rc="${r%%$'\n'*}"; out="${r#*$'\n'}"
+assert_exit "REQ-618 · 보관이 실패해도 실패 배포는 exit 1(보관 시도 줄이 있다)" "$rc" "1"
+assert_has  "  보관을 시도했다" "$out" "archive app-green failed"
+assert_has  "  새 green을 지운다" "$out" "rm -sf app-green"
+
+# ── Case 11: 컨테이너 로그는 gzip 파일로만 간다 — 이 스크립트 출력은 공개 Actions 로그에 실린다(REQ-617, 정적) ──
+LOGS_LINES="$(grep -vE '^[[:space:]]*#' "$S" | grep -E '(^|[[:space:](;&|])(dc|docker compose -f "\$COMPOSE_FILE") logs ')"
+assert_eq   "REQ-617 · 컨테이너 로그를 읽는 코드 줄은 하나(0이면 아래가 공허)" "$(printf '%s\n' "$LOGS_LINES" | grep -c .)" "1"
+assert_has  "  그 줄은 gzip 파일로만 쓴다(파이프 전체 — 중간에 tee 등이 끼면 깨진다)" "$LOGS_LINES" 'logs --no-color "$1" 2>/dev/null | gzip > "$f" )'
 
 echo
 if [ "$FAILED" = 0 ]; then echo "ALL PASS"; else echo "SOME FAILED"; fi

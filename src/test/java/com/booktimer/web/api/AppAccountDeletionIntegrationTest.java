@@ -15,6 +15,7 @@ import com.booktimer.book.BookRepository;
 import com.booktimer.book.BookStatus;
 import com.booktimer.session.ReadingSession;
 import com.booktimer.session.ReadingSessionRepository;
+import com.booktimer.story.NoteTurns;
 import com.booktimer.story.Story;
 import com.booktimer.story.StoryRepository;
 import com.booktimer.testsupport.MockedBoundaryTest;
@@ -37,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,6 +115,28 @@ class AppAccountDeletionIntegrationTest {
         verify(revoker).revoke("code-1");
         mockMvc.perform(get("/api/dashboard").header("Authorization", "Bearer " + otherDevice))
                 .andExpect(status().isUnauthorized()); // 다른 기기 토큰도 함께 죽는다
+    }
+
+    @Test
+    @DisplayName("REQ-708 · 차례 · 질문이 든 쪽지가 탈퇴 정리로 지워진다(실 H2)")
+    void noteWithTurnsAndAiLogIsPurged() throws Exception {
+        User me = appleUsers.register(SUB);
+        Story note = Story.of(me, "곧 차례가 될 글", null, null);
+        note.recordRound("{\"rounds\":[{\"step\":\"ASK\",\"at\":\"2026-12-13T00:00:00Z\",\"focus\":null,\"bodyChars\":9,"
+                + "\"questions\":[{\"text\":\"무엇이 떠올랐나요?\",\"anchor\":null}],\"after\":1}]}", 10, Instant.now());
+        note.edit(null, null, new NoteTurns(List.of(new NoteTurns.Turn("처음 생각", null, null),
+                new NoteTurns.Turn("골목이 떠올랐다", 0, 0)), "남은 글"), 0, false);
+        Long noteId = storyRepository.saveAndFlush(note).getId();
+        assertThat(jdbcTemplate.queryForObject("SELECT turns_json FROM story WHERE id = ?", String.class, noteId))
+                .as("양성 대조 — 차례 문서가 행에 들어갔다").contains("골목이 떠올랐다");
+        String token = apiTokenService.issue(me);
+        when(verifier.verify(any())).thenReturn(Optional.of(SUB));
+        when(revoker.revoke(any())).thenReturn(true);
+
+        delete(token).andExpect(status().isNoContent());
+
+        assertThat(userRepository.findByAppleSub(SUB)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM story WHERE id = ?", Integer.class, noteId)).isZero();
     }
 
     @Test

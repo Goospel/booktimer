@@ -19,8 +19,6 @@ const HERE = new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$
 const CSS_DIR = join(HERE, '..', '..', 'src', 'main', 'resources', 'static', 'css');
 const APP_CSS = join(CSS_DIR, 'app.css');
 const LANDING_CSS = join(CSS_DIR, 'landing.css');
-/** 미니앱 글꼴 URL의 단일 출처 — 웹이 같은 문자열을 싣는지 파일을 읽어 대조한다(교차 채널 — 한쪽만 바뀌면 운다). */
-const MINIAPP_FONTS = join(HERE, '..', '..', 'miniapp', 'src', 'fonts.ts');
 
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const read = (file: string) => strip(readFileSync(file, 'utf8'));
@@ -88,10 +86,6 @@ describe('에디토리얼 글꼴 — 두 패밀리 · 굵기 400·500 · 글자 
         expect(url).toContain('family=Noto+Sans+KR:wght@400;500');
         expect(url).toContain('display=swap');
         expect(url.match(/family=/g)).toHaveLength(2);
-
-        const mini = /FONT_CSS_URL\s*=\s*'([^']+)'/.exec(readFileSync(MINIAPP_FONTS, 'utf8'));
-        expect(mini, '미니앱 fonts.ts의 FONT_CSS_URL 리터럴을 못 읽음').not.toBeNull();
-        expect(url).toBe(mini![1]);
     });
 
     it('REQ-03 · 고운 서체가 0이고 명조는 토큰 하나로만 쓴다', () => {
@@ -165,8 +159,6 @@ describe('에디토리얼 글꼴 — 두 패밀리 · 굵기 400·500 · 글자 
 
 const ROOT_DIR = join(HERE, '..', '..');
 const STATIC_DIR = join(ROOT_DIR, 'src', 'main', 'resources', 'static');
-const MINI_CSS = join(ROOT_DIR, 'miniapp', 'src', 'global.css');
-const MINI_UI = join(ROOT_DIR, 'miniapp', 'src', 'ui.tsx');
 /** 인라인 스타일로 칠하는 정적 JS — darkTokens.test.ts 「정적 JS 인라인 스타일의 raw 색」과 같은 목록. */
 const INLINE_JS = ['pwa-install.js', join('js', 'theme.js'), join('js', 'confirm-submit.js')].map((f) => join(STATIC_DIR, f));
 const jsCode = (f: string) => readFileSync(f, 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -309,60 +301,15 @@ const FLOATING = [
 ];
 
 describe('에디토리얼 옷 — 색 · 선 · 면 · 버튼 (PR-2)', () => {
-    it('REQ-01 · 종이·잉크·글자·선·잔디·천 장정·빨강이 미니앱과 같다', () => {
-        const mini = strip(readFileSync(MINI_CSS, 'utf8'));
-        const block = (sel: string) => rulesP(mini).filter((r) => r.selector === sel).map((r) => r.body).join(';');
-        const mv = (sel: string, name: string) => {
-            const v = decl(block(sel), name);
-            if (!v) throw new Error(`미니앱 ${sel}에 ${name}이 없다 — 계측기 고장`);
-            return v.toUpperCase();
-        };
-        const web = rulesP(APP());
-        const webBody = (sel: string) => web.filter((r) => r.selector === sel).map((r) => r.body).join(';');
-        const wv = (sel: string, name: string) => (decl(webBody(sel), name) ?? '').toUpperCase();
-        const L = ':root';
-        const D = ':root[data-theme="dark"]';
-        const pairs: Array<[string, string]> = [
-            [wv(L, '--bg'), mv('html body', 'background')],
-            [wv(L, '--text'), mv('html:root', '--adaptiveGrey800')],
-            [wv(L, '--ink-2'), mv('html:root', '--adaptiveGrey700')],
-            [wv(L, '--muted'), mv('html:root', '--adaptiveGrey600')],
-            [wv(L, '--border'), mv('html:root', '--adaptiveGrey200')],
-            [wv(L, '--sage-soft'), mv('html:root', '--softDent')],
-            [wv(L, '--danger'), mv('html:root', '--adaptiveRed500')],
-            [wv(L, '--danger-soft'), mv('html:root', '--dangerSoft')],
-            ...[0, 1, 2, 3, 4].map((i): [string, string] => [wv(L, `--grass-${i}`), mv('html:root', `--grass${i}`)]),
-            [wv(D, '--bg'), mv('body.reading-lamp', 'background')],
-            [wv(D, '--text'), mv('body.reading-lamp main', '--adaptiveGrey800')],
-            [wv(D, '--ink-2'), mv('body.reading-lamp main', '--adaptiveGrey700')],
-            [wv(D, '--muted'), mv('body.reading-lamp main', '--adaptiveGrey600')],
-            [wv(D, '--border'), mv('body.reading-lamp main', '--adaptiveGrey200')],
-            [wv(D, '--sage-soft'), mv('body.reading-lamp main', '--softDent')],
-            [wv(D, '--danger'), mv('body.reading-lamp main', '--adaptiveRed500')],
-            [wv(D, '--danger-soft'), mv('body.reading-lamp main', '--dangerSoft')],
-            [wv('.is-study', '--accent'), mv('body.study-mode', '--adaptiveBlue500')],
-            ...[1, 2, 3, 4].map((i): [string, string] => [wv('.is-study', `--grass-${i}`), mv('body.study-mode', `--grass${i}`)]),
-        ];
-        expect(pairs.length).toBe(26);
-        expect(pairs.filter(([w, m]) => w !== m)).toEqual([]);
-
-        // 천 장정 12색(순서까지) · 이니셜 · 새싹 세 획 — 소스 리터럴을 읽어 대조한다(계측기 자기검증: 실제로 12개·3개를 뽑는다).
-        const ui = readFileSync(MINI_UI, 'utf8');
+    it('REQ-01 · 천 장정 12색 · 새싹 세 획이 웹 소스 리터럴에 있다', () => {
         const pure = readFileSync(join(HERE, 'books', 'pure.ts'), 'utf8');
         const timer = readFileSync(join(HERE, 'dashboard', 'TimerCard.vue'), 'utf8');
         const arr = (src: string, name: string) => {
             const m = new RegExp(`${name}[^=]*=\\s*\\[([\\s\\S]*?)\\]`).exec(src);
             return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : [];
         };
-        const miniPalette = arr(ui, 'COVER_PALETTE');
-        expect(miniPalette).toHaveLength(12);
-        expect(arr(pure, 'COVER_PALETTE')).toEqual(miniPalette);
-        const fg = (src: string) => /COVER_FG[^=]*=\s*'([^']+)'/.exec(src)?.[1];
-        expect(fg(ui)).toBe('#F5F0E6');
-        expect(fg(pure)).toBe(fg(ui));
-        const sprout = arr(ui, 'SPROUT_PATHS');
-        expect(sprout).toHaveLength(3);
-        expect(arr(timer, 'SPROUT_PATHS')).toEqual(sprout);
+        expect(arr(pure, 'COVER_PALETTE')).toHaveLength(12);
+        expect(arr(timer, 'SPROUT_PATHS')).toHaveLength(3);
     });
 
     it('REQ-01 · 옛 세이지·파스텔 값이 테마 파일에 0', () => {
@@ -662,16 +609,13 @@ describe('에디토리얼 홈 — 아치 표제창 + 오늘 표 (PR-3)', () => {
     });
 });
 
-/** 판화 PNG — 미니앱 자산과 웹 정적 파일(교차 채널 — 바이트가 갈리면 운다). */
+/** 판화 PNG — 웹 정적 파일. */
 const WOODCUT_WEB = join(HERE, '..', '..', 'src', 'main', 'resources', 'static', 'icons', 'woodcut-owl.png');
-const WOODCUT_MINI = join(HERE, '..', '..', 'miniapp', 'src', 'assets', 'woodcut-owl.png');
 
 describe('에디토리얼 판화 · 화면 마감 (PR-4)', () => {
-    it('REQ-17 · 판화 파일이 미니앱 것과 같은 바이트다', () => {
-        const mini = readFileSync(WOODCUT_MINI);
-        expect(mini.length).toBeGreaterThan(1000);   // 양성 대조 — 빈 파일끼리 같다고 통과하지 않게
+    it('REQ-17 · 판화 파일이 있고 마스크로 칠한다', () => {
         expect(existsSync(WOODCUT_WEB)).toBe(true);
-        expect(readFileSync(WOODCUT_WEB).equals(mini)).toBe(true);
+        expect(readFileSync(WOODCUT_WEB).length).toBeGreaterThan(1000);   // 빈 파일이 아니다
         // 모양은 PNG 알파, 색은 토큰 — 낮·밤을 같은 규칙 하나가 칠한다(반전 필터·배경 그림으로 되돌아가지 않게).
         const w = merged(APP(), '.woodcut');
         expect(w.get('-webkit-mask')).toBe("url('../icons/woodcut-owl.png') center / contain no-repeat");

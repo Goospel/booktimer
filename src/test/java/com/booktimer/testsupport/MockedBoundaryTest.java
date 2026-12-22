@@ -16,6 +16,7 @@ import com.booktimer.story.StoryRepository;
 import com.booktimer.study.ClaudeStudyAssistant;
 import com.booktimer.study.GeminiStudyPlanner;
 import com.booktimer.study.StudyNoteRepository;
+import com.booktimer.writing.ClaudeKeyProbe;
 import com.booktimer.writing.ClaudeWritingAssistant;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -72,7 +73,10 @@ import java.lang.annotation.Target;
         IdTokenVerifier.class,
         // 앱 글쓰기 AI(PR-C) — Claude API. 목 기본값 isEnabled()=false는 실제 빈(테스트엔 키가 없다)과 같다 — AI 단계 테스트는
         // true로 스텁한다. 실제 빈의 SDK 동작은 ClaudeWritingAssistantTest가 로컬 스텁 HTTP 서버로 잰다.
-        ClaudeWritingAssistant.class
+        ClaudeWritingAssistant.class,
+        // Claude 키 감시 — 키가 없는 테스트 세계에선 실제 빈을 UP으로 되돌릴 길이 없어 목으로 둔다. 목 기본값 isDown()=false는
+        // 실제 빈(첫 점검이 하루 뒤라 UP)과 같다. 판정은 ClaudeKeyProbeTest가 스텁 서버로 잰다.
+        ClaudeKeyProbe.class
 })
 @MockitoSpyBean(types = {StoryRepository.class, StudyNoteRepository.class})
 public @interface MockedBoundaryTest {

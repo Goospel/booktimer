@@ -86,7 +86,7 @@ export default function AddBook() {
     const perm = await Camera.requestCameraPermissionsAsync().catch(() => null);
     if (!perm?.granted) {
       setNotice({
-        message: '카메라를 쓸 수 없어요 — 설정에서 책생글의 카메라를 켜 주세요',
+        message: '카메라를 쓸 수 없어요 — 설정에서 Hootnote의 카메라를 켜 주세요',
         tone: 'error',
         action: { label: '설정 열기', onPress: () => void Linking.openSettings() },
       });
@@ -143,7 +143,7 @@ export default function AddBook() {
       const saved = forStudy ? await study.add(studyAddBody(row)) : await library.add(addBody(row));
       setRows((list) => list?.map((r, i) => (rowKey(r, i) === key ? { ...r, owned: true } : r)) ?? null);
       const named = `『${row.title}』${objectParticle(row.title)}`;
-      // 공부 책은 동작 없음 — 뒤로 = 공부 탭(공부 책 화면이 없다)
+      // 공부 책은 동작 없음 — 뒤로 = 공부 화면(공부 책 화면이 없다)
       setNotice(
         forStudy
           ? { message: `${named} 공부 서재에 담았어요` }

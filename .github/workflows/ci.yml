@@ -23,6 +23,9 @@ jobs:
       # 여기가 뚫리면 로그인 IP 잠금이 통째로 무력화되므로 PR 게이트에 둔다. 러너에 Docker 내장.
       - name: Verify Caddy forwarded-header trust boundary
         run: bash deploy/tests/test-caddy-forwarded.sh
+      # 접근 로그 위생 — 이메일 링크 토큰 · OAuth code/state · 같은 출처 Referer가 로그에 남지 않는지 실 Caddy로 본다.
+      - name: Verify Caddy access-log redaction
+        run: bash deploy/tests/test-caddy-log.sh
       # SSM→.env 매핑 계약. 매핑이 빠지면 앱은 멀쩡히 뜨는데 그 기능만 조용히 꺼진 채 돈다(무성 장애).
       # 로컬 수동이라 #1172가 CHAT_ENABLED 매핑을 모의 갱신 없이 머지했고, 「정상 렌더」가 exit=1로
       # 죽어 파일 전체가 3일간 빨간불인 걸 아무도 몰랐다(2026-09-22 발견). 그래서 PR 게이트로 올린다.
@@ -32,6 +35,20 @@ jobs:
       # 메일이 안 오는 쪽으로 조용히 깨진다 — 로컬 수동이면 모른다(render-env 선례).
       - name: Verify uptime probe contract
         run: bash deploy/tests/test-health-probe.sh
+      # 로컬 로그 판정기 계약(WARN·ERROR 판정 · PID 소속 확인 · 판정 불가 exit 3). 가짜 netstat · 픽스처 로그만 쓴다.
+      - name: Verify local log gate contract
+        run: bash .claude/scripts/tests/test-local-log-gate.sh
+      # 운영 로그 꺼내기 계약(한글 · CRLF · 24,000자 잘림 · /var/tmp+trap · 입력 검사). 가짜 aws · docker만 부른다 — 운영 로그가 이 공개 로그에 실릴 길은 없다.
+      - name: Verify prod-log script contract
+        run: bash .claude/scripts/tests/test-prod-log.sh
+      # 무중단 배포 dry-run(전환 방향 · 헬스 실패 롤백 · 배포 때 로그 보관 순서 · 보관 실패 무관). docker를 부르지 않는다.
+      - name: Verify blue-green deploy dry-run
+        run: bash deploy/tests/test-deploy-bluegreen.sh
+      # 운영 DB 읽기 · 토스 연결 끊기 줄 도구 계약(읽기 전용 가드 · WSL 가드 T-282). 가짜 aws만 부른다(#1491이 미룬 CI 연결).
+      - name: Verify prod-db-query contract
+        run: bash .claude/scripts/tests/test-prod-db-query.sh
+      - name: Verify prod-unlink-log contract
+        run: bash .claude/scripts/tests/test-prod-unlink-log.sh
       # MySQL 운영 계약 — 필기 사진(BLOB)이 생긴 뒤로 덤프 플래그가 조용히 빠지면 복원할 때에야 드러나고, binlog가 다시 켜지면 디스크가 조용히 찬다.
       # 로컬 수동이면 깨져도 모른다(render-env 선례).
       - name: Verify MySQL backup and binlog contract
@@ -46,7 +63,6 @@ jobs:
           cache: npm
           cache-dependency-path: |
             frontend/package-lock.json
-            miniapp/package-lock.json
       - name: Install frontend deps
         run: npm --prefix frontend ci
       - name: Run frontend tests
@@ -57,13 +73,7 @@ jobs:
       # CI를 통과해 새어나간다(T-082). build 스텝이 이미 전 섬을 빌드하므로 검사만 넓힌다.
       - name: Verify bundle is not stale
         run: git diff --exit-code src/main/resources/static
-      # 미니앱은 백엔드 API 타입(record)을 단일 출처로 쓰므로 백엔드 변경이 miniapp 테스트를
-      # 깰 수 있다 — 배포(miniapp/deploy.sh) 때만 돌면 너무 늦어 PR 단계에서 막는다.
-      - name: Install miniapp deps
-        run: npm --prefix miniapp ci
-      - name: Run miniapp tests
-        run: npm --prefix miniapp test
-      # 책생글 앱(Expo SDK 58) — react-native 0.88 · metro가 Node 22+를 요구해 따로 올린다(위 20은 frontend·miniapp 몫).
+      # 책생글 앱(Expo SDK 58) — react-native 0.88 · metro가 Node 22+를 요구해 따로 올린다(위 20은 frontend 몫).
       - uses: actions/setup-node@v7
         with:
           node-version: '24'

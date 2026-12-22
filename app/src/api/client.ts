@@ -1,8 +1,12 @@
 // 서버 API 클라이언트 — 미니앱 api.ts 계약 이식(v1 REQ-30). 토큰·userId·webAccount는 SecureStore(Keychain).
-// 주소는 설정에 두지 않는다(지문) — JS 기본값이 TestFlight·업데이트 모두의 주소다(앞당김 §6.6).
+// 주소는 설정에 두지 않는다(지문) — 바이너리로 고른다(baseUrl.ts): 출시 = 운영 · 개발 = PC 시험 서버(시험 환경 설계 2026-12-14).
+import * as Application from 'expo-application';
+import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 
+import { apiBaseFor, logBase } from './baseUrl';
 import { DUMMY_POSTS, dummyBlogOn } from './devFixtures';
+import { logFail } from './failLog';
 import type {
   AddRequest,
   AppAuthResponse,
@@ -29,7 +33,10 @@ import type {
   StudyShelfResponse,
 } from './types';
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://booktimer.app';
+// process.env.EXPO_PUBLIC_API_BASE_URL은 이 꼴 그대로 적는다 — Babel이 이 식만 값으로 바꿔 넣는다(구조 분해 · 동적 접근은 안 바뀐다)
+const BASE_URL = apiBaseFor(Application.applicationId, process.env.EXPO_PUBLIC_API_BASE_URL, Constants.expoConfig?.hostUri);
+logBase(Application.applicationId, BASE_URL);
+export const NO_SERVER = '개발 앱이 시험 서버 주소를 못 찾았어요 — PC에서 Metro로 열어 주세요';
 
 const KEY = {
   token: 'booktimer.token',
@@ -102,11 +109,12 @@ export class ApiError extends Error {
   }
 }
 
-/** 요청이 서버에 닿지도 못함 — fetch가 던지는 영문 TypeError를 화면에 내지 않는다. */
+/** 요청이 서버에 닿지도 못함 — fetch가 던지는 영문 TypeError를 화면에 내지 않는다. 원 예외는 cause에(화면 · 실패 줄엔 안 낸다) */
 export class NetworkError extends Error {
-  constructor() {
+  constructor(cause?: unknown) {
     super('인터넷에 연결되지 않았어요 — 연결한 뒤 다시 해 주세요');
     this.name = 'NetworkError';
+    this.cause = cause;
   }
 }
 
@@ -126,7 +134,9 @@ export const DASHBOARD_TIMEOUT_MS = 30_000;
 export const NOTE_TIMEOUT_MS = 10_000;
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (BASE_URL === null) throw new ApiError(0, NO_SERVER); // 토큰을 읽기 전 — 어디에도 보내지 않는다
   const { body, anonymous, timeoutMs } = options;
+  const method = options.method ?? (body === undefined ? 'GET' : 'POST');
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const saved = anonymous ? null : await session.token();
@@ -138,25 +148,36 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   let text: string;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
-      method: options.method ?? (body === undefined ? 'GET' : 'POST'),
+      method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: abort?.signal,
     });
     // 오류 본문은 평문 문구다. 성공 본문은 비어 있을 수 있다. 본문도 상한 안에 받는다(RN fetch는 본문까지 받은 뒤 resolve)
     text = await response.text();
-  } catch {
-    throw new NetworkError();
+  } catch (e) {
+    logFail({ kind: abort?.signal.aborted ? 'timeout' : 'network', method, path, cause: e }); // abort는 위 타이머만 부른다
+    throw new NetworkError(e);
   } finally {
     if (timer) clearTimeout(timer);
   }
 
   if (response.status === 401 && !anonymous) {
+    logFail({ kind: 'auth', method, path, response }); // 지우기 앞 — 지우기가 던져도 줄은 남는다
     await session.clear();
     throw new UnauthorizedError();
   }
-  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, text));
-  return (text === '' ? undefined : JSON.parse(text)) as T;
+  if (!response.ok) {
+    logFail({ kind: 'http', method, path, response });
+    throw new ApiError(response.status, errorMessage(response.status, text));
+  }
+  if (text === '') return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch (e) {
+    logFail({ kind: 'parse', method, path, response, cause: e }); // 예: 토큰 없는 요청이 /login 302 → 200 HTML
+    throw e; // 같은 SyntaxError — 화면 동작은 그대로
+  }
 }
 
 /** 서버 평문 문구가 있으면 그대로. 전역 핸들러의 HTML 오류 페이지면 버리고 상태 코드로 대신한다. */
@@ -174,7 +195,7 @@ export function failText(e: unknown, fallback: string): string {
 
 // ── Apple 로그인(v1 §4.3) — LOGIN 먼저, 없으면 같은 토큰으로 REGISTER(시작) · LINK(웹 계정) ──
 const ALREADY_APP_ACCOUNT =
-  '이 Apple ID로 만든 책생글 계정이 있어서 그 계정으로 들어왔어요 — 웹 계정과 이으려면 설정에서 이 계정을 지운 뒤 다시 연결해 주세요';
+  '이 Apple ID로 만든 Hootnote 계정이 있어서 그 계정으로 들어왔어요 — 웹 계정과 이으려면 설정에서 이 계정을 지운 뒤 다시 연결해 주세요';
 
 type AuthBody = { identityToken: string; intent: AppleIntent; ageConfirmed?: boolean; linkCode?: string };
 const auth = (provider: 'apple' | 'google' | 'kakao', body: AuthBody) =>
@@ -281,7 +302,7 @@ export const account = {
   consent: () => request<ConsentView>('/api/app/ai-consent'),
 };
 
-// ── 공부 타이머 · 공부 서재(PR-S1) — 회당 시간 · 회독 문은 부르지 않는다(v1 REQ-98 — 금지 표). 공부 탭은 대시보드 study로 그린다 ──
+// ── 공부 타이머 · 공부 서재(PR-S1) — 회당 시간 · 회독 문은 부르지 않는다(v1 REQ-98 — 금지 표). 공부 화면은 대시보드 study로 그린다 ──
 export const study = {
   stop: () => request<unknown>('/api/study/stop', { body: {}, timeoutMs: MEASURE_TIMEOUT_MS }),
   finish: (b: FinishBody) => request<FinishResult>('/api/study/finish', { body: b, timeoutMs: MEASURE_TIMEOUT_MS }),

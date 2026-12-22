@@ -10,6 +10,7 @@ import com.booktimer.security.RateLimitService;
 import com.booktimer.testsupport.MockedBoundaryTest;
 import com.booktimer.user.AuthProvider;
 import com.booktimer.user.TossLinkCode;
+import com.booktimer.user.TossLinkCodeFixtures;
 import com.booktimer.user.TossLinkCodeRepository;
 import com.booktimer.user.TossLinkCodeService;
 import com.booktimer.user.User;
@@ -137,6 +138,32 @@ class AppAuthApiControllerTest {
         verify(verifier, never()).verify(any());
     }
 
+    @Test
+    @DisplayName("REQ-612 · 지역 처리기가 처리한 503 상태 줄에 원인과 사유가 실린다")
+    void notConfigured503StatusLine(CapturedOutput output) throws Exception {
+        when(verifier.isConfigured()).thenReturn(false);
+        call(login()).andExpect(status().isServiceUnavailable());
+        assertThat(output.getAll().lines().filter(l -> l.contains("http 503 POST /api/app/auth/apple ")))
+                .singleElement().asString()
+                .contains("WARN")
+                .contains("cause=ResponseStatusException")
+                .contains("reason=앱 로그인이 아직 준비되지 않았어요");
+    }
+
+    @Test
+    @DisplayName("REQ-612 · 클라이언트가 보낸 X-Forwarded-Prefix로 상태 줄 경로를 위조하거나 줄을 숨길 수 없다")
+    void forwardedPrefixCannotForgeOrHideStatusLine(CapturedOutput output) throws Exception {
+        when(verifier.isConfigured()).thenReturn(false);
+        // ForwardedHeaderFilter가 이 값을 contextPath로 삼아 getRequestURI() 앞에 붙인다 — /actuator로 시작하면 제외 경로에 걸려 사라졌다.
+        mockMvc.perform(post("/api/app/auth/apple").contentType(MediaType.APPLICATION_JSON).content(login())
+                        .header("X-Forwarded-Prefix", "/actuator 200 GET /fake"))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(output.getAll().lines().filter(l -> l.contains("http 503 POST ")))
+                .singleElement().asString()
+                .contains("http 503 POST /api/app/auth/apple ")
+                .doesNotContain("fake");
+    }
+
     // ── REGISTER ─────────────────────────────────────────────────────────────
 
     @Test
@@ -203,7 +230,8 @@ class AppAuthApiControllerTest {
         call(link(null)).andExpect(status().isBadRequest()).andExpect(content().string(CODE_INVALID));
         call(link("ZZZZZZZZ")).andExpect(status().isBadRequest()).andExpect(content().string(CODE_INVALID));
 
-        String toss = linkCodeService.issue(web); // LINK_TOSS — 목적이 다르다
+        // LINK_TOSS — 목적이 다르다. 웹 발급 문은 닫혀(미니앱 철수 PR-1) 남은 행을 직접 만든다.
+        String toss = TossLinkCodeFixtures.saveLinkTossCode(linkCodeRepository, web, Instant.now().plus(TossLinkCodeService.TTL));
         call(link(toss)).andExpect(status().isBadRequest()).andExpect(content().string(CODE_INVALID));
 
         String used = linkCodeService.issueAppLink(web);
@@ -227,7 +255,7 @@ class AppAuthApiControllerTest {
         String code = linkCodeService.issueAppLink(webUser("taken@booktimer.com", true));
 
         call(link(code)).andExpect(status().isConflict())
-                .andExpect(content().string("이 Apple ID는 이미 다른 책생글 계정에 연결돼 있어요"));
+                .andExpect(content().string("이 Apple ID는 이미 다른 Hootnote 계정에 연결돼 있어요"));
     }
 
     @Test

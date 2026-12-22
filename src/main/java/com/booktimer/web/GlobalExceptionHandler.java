@@ -1,5 +1,6 @@
 package com.booktimer.web;
 
+import com.booktimer.common.LogCause;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +16,8 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.Objects;
 
 /**
  * 전역 예외 처리 — 컨트롤러에서 처리되지 못한 예외를 Spring 기본 whitelabel 대신 친절한 'error' 뷰로 변환한다.
@@ -53,8 +56,10 @@ public class GlobalExceptionHandler {
      *   <li>{@code ResponseStatusException} — 코드가 명시적으로 던진 상태 예외.</li>
      * </ul>
      *
-     * <p>이들은 서버 결함이 아니라 클라이언트/요청 상황이라 {@code error} 레벨로 찍지 않고
-     * {@code debug}로만 남긴다. 더 구체적인 예외 타입이라 아래 {@code Exception} 핸들러보다 우선한다.
+     * <p>이들은 서버 결함이 아니라 요청 상황이라 {@code error} 레벨로 찍지 않는다 — 4xx는 {@code debug},
+     * 5xx는 운영에서 보이게 {@code warn}으로 원인 사슬과 사유를 남긴다(REQ-607). 단 5xx를 던지는 컨트롤러
+     * (공부 · 글쓰기 AI 503 등)는 2026-12-09 기준 모두 자체 {@code @ExceptionHandler}가 먼저 받아 여기까지 오지 않는다.
+     * 더 구체적인 예외 타입이라 아래 {@code Exception} 핸들러보다 우선한다.
      */
     @ExceptionHandler({ResponseStatusException.class, NoResourceFoundException.class,
             HttpRequestMethodNotSupportedException.class, HttpMessageNotReadableException.class})
@@ -64,7 +69,13 @@ public class GlobalExceptionHandler {
                 ? er.getStatusCode().value()
                 : HttpStatus.BAD_REQUEST.value();
         response.setStatus(status);
-        log.debug("상태 예외 — {} 보존하여 error 뷰로 응답: {}", status, ex.getMessage());
+        if (status >= 500) {
+            // 5xx는 서버가 일을 못 했다는 뜻이라 운영에서 보이게 한다. 사유는 사용자에게도 가는 우리 문구다(REQ-607).
+            log.warn("상태 예외 {} — error 뷰로 응답 cause={} reason={}", status, LogCause.of(ex),
+                    ex instanceof ResponseStatusException r ? Objects.requireNonNullElse(r.getReason(), "-") : "-");
+        } else {
+            log.debug("상태 예외 — {} 보존하여 error 뷰로 응답: {}", status, ex.getMessage());
+        }
         model.addAttribute("status", status);
         model.addAttribute("message", status == HttpStatus.NOT_FOUND.value()
                 ? "요청하신 페이지를 찾을 수 없습니다."

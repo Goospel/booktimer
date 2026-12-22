@@ -1,4 +1,4 @@
-// 측정 시작 · 정지(타이머 오프라인 설계 2026-11-02 §6.6 — T2) — 홈(독서) · 공부 탭 · 위젯 · Option+P가 같은 함수를 쓴다.
+// 측정 시작 · 정지(타이머 오프라인 설계 2026-11-02 §6.6 — T2) — 홈(독서) · 공부 화면 · 위젯 · Option+P가 같은 함수를 쓴다.
 // 앱 측정은 기기 원장에 먼저 적고 서버를 기다리지 않는다 — 시작은 서버에 보내지 않고(Q1), 끝난 칸은 보내기 차례가 마감 문으로 올린다.
 // 웹에서 시작해 서버에 열린 측정의 정지만 지금처럼 서버 정지다(온라인 전용 — REQ-376 · REQ-151).
 import { ApiError, failText } from '../api/client';
@@ -7,6 +7,8 @@ import { confirmedOf, MeasureStoreClosed, type MeasureState, type measureStore }
 import { effectiveDashboard } from './visibleDashboard';
 
 export const BUSY_ELSEWHERE = '다른 곳에서 재는 측정이 있어요 — 그 측정을 멈추면 시작할 수 있어요';
+/** 공부 화면 미리 알림 — 독서를 재는 동안(시안 G-switch 333 · REQ-576) */
+export const READING_NOW = '독서를 재는 중이에요 — 홈에서 측정을 멈추면 공부를 잴 수 있어요';
 export const ALREADY_STOPPED = '이미 끝난 측정이에요';
 export const STOP_FAILED = '측정을 끝내지 못했어요 — 잠시 뒤 다시 눌러 주세요';
 

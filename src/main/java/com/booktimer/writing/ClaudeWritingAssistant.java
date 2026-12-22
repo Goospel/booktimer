@@ -13,6 +13,7 @@ import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.StructuredMessage;
 import com.anthropic.models.messages.StructuredMessageCreateParams;
 import com.anthropic.models.messages.StructuredOutputConfig;
+import com.booktimer.ai.AiPrice.Usage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -182,7 +183,8 @@ public class ClaudeWritingAssistant {
             return new WritingAiResult<>(null, Failure.UNAVAILABLE, null);
         } catch (AnthropicIoException e) {
             // 응답 없이 끝났다(시간 초과·연결 끊김) — 서버는 처리했을 수 있어 호출부가 보수 추정치를 센다(REQ-22).
-            log.warn("Claude writing {} 응답 없음: {}", step, e.toString());
+            // 클래스 이름만 — OkHttp 메시지가 키를 실을 수 있다(#1437 공부 어댑터와 같은 이유).
+            log.warn("Claude writing {} 응답 없음: {}", step, e.getClass().getSimpleName());
             return new WritingAiResult<>(null, Failure.NO_RESPONSE, null);
         } catch (Exception e) {
             // 키·본문은 로그에 남기지 않는다 — 클래스 이름만(파싱 예외 메시지는 응답 원문을 싣는다).
@@ -251,16 +253,15 @@ public class ClaudeWritingAssistant {
     }
 
     /**
-     * 실패의 갈래. 공부 쪽 {@code StudyAi.Failure}를 늘리지 않는다(그쪽 switch 식이 깨진다).
+     * 실패의 갈래 — 글쓰기 전용이다(REFUSED는 이쪽에만 있다). 공부 쪽 {@code StudyAi.Failure}와 합치지 않는다 — 합치면 그쪽
+     * switch 식 셋이 쓰지 않는 갈래를 받는다. NO_RESPONSE는 2026-12-07부터 양쪽에 같은 뜻으로 있다(하루 몫 판정 —
+     * {@code StudyAiUsageService.refundBothUnlessCharged}).
      * NO_RESPONSE = 응답 없이 끝남(시간 초과·IO). UNAVAILABLE = HTTP 오류·max_tokens 중단·파싱 실패.
      */
     public enum Failure { DISABLED, RATE_LIMITED, BAD_INPUT, REFUSED, UNAVAILABLE, NO_RESPONSE }
 
     /** @param usage 응답을 받았을 때만 non-null(거절·잘린 응답 포함 — 그것도 과금된다) */
     public record WritingAiResult<T>(T value, Failure failure, Usage usage) {
-    }
-
-    public record Usage(long input, long cacheWrite, long cacheRead, long output) {
     }
 
     /** ASK·FOLLOW 같은 구조화 출력 스키마 — 필드 이름이 곧 스키마 키다. */
