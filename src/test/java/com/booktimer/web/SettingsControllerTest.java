@@ -193,7 +193,7 @@ class SettingsControllerTest {
                 .andExpect(content().string(not(containsString("/verify-email/resend"))));
     }
 
-    // 재발송 결과 플래시(verifyResendResult=sent/already/failed)의 화면 표시는 트리비얼한 안내 텍스트 분기라
+    // 재발송 결과 플래시(verifyResendResult=sent/already/failed/limited)의 화면 표시는 트리비얼한 안내 텍스트 분기라
     // 단위로 누른다(프로젝트 테스트-깊이 규칙). resend가 그 플래시를 남기는 행동은 EmailVerificationControllerTest가 커버.
 
     @Test

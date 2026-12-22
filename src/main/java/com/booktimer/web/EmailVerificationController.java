@@ -2,6 +2,8 @@ package com.booktimer.web;
 
 import com.booktimer.email.EmailVerificationService;
 import com.booktimer.security.CurrentUserService;
+import com.booktimer.security.RateLimitAction;
+import com.booktimer.security.RateLimitService;
 import com.booktimer.user.User;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -28,11 +30,14 @@ public class EmailVerificationController {
 
     private final EmailVerificationService emailVerificationService;
     private final CurrentUserService currentUserService;
+    private final RateLimitService rateLimitService;
 
     public EmailVerificationController(EmailVerificationService emailVerificationService,
-                                       CurrentUserService currentUserService) {
+                                       CurrentUserService currentUserService,
+                                       RateLimitService rateLimitService) {
         this.emailVerificationService = emailVerificationService;
         this.currentUserService = currentUserService;
+        this.rateLimitService = rateLimitService;
     }
 
     /**
@@ -57,12 +62,16 @@ public class EmailVerificationController {
         return "verify-email-result";
     }
 
-    /** 인증 메일 재발송(로그인) — 이미 검증됐으면 다시 보내지 않고, 발송 실패는 격리한다. */
+    /** 인증 메일 재발송(로그인) — 이미 검증됐으면 다시 보내지 않고, 사용자별 상한을 두며, 발송 실패는 격리한다. */
     @PostMapping("/verify-email/resend")
     public String resend(Principal principal, RedirectAttributes redirectAttributes) {
         User user = currentUserService.resolve(principal);
         if (user.isEmailVerified()) {
             redirectAttributes.addFlashAttribute("verifyResendResult", "already");
+            return "redirect:/settings";
+        }
+        if (!rateLimitService.allow(RateLimitAction.VERIFY_RESEND, user.getId())) {
+            redirectAttributes.addFlashAttribute("verifyResendResult", "limited");
             return "redirect:/settings";
         }
         try {
