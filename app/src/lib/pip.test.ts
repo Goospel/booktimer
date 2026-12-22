@@ -8,13 +8,10 @@ import {
   pipDropReason,
   pipFrame,
   pipOptions,
-  pipOrder,
   pipPressed,
   pipResyncAt,
-  pipRestore,
   pipSeconds,
   pipToggle,
-  restoreNav,
 } from './pip';
 
 const at = (h: number, m = 0, s = 0) => new Date(2026, 11, 21, h, m, s).getTime();
@@ -146,31 +143,9 @@ describe('경계 · 오류', () => {
     expect(pipResyncAt(stopped, NOW)).toBe(midnight + 1000);
   });
 
-  test('PiP REQ-10 · 이 창이 뜬 뒤 우리가 먼저 닫았으면(stop-call) 돌아가기는 주소 null · 앞 창의 stop-call은 세지 않는다 · 창이 없으면 null', () => {
-    const f = pipFrame(dash({ reading: iso(at(21)) }), NOW, null);
-    expect(pipRestore(f, { 'will-start': NOW, started: NOW + 600, 'stop-call': NOW + 5000, 'will-stop': NOW + 5000, restore: NOW + 5018 })).toBeNull(); // 아이콘 · 전환기 · 위젯(iOS는 우리가 닫아도 restore를 부른다)
-    expect(pipRestore(f, { 'will-start': NOW, 'stop-call': NOW + 500, started: NOW + 600, 'will-stop': NOW + 610, restore: NOW + 620 })).toBeNull(); // 창이 다 뜨기 전에 돌아와 우리가 닫음
-    expect(pipRestore(f, { 'stop-call': NOW - 60_000, 'will-start': NOW, started: NOW + 600, 'will-stop': NOW + 5000, restore: NOW + 5018 })).toBe('/margin/7'); // 확대 단추 — 지난 창의 stop-call만 남아 있다
-    expect(pipRestore(null, { 'will-start': NOW })).toBeNull();
-  });
-
-  test('PiP REQ-07 · 맨 위가 여백 화면이면 replace · 아니면 push · 주소가 없으면 null', () => {
-    expect(restoreNav('/margin/7', '/margin/7')).toEqual({ method: 'replace', href: '/margin/7' });
-    expect(restoreNav('/margin/7', '/margin/none')).toEqual({ method: 'replace', href: '/margin/7' });
-    expect(restoreNav('/margin/7', '/')).toEqual({ method: 'push', href: '/margin/7' });
-    expect(restoreNav('/margin/7', '/book/7')).toEqual({ method: 'push', href: '/margin/7' });
-    expect(restoreNav(null, '/margin/7')).toBeNull();
-  });
-
-  test('PiP REQ-07 · 돌아가기 로그의 순서는 마지막 background 뒤 신호를 시각 순으로 잇는다', () => {
-    const marks = { background: 100, started: 300, 'will-start': 200, resign: 50, restore: 300, 'will-stop': 400 };
-    expect(pipOrder(marks, 100)).toBe('background,will-start,restore,started,will-stop');
-    expect(pipOrder({}, 0)).toBe('');
-  });
-
   test('PiP REQ-15 · 실험 설정은 개발에서만 읽고 모르는 키 · 깨진 값 · 표에 없는 신호는 버리며 size · alpha · defer · pre는 범위로 자른다', () => {
     const base = pipOptions(undefined, true);
-    expect(base.native).toEqual({ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false, hold: 1000 });
+    expect(base.native).toEqual({ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false });
     expect(base.policy).toEqual(PIP_POLICY);
     // 운영(개발 아님)은 값이 있어도 기본값
     expect(pipOptions('back=0,silent=1,defer=3000', false)).toEqual(base);
@@ -178,7 +153,6 @@ describe('경계 · 오류', () => {
     expect(o.native).toEqual({ ...base.native, back: false, size: 200, alpha: 0, silent: true, tb: false });
     expect(o.policy).toEqual({ deferMs: 15000, preMs: 0, intMs: 3_600_000, cancel: ['will-stop', 'restore'] });
     expect(pipOptions('int=5000', true).policy.intMs).toBe(5000);
-    expect(['hold=3000', 'hold=0', 'hold=99999', 'hold=-1'].map((v) => pipOptions(v, true).native.hold)).toEqual([3000, 0, 5000, 0]);
     expect(pipOptions('size=abc,alpha=,defer=1e3', true)).toEqual(base);
     expect(pipOptions('cancel=', true).policy.cancel).toEqual([]); // 일부러 비움 = 아무것도 버리지 않는다
     expect(pipOptions('cancel=nope', true).policy.cancel).toEqual(PIP_POLICY.cancel); // 전부 모르는 이름이면 깨진 값
@@ -322,14 +296,5 @@ describe('성공', () => {
 
   test('PiP REQ-01 · 독서 · 공부가 둘 다 열려 있으면 독서(widgetPayload와 같은 순서)', () => {
     expect(pipFrame(dash({ reading: iso(at(21)), study: iso(at(20)) }), NOW, null)!.mode).toBe('reading');
-  });
-
-  test('PiP REQ-07 · 돌아가기: 독서 = 그 책 여백 · 책 없으면 none · 공부 = null(앱만 — PR-2에서 필기) · 멈춘 독서 창도 그 책', () => {
-    const marks = { 'will-start': NOW, 'will-stop': NOW + 5000, restore: NOW + 5018 };
-    const r = pipFrame(dash({ reading: iso(at(21)) }), NOW, null);
-    expect(pipRestore(r, marks)).toBe('/margin/7');
-    expect(pipRestore(pipFrame(dash({ reading: iso(at(21)), title: null }), NOW, null), marks)).toBe('/margin/none');
-    expect(pipRestore(pipFrame(dash({ study: iso(at(21)) }), NOW, null), marks)).toBeNull();
-    expect(pipRestore(pipFrame(dash(), NOW, r), marks)).toBe('/margin/7');
   });
 });

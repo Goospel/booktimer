@@ -132,17 +132,20 @@ test('PiP REQ-17 · 네이티브가 없거나 지원하지 않으면 아무것�
   expect([n.configure.mock.calls.length, n.update.mock.calls.length, n.reassertAudio.mock.calls.length]).toEqual([0, 0, 0]);
 });
 
-test('PiP REQ-11 · clearPip은 update(null)을 부르고 다시 맞추기 타이머 · 신호 기록을 지운다', () => {
+test('PiP REQ-11 · clearPip은 update(null)을 부르고 다시 맞추기 타이머 · 신호 기록을 지운다', async () => {
   jest.useFakeTimers({ now: T });
   const m = fresh();
   const resync = jest.fn();
   m.syncPip(dash({ reading: T - 60_000 }), T, resync);
-  m.notePipState({ state: 'started', at: T });
+  m.notePipState({ state: 'interrupt-began', at: T });
   m.clearPip();
   expect(mockNative!.update).toHaveBeenLastCalledWith(null);
-  expect([m.pipMarks(), m.lastPipFrame()]).toEqual([{}, null]);
+  expect(m.lastPipFrame()).toBeNull();
   jest.advanceTimersByTime(48 * 3600_000);
   expect(resync).not.toHaveBeenCalled();
+  // 신호 기록도 비었다 — 앞 계정의 끼어들기가 다음 계정의 누름을 버리지 않는다
+  m.syncPip(dash({ reading: T - 60_000 }), T + 500, noop);
+  expect(await m.handlePipToggle({ playing: false, at: T + 1000 }, { sync: async () => undefined, now: () => T + 1000, wait: instant, run: async () => ({}) })).toBe('stop ok');
 });
 
 test('PiP REQ-01 · syncPip은 처음 한 번만 configure(네이티브 설정만)하고 흐르는 창 값을 update에 넘기며 타이머를 건다', () => {
@@ -152,7 +155,7 @@ test('PiP REQ-01 · syncPip은 처음 한 번만 configure(네이티브 설정�
   const start = T - 60_000;
   m.syncPip(dash({ reading: start }), T, resync);
   m.syncPip(dash({ reading: start }), T, resync);
-  expect(mockNative!.configure.mock.calls).toEqual([[{ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false, hold: 1000 }]]);
+  expect(mockNative!.configure.mock.calls).toEqual([[{ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false }]]);
   const midnight = new Date(2026, 11, 22).getTime();
   expect(mockNative!.update).toHaveBeenLastCalledWith({
     mode: 'reading',
@@ -375,7 +378,7 @@ test('PiP REQ-17 · 창 값에 유한하지 않은 숫자가 있으면 네이티
   expect(mockNative!.update).toHaveBeenLastCalledWith(expect.objectContaining({ baseSeconds: 600, running: true }));
 });
 
-// ── 단추 즉시 반응 · 돌아가기(설계 2026-12-22) ──
+// ── 단추 즉시 반응(설계 2026-12-22) ──
 /** 풀어 줄 때까지 기다리는 wait — 그림 미룸(짧은 것)은 곧바로 지나가고 판정 미룸(1.5초)만 붙잡는다 */
 function gated() {
   const free: (() => void)[] = [];
@@ -576,17 +579,4 @@ test('PiP REQ-11 · 판정 중에 로그아웃(clearPip)하면 그 누름이 창
   release();
   await job;
   expect([sent().slice(before).filter(Boolean), m.lastPipFrame()]).toEqual([[], null]);
-});
-
-test('PiP REQ-07 · 확대 단추 한 번에 여백 한 장 — 같은 창의 두 번째 restore는 null, 새로 뜬 창이면 다시 연다', () => {
-  const m = fresh();
-  m.syncPip(dash({ reading: T - 60_000 }), T, noop);
-  m.notePipState({ state: 'will-start', at: T });
-  expect([m.takePipRestore(), m.takePipRestore()]).toEqual(['/margin/7', null]);
-  m.notePipState({ state: 'will-start', at: T + 9000 });
-  expect(m.takePipRestore()).toBe('/margin/7');
-  // 아이콘으로 돌아와 우리가 닫은 창
-  m.notePipState({ state: 'will-start', at: T + 20_000 });
-  m.notePipState({ state: 'stop-call', at: T + 25_000 });
-  expect(m.takePipRestore()).toBeNull();
 });

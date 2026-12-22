@@ -4,7 +4,7 @@ import CoreMedia
 import UIKit
 
 // PiP 창 상태 · 델리게이트 · 신호 · 소리 · 소스 보기 · 틱(설계 2026-12-20 §5.3 동작 규칙 표).
-// 「신호 X」 = onState { state: "X", at }. 판정하지 않는다 — 누름 · 돌아가기도 그대로 올리고 그림은 JS가 보낸다. 스스로 하는 것은 둘뿐: ‖에 초침 세우기 · 앱이 앞에 오면 hold 뒤 닫기.
+// 「신호 X」 = onState { state: "X", at }. 판정하지 않는다 — 누름도 그대로 올리고 그림은 JS가 보낸다. 스스로 하는 것은 둘뿐: ‖에 초침 세우기 · 앱이 앞에 오면 창 닫기.
 
 /// 창 값(Record에서 옮긴 것 — 컨트롤러는 Record를 들고 다니지 않는다)
 struct PipValues {
@@ -47,7 +47,6 @@ struct PipSettings {
   var live = true
   var tb = true
   var prohibit = false
-  var hold: Double = 1000
 
   init() {}
 
@@ -61,7 +60,6 @@ struct PipSettings {
     live = o.live
     tb = o.tb
     prohibit = o.prohibit
-    hold = o.hold
   }
 }
 
@@ -86,8 +84,6 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
   private var audioHeld = false
   private var silentPlayer: AVAudioPlayer?
   private var prohibitAsked = false
-  private var closing: DispatchWorkItem?
-  private var stopping = false
   private let renderer = PipRenderer()
 
   // MARK: JS에서
@@ -192,25 +188,11 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     shownSecond = -1
   }
 
-  /// 우리가 창을 닫는 자리는 여기 하나 — 늘 stop-call을 먼저 남긴다. JS pipRestore가 「restore 앞에 stop-call이 있나」로 직접 돌아온 것과 확대 단추를 가른다
+  /// 우리가 창을 닫는 자리는 여기 하나 — 늘 stop-call을 먼저 남긴다(로그에서 iOS · 사람이 닫은 것과 가른다)
   private func closeNow() {
-    cancelClose()
-    guard let pip, pip.isPictureInPictureActive, !stopping else { return }
+    guard let pip, pip.isPictureInPictureActive else { return }
     signal("stop-call")
     pip.stopPictureInPicture()
-  }
-
-  /// 앱이 앞에 왔다 — hold ms 뒤에 닫는다(REQ-10). 그 전에 창이 닫히기 시작했으면(will-stop · restore → stopping) 닫지 않는다. 확대 단추일 때 iOS가 스스로 · 언제 닫는지는 U-642가 잰다
-  private func closeSoon() {
-    cancelClose()
-    let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.closeNow() } }
-    closing = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + settings.hold / 1000, execute: work)
-  }
-
-  private func cancelClose() {
-    closing?.cancel()
-    closing = nil
   }
 
   private func listen() {
@@ -221,13 +203,9 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     on(UIApplication.didBecomeActiveNotification) { [weak self] in
       guard let self else { return }
       signal("active")
-      closeSoon()
+      closeNow()
     }
-    on(UIApplication.willResignActiveNotification) { [weak self] in
-      guard let self else { return }
-      signal("resign")
-      cancelClose() // 곧바로 다시 나갔다(잠금 · 제어 센터 포함) — 창을 그대로 둔다. 다시 앞에 오면 또 건다
-    }
+    on(UIApplication.willResignActiveNotification) { [weak self] in self?.signal("resign") }
     on(UIApplication.didEnterBackgroundNotification) { [weak self] in
       guard let self else { return }
       signal("background")
@@ -368,7 +346,6 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
 
   func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
     signal("will-start")
-    stopping = false
   }
 
   func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
@@ -376,7 +353,8 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     draw(force: true)
     startTick()
     startSilent()
-    if UIApplication.shared.applicationState == .active { closeSoon() } // 창이 다 뜨기 전에 앱으로 돌아왔다 — active 때 건 예약은 창이 뜨기 전에 지나갔을 수 있다
+    // 창이 다 뜨기 전에 앱으로 돌아왔다 — active 때는 닫을 창이 없었다. 델리게이트 안에서 닫지 않고 한 박자 넘긴다
+    if UIApplication.shared.applicationState == .active { Self.onMain { [weak self] in self?.closeNow() } }
   }
 
   func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
@@ -385,28 +363,18 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
 
   func pictureInPictureControllerWillStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
     signal("will-stop")
-    stopping = true // 이미 닫히는 중 — 여기에 stop-call을 덧붙이면 확대 단추가 「직접 돌아온 것」으로 읽힌다
   }
 
   func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
     signal("stopped")
-    stopping = false
     stopTick()
     stopSilent()
     if !(frame?.running ?? false) { releaseAudio() }
   }
 
-  // 삼킴 · 판정 없음 — 곧바로 completion(true). 돌아가기인지 직접 돌아온 것인지는 JS pipRestore가 앞선 stop-call로 가른다(appState는 로그용)
+  // 되살릴 화면이 없다 — 앱은 나가기 전 화면 그대로다(REQ-27)
   func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
     signal("restore")
-    stopping = true
-    let state: String
-    switch UIApplication.shared.applicationState {
-    case .active: state = "active"
-    case .inactive: state = "inactive"
-    default: state = "background"
-    }
-    module?.sendEvent("onRestore", ["appState": state, "at": Self.nowMs()])
     completionHandler(true)
   }
 

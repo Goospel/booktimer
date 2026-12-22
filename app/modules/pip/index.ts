@@ -27,13 +27,10 @@ export interface NativeOptions {
   live: boolean;
   tb: boolean;
   prohibit: boolean;
-  /** 앱이 앞에 온 뒤 우리가 창을 닫기까지 기다리는 시간(ms) — 그 전에 시스템이 먼저 닫으면 확대 단추로 본다(값은 U-642가 정한다) */
-  hold: number;
 }
 
 /** at = 그 일이 네이티브에서 일어난 시각(ms) */
 export type ToggleEvent = { playing: boolean; at: number };
-export type RestoreEvent = { appState: 'active' | 'inactive' | 'background'; at: number };
 export type StateEvent = { state: string; detail?: string; at: number };
 
 export interface NativePip {
@@ -46,7 +43,6 @@ export interface NativePip {
   /** 말로 쓰기가 소리 세션을 놓은 직후 */
   reassertAudio(): Promise<void>;
   addListener(event: 'onToggle', listener: (e: ToggleEvent) => void): { remove(): void };
-  addListener(event: 'onRestore', listener: (e: RestoreEvent) => void): { remove(): void };
   addListener(event: 'onState', listener: (e: StateEvent) => void): { remove(): void };
 }
 

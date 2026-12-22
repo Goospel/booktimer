@@ -1,17 +1,16 @@
 // PiP 창 값 · 판정(설계 2026-12-20 §5.2). 순수 함수만 — 네이티브(modules/pip)는 그리기 · 시계 · 신호만 하고 판정하지 않는다.
-// 판정 규칙(누름 버리기 · 돌아가기 가르기 · 실험 설정)은 여기만 고치면 된다 — 네이티브 빌드 없이 OTA로.
+// 판정 규칙(누름 버리기 · 실험 설정)은 여기만 고치면 된다 — 네이티브 빌드 없이 OTA로.
 import type { NativeOptions } from '../../modules/pip';
 import type { Dashboard } from '../api/types';
 import { durationLabel } from './format';
 import { nextMidnightOf, SESSION_CAP_MS } from './goalProgress';
-import { noteHref } from './marginSave';
 import type { MeasureMode } from './measureLedger';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface PipFrame {
   mode: MeasureMode;
-  /** 돌아가기 · ▶ 대상(네이티브엔 안 보냄) */
+  /** ▶ 대상(네이티브엔 안 보냄) */
   bookId: number | null;
   /** ▶ 다시 시작에 넘김(네이티브엔 안 보냄) */
   bookTitle: string | null;
@@ -52,8 +51,8 @@ export const PIP_CLOSE_MS = 100;
 export const PIP_PAINT_MS = 50;
 // 잠정 기본값 — 스파이크(U-598 · U-599 · U-602 · U-605 · U-640 · U-641) 뒤 확정한다(설계 §7 게이트). intMs 2분도 잠정(U-605)
 export const PIP_POLICY: PipPolicy = { deferMs: 1500, preMs: 1000, intMs: 120_000, cancel: ['will-stop', 'stopped', 'suspended-on', 'protected-off', 'interrupt-began'] };
-// 잠정 기본값 — 스파이크(U-598 · U-599 · U-603 · U-605 · U-606) 뒤 확정한다. hold 1000은 근거 없는 첫값 — U-642가 정한다
-export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false, hold: 1000 };
+// 잠정 기본값 — 스파이크(U-598 · U-599 · U-603 · U-605 · U-606) 뒤 확정한다.
+export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false };
 
 /** 상태 글 — 확정 판(pipFrame)과 누른 그림(pipPressed)이 같은 글을 쓴다 */
 const FOOTER: Record<MeasureMode, { on: string; off: string }> = {
@@ -167,30 +166,6 @@ export function pipDropReason(at: number, marks: PipMarks, p: PipPolicy): string
   return null;
 }
 
-/**
- * 돌아가기 → 열 주소. 이 창이 뜨기 시작한(will-start) 뒤 우리가 닫으라 했으면(stop-call) 아이콘 · 전환기 · 위젯으로 직접 돌아온 것이라 null
- * — iOS는 우리가 닫아도 restore를 부르고 appState로는 안 갈린다(2026-12-22 실측). 공부는 PR-1에선 앱만 연다
- */
-export function pipRestore(f: PipFrame | null, marks: PipMarks): string | null {
-  if (!f || (marks['stop-call'] ?? 0) > (marks['will-start'] ?? 0)) return null;
-  return f.mode === 'reading' ? noteHref(f.bookId) : null;
-}
-
-/** 맨 위가 여백 화면이면 바꿔 끼운다(쌓지 않는다 — REQ-07) */
-export function restoreNav(href: string | null, pathname: string): { method: 'replace' | 'push'; href: string } | null {
-  if (href === null) return null;
-  return { method: pathname.startsWith('/margin/') ? 'replace' : 'push', href };
-}
-
-/** 증거 로그 — since 이후 신호를 시각 순(같으면 이름 순)으로 쉼표 연결 */
-export function pipOrder(marks: PipMarks, since: number): string {
-  return Object.entries(marks)
-    .filter((e): e is [string, number] => e[1] !== undefined && e[1] >= since)
-    .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .map(([k]) => k)
-    .join(',');
-}
-
 const BOOL_KEYS = ['back', 'mix', 'silent', 'linear', 'live', 'tb', 'prohibit'] as const;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const num = (v: string) => (/^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null);
@@ -219,7 +194,6 @@ export function pipOptions(raw: string | undefined, dev: boolean): { native: Nat
       else if (k === 'defer') policy.deferMs = clamp(n, 0, 15000);
       else if (k === 'pre') policy.preMs = clamp(n, 0, 15000);
       else if (k === 'int') policy.intMs = clamp(n, 0, 3_600_000);
-      else if (k === 'hold') native.hold = clamp(n, 0, 5000);
     }
   }
   return { native, policy };

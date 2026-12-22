@@ -7,12 +7,11 @@ import { capActive, type MeasureMode } from './measureLedger';
 import { TOGGLE_GAP_MS, repeatGate } from './measureShortcut';
 import { type MeasureDeps, startMeasure, stopMeasure } from './measureStart';
 import { confirmedOf, loadDashboard, measureStore } from './measureSync';
-import { PIP_PAINT_MS, PIP_POLICY, PIP_SIGNALS, type PipFrame, type PipMarks, type PipPolicy, type PipSignal, pipDropReason, pipFrame, pipOptions, pipPressed, pipResyncAt, pipRestore, pipToggle } from './pip';
+import { PIP_PAINT_MS, PIP_POLICY, PIP_SIGNALS, type PipFrame, type PipPolicy, type PipSignal, pipDropReason, pipFrame, pipOptions, pipPressed, pipResyncAt, pipToggle } from './pip';
 import { effectiveDashboard } from './visibleDashboard';
 
 let last: PipFrame | null = null; // 참값 창(멈춤 창의 모드 · 책 기억)
 let painted: { at: number; frame: PipFrame } | null = null; // 판정을 기다리는 누름의 그림 — 참값 대신 보인다(REQ-20)
-let opened = -1; // 여백을 이미 연 창(will-start 시각)
 let marks: Partial<Record<PipSignal, number>> = {};
 let policy: PipPolicy = PIP_POLICY;
 let configured = false;
@@ -44,7 +43,6 @@ function push(): void {
 }
 
 export const lastPipFrame = (): PipFrame | null => last;
-export const pipMarks = (): PipMarks => marks;
 
 /** 표면 맞추기 한 판마다(surfaceSync) — 창 값을 다시 정해 네이티브에 넘기고, 자정 · 상한에 다시 맞출 타이머를 건다 */
 export function syncPip(d: Dashboard, now: number, resync: () => void): void {
@@ -55,7 +53,7 @@ export function syncPip(d: Dashboard, now: number, resync: () => void): void {
     policy = o.policy;
     const n = o.native;
     devLog(
-      `[pip] opts back=${+n.back} size=${n.size} alpha=${n.alpha} mix=${+n.mix} silent=${+n.silent} linear=${+n.linear} live=${+n.live} tb=${+n.tb} prohibit=${+n.prohibit} hold=${n.hold} defer=${policy.deferMs} pre=${policy.preMs} int=${policy.intMs} cancel=${policy.cancel.join('+')}`,
+      `[pip] opts back=${+n.back} size=${n.size} alpha=${n.alpha} mix=${+n.mix} silent=${+n.silent} linear=${+n.linear} live=${+n.live} tb=${+n.tb} prohibit=${+n.prohibit} defer=${policy.deferMs} pre=${policy.preMs} int=${policy.intMs} cancel=${policy.cancel.join('+')}`,
     );
     native.configure(n).catch((e) => console.warn('pip', e));
   }
@@ -95,15 +93,6 @@ export function notePipState(e: { state: string; at: number }): void {
   if (!painted || !pipDropReason(painted.at, marks, policy)) return;
   painted = null; // 시스템이 부른 멈춤이었다(✕ · 전화) — 판정 끝을 기다리지 않고 참값으로(REQ-22)
   push();
-}
-
-/** 확대 단추로 돌아왔으면 열 주소 — 창 하나에 한 번(여백이 두 장 열리지 않게 — REQ-07) */
-export function takePipRestore(): string | null {
-  const shown = marks['will-start'] ?? 0;
-  const href = pipRestore(last, marks);
-  if (href === null || opened === shown) return null;
-  opened = shown;
-  return href;
 }
 
 export interface PipToggleDeps {

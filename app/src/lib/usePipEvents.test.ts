@@ -1,9 +1,7 @@
-// PiP 창 사건 배선(설계 2026-12-22 §5.2) — 판정은 pip.test · pipSync.test가 본다. 여기는 훅이 신호 기록과 「창 하나에 한 번」을 실제로 거치는지만.
+// PiP 창 사건 배선(설계 2026-12-22 전화 · 확대 · 그림 §3) — 판정은 pip.test · pipSync.test가 본다. 여기는 훅이 네이티브 신호를 실제로 잇는지만.
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
 // 훅을 그리지 않고 한 번 부른다 — 효과는 곧바로 돈다(이 레포엔 훅 렌더 도구가 없다)
-jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: (f: () => void) => void f(), useRef: (current: unknown) => ({ current }) }));
-const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (h: string) => mockPush(h), replace: jest.fn() }, usePathname: () => '/' }));
+jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: (f: () => void) => void f() }));
 const mockOn: Record<string, (e: object) => void> = {};
 jest.mock('../../modules/pip', () => ({
   native: {
@@ -38,18 +36,10 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('PiP REQ-07 · 사건 배선: 우리가 닫은(stop-call) 창의 restore는 화면을 열지 않고, 확대 단추면 restore가 두 번 와도 여백을 한 장만 연다', () => {
+test('PiP REQ-27 · 사건 배선: 네이티브에서 듣는 것은 누름과 신호뿐이다 — 확대 단추 · 아이콘으로 돌아와도 JS가 화면을 옮길 자리가 없다', () => {
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   syncPip(reading, T, () => undefined);
   usePipEvents();
-  const state = (s: string, at: number) => mockOn.onState({ state: s, at });
-  const restore = (at: number) => mockOn.onRestore({ appState: 'active', at });
-  state('will-start', T);
-  state('stop-call', T + 5000);
-  restore(T + 5020);
-  expect(mockPush.mock.calls).toEqual([]);
-  state('will-start', T + 9000);
-  restore(T + 12_000);
-  restore(T + 12_001);
-  expect(mockPush.mock.calls).toEqual([['/margin/7']]);
+  expect(Object.keys(mockOn).sort()).toEqual(['onState', 'onToggle']);
+  for (const state of ['restore', 'will-stop', 'stopped']) mockOn.onState({ state, at: T });
 });

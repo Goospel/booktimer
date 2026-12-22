@@ -1,7 +1,7 @@
 import ExpoModulesCore
 
 // PiP 창(설계 2026-12-20 §5.3). 네이티브는 측정을 모르고 판정하지 않는다 — 그리기 · 1초 시계 · 시스템 연결만 하고,
-// 누름(onToggle) · 돌아가기(onRestore) · 시스템 신호(onState)를 시각과 함께 올린다. 판정은 JS(app/src/lib/pip.ts · pipSync.ts).
+// 누름(onToggle) · 시스템 신호(onState)를 시각과 함께 올린다. 판정은 JS(app/src/lib/pip.ts · pipSync.ts).
 
 /// JS NativeFrame과 같은 필드
 struct PipFrame: Record {
@@ -27,13 +27,12 @@ struct PipOptions: Record {
   @Field var live: Bool = true
   @Field var tb: Bool = true
   @Field var prohibit: Bool = false
-  @Field var hold: Double = 1000
 }
 
 public final class PipModule: Module {
   public func definition() -> ModuleDefinition {
     Name("Pip")
-    Events("onToggle", "onRestore", "onState")
+    Events("onToggle", "onState")
 
     // reload마다 불린다. Hermes finalizer 스레드일 수 있어 main 홉이 먼저다(키 명령 모듈과 같은 꼴 — 홉 없이 assumeIsolated면 트랩)
     OnDestroy {
