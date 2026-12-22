@@ -160,6 +160,7 @@ powershell -File .claude/scripts/remove-worktree.ps1 ../BookTimer-<task>   # 또
 
 - ⚠️ 정션이 걸린 워크트리를 `git worktree remove`로 직접 지우지 않는다 — 정션을 따라가 메인의 node_modules까지 비운다(T-110). 정리는 위 스크립트로.
 - 워크트리 = **새 브랜치 한 세트**(같은 브랜치를 두 워크트리에 동시 체크아웃 불가). PR 우선 워크플로와 그대로 맞물린다.
+- 워크트리 세션에서 서브에이전트·워크플로에 일을 넘길 때 **파일 경로는 그 워크트리 기준 절대경로**로 준다 — 메인 체크아웃이나 다른 워크트리 경로를 주면 앱의 워크트리 가드가 그 편집을 막아 턴이 헛돈다(세션 신호 `perm_reject/hook.hook` 2026-12-21 보고서: 한 주 52건, 대부분 위임받은 에이전트).
 
 ### 🔁 연속 구현 전용 세션 — 자기 워크트리 삭제 금지·재사용 (필수, 2026-06-30)
 
@@ -340,12 +341,14 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
   로컬 데이터는 손으로 지우지 않는다 — 세션 정리 훅이 꺼진 컨테이너째 지운다(여러 날 이어 보는 시험은 서버를 켜 둔다). 바로 비우려면 서버를 끄고 그 워크트리 루트에서 `docker compose down -v`.
   로컬 DB 조회(허락 불필요)는 그 워크트리 루트에서 `docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -N' <<'SQL'` … `SQL`(heredoc이라 SQL 속 `'$.turns'` 따옴표가 깨지지 않는다).
   기본이 「개발 버전」이다(사용자 지정 2026-12-08): 개발 모드 + 더미 글(`EXPO_PUBLIC_DUMMY_BLOG=1` — 홈에 앱 안 가짜 글을 채워 스크롤 · 탭 바 확인이 되게, 서버에 쓰지 않는다 · `app/src/api/devFixtures.ts`). 더미 글은 개발 모드에서만 켜진다 — 끊김 측정처럼 릴리스 모드(`--no-dev --minify`)가 필요할 때만 그 둘을 붙이고, 그때는 더미 글이 꺼져 실데이터로 본다.
-  **Metro 로그 판정 (2026-12-09~)**: 기기 확인을 시작할 때 앱을 앱 전환기에서 완전히 닫고 다시 열게 한다(또는 Metro 탭에서 `r` — 백그라운드에서 돌아오는 것만으로는 안 찍힌다. 앱이 실릴 때마다 Metro에
-  `[fonts] ok 4/4`가 찍힌다 — `app/src/theme/fontCheck.ts`). 끝나면 터미널 읽기 도구로 Metro 탭을 읽어
-  **마지막 `[fonts] ok 4/4` 뒤** 구간의 ERROR · WARN 머리 줄을 센다 — 0이어야 통과, 있으면 원인을 보고에(`[fonts] missing …`이 찍혀도 보고 대상).
-  같은 구간의 `[api] fail` 줄(개발 빌드의 서버 요청 실패 — LOG라 위 수에 안 든다 · `app/src/api/failLog.ts`)도 세어 줄마다 기대한 실패(일부러 끊은 연결 · 409 낡은 판 등)인지 적는다 — 기대 밖이면 원인을 보고에(통과로 덮지 않는다). `rid=`가 있으면 서버 워크트리에서 `grep -n '<rid>' build/logs/app.log`.
+  **Metro 로그 판정 (2026-12-09~ · 로그 중계 2026-12-21~)**: 기기 확인을 시작할 때 앱을 앱 전환기에서 완전히 닫고 다시 열게 한다(또는 Metro 탭에서 `r` — 백그라운드에서 돌아오는 것만으로는 안 찍힌다. 앱이 실릴 때마다 Metro에
+  `[fonts] ok 4/4`가 찍힌다 — `app/src/theme/fontCheck.ts`). 개발 빌드의 console 줄은 앱이 Metro에 따로 연 소켓(`app/src/lib/devLogRelay.ts`)으로 가서 백그라운드(홈 · 다른 앱 · PiP)를 다녀와도 오고, 줄 끝(여러 줄이면 그 항목 끝)에 실림 안 번호 `#n`이 붙는다.
+  끝나면 앱을 한 번 앞으로 가져와 10초 뒤 터미널 읽기 도구로 Metro 탭을 읽는다 — 앞으로 올 때마다 꼬리 표지 `[devlog] active #k`가 한 줄 온다.
+  판정 구간은 둘이다. **번호 구간** = 마지막 `[fonts] ok 4/4` ~ 그 뒤 마지막 `[devlog] active` — 번호 연속은 여기서 잰다. **세는 구간** = 같은 실림의 `[fonts] ok 4/4` 뒤 보이는 줄 전부(마지막 꼬리 뒤 줄과 10초 기다린 끝까지) — ERROR · WARN 수 · `[api] fail` · 있음 · 없음 판정은 여기서 한다(꼬리는 앞으로 오는 순간 다른 처리보다 먼저 번호를 받아, 그 순간 찍힌 줄은 꼬리 뒤에 온다). 확인을 시작할 때 실린 `[fonts] ok 4/4 #n`이 확인 끝까지 마지막이어야 한다 — 그 뒤 `[fonts] ok`가 또 있으면 「Metro 판정 불가(다시 실림)」로 보고한다(다시 실리면 번호가 1부터 다시 시작해, 그 앞에서 빠진 줄이 구간 밖으로 가려진다). 번호 구간의 번호가 빈 곳 없이 이어져야 한다(같은 번호가 두 번이면 다시 보낸 것 — 하나로 센다 · 번호가 다 있으면 찍힌 순서는 보지 않는다 — 스택이 달린 WARN · ERROR는 Expo가 심볼화를 마친 뒤 찍어 뒤 번호보다 늦게 올 수 있다). 빈 번호가 있거나 꼬리 표지가 안 오면(한 번 더 앞으로 가져와 10초 뒤에도) 「Metro 판정 불가(빈 번호 a~b · 꼬리 없음)」로 보고한다 — 「그 줄이 안 왔다」는 없음 판정은 이 조건을 채운 구간에서만 통과로 적는다.
+  세는 구간의 ERROR · WARN 머리 줄을 센다 — 예상 줄을 빼고 0이어야 통과, 있으면 원인을 보고에(`[fonts] missing …`이 찍혀도 보고 대상). 예상 줄은 둘: 실릴 때마다 한 번 `WARN  Linking found multiple possible URI schemes …`(expo-linking — `_layout.tsx`의 LogBox 숨김은 Metro엔 안 듣는다) · 실림당 많아야 한 번 — `WARN  Disconnected from Metro…` 또는 `WARN  Cannot connect to Metro.`(둘 중 먼저 난 하나 — RN 자체 HMR 소켓이 닫혔다는 알림. 실패로 닫히면 RN이 error를 close보다 먼저 내서 뒤의 문구가 된다. 백그라운드 · Metro 재시작 · 와이파이 끊김. Fast Refresh만 멈추고 판정 줄은 중계로 온다. 기기 화면 위 빨간 띠 「Fast Refresh disconnected」도 같은 것 — 닫기 단추로 닫는다).
+  세는 구간의 `[api] fail` 줄(개발 빌드의 서버 요청 실패 — LOG라 위 수에 안 든다 · `app/src/api/failLog.ts`)도 세어 줄마다 기대한 실패(일부러 끊은 연결 · 409 낡은 판 등)인지 적는다 — 기대 밖이면 원인을 보고에(통과로 덮지 않는다). `rid=`가 있으면 서버 워크트리에서 `grep -n '<rid>' build/logs/app.log`.
   같은 실림의 `[fonts] ok 4/4` 바로 위에 `[api] base http://<IP>:8080`이 있어야 한다. IP가 Metro QR 주소의 IP와 다르거나 `[api] base none`이면 멈춘다(엉뚱한 서버 · 주소 없음).
-  `[fonts] ok 4/4` 줄이 안 보이면(다른 탭 · 앱이 안 붙음 · 밀려남 — 읽을 줄 수를 늘려도) 「Metro 판정 불가」로 보고한다.
+  `[fonts] ok 4/4` 줄이 안 보이면(다른 탭 · 앱이 안 붙음 · 밀려남 — 읽을 줄 수를 늘려도) 「Metro 판정 불가」로 보고한다. 탭에서 밀려났으면 `app/`에서 `npx expo command:events <Metro를 띄운 워크트리 폴더 이름> --filter metro:client_log --since 30m`으로 다시 읽는다(JSONL — `data` 끝 칸이 번호). 시각은 줄 안의 `@` 값(기기 UTC)으로 비교한다 — 중계가 몰아 보낸 줄은 Metro에 늦게 찍힌다.
   서버 쪽은 그 서버 워크트리의 `build/logs/app.log`다.
   `--scheme booktimer-dev`는 빼지 않는다 — 없으면 QR 스킴이 `exp+chaeksaenggeul`이 되는데 TestFlight 앱도 그 스킴을 가져 카메라 QR이 어느 앱을 열지 정해지지 않는다.
   개발 앱이 깔린 기기에서는 내 Metro QR 말고는 앱을 여는 링크·QR을 (스킴과 무관하게 — 「책생글 개발」 · `exp+chaeksaenggeul` · `booktimer-dev` · 구글 역순 스킴 · 카카오 스킴 모두) 열지 않는다 — 개발 클라이언트는 등록된 어느 스킴으로든 `__expo_*` 매개변수가 붙은 링크 하나로 남의 JS를 확인 없이 싣고(expo-dev-menu `ExpoLauncherURL.swift` — 스킴 검사 없음), 그 JS는 기기에 저장된 로그인 토큰 · 초안을 읽을 수 있다(문서 규칙 — 자동 검사 없음 · PR-L 설계 D2).

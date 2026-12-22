@@ -43,7 +43,7 @@ public class BlogBlockService {
         if (type == null) {
             throw new IllegalArgumentException("차단할 대상을 골라 주세요");
         }
-        User author = targets.publicAuthor(viewer, type, targetId)
+        User author = targets.publicAuthor(type, targetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "차단할 대상을 찾을 수 없어요"));
         if (Objects.equals(author.getId(), viewer.getId())) {
             throw new IllegalArgumentException("나를 차단할 수는 없어요");

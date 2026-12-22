@@ -107,7 +107,7 @@ BookTimer는 사용자가 하루에 일정 시간 책을 읽도록 **독려**하
 | **프론트 섬** | Vue 3 + Vite + TypeScript | SSR 셸에 올리는 Vue 섬 번들(`frontend/`) |
 | **토스 미니앱**(운영 종료) | Vite + React 18 + TDS + `@apps-in-toss/web-framework` | 앱인토스 채널 — 서버 `/api/**`만 Bearer로 호출했다. 2026-10-17 동결 → **2027-01-09 운영 종료**, 코드는 레포에서 걷어 냈다 |
 | **네이티브 앱 (개발 중)** | Expo / React Native + EAS | 「책생글」 — iOS 먼저. Sign in with Apple(`/api/app/**`) 뒤 기존 `/api/**`를 Bearer로 호출 |
-| **백엔드** | Spring Boot 4.1.1 (Java 21) | 빌드 툴 Gradle (Groovy DSL) |
+| **백엔드** | Spring Boot 4.1.4 (Java 21) | 빌드 툴 Gradle (Groovy DSL) |
 | **인증** | Spring Security | 아이디+비밀번호 자체 인증 + Google OAuth2/OIDC, 세션 외부화(JDBC). `/api/**`는 Bearer 토큰(Apple 로그인 — 토스 로그인은 미니앱 운영 종료와 함께 걷는다) |
 | **DB / 마이그레이션** | MySQL 8.4 + JPA(Hibernate), **Flyway** | 운영 MySQL, 테스트는 H2 인메모리. 스키마는 Flyway가 단일 소스 |
 | **클라우드** | AWS (Lightsail 단일 서버 — SSM 하이브리드 노드, Route 53, S3, SSM, ECR) | Docker Compose — Caddy(TLS · Let's Encrypt) + app-blue/app-green 무중단 전환 + MySQL 컨테이너, 일일 S3 백업. 2026-08-03 ECS Fargate·ALB·RDS에서 EC2로, 2026-12-04 EC2에서 Lightsail로 이전 |

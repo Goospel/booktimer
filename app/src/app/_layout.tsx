@@ -1,3 +1,4 @@
+import '../lib/devLogBoot'; // 맨 앞 — 아래 import가 찍는 줄([api] base 등)보다 먼저 개발 로그 중계를 켠다(운영 번들엔 없다)
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SplashScreen, Stack } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';

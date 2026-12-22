@@ -20,30 +20,20 @@ public interface BlogCommentRepository extends JpaRepository<BlogComment, Long> 
     @Query("""
             select c from BlogComment c join fetch c.user u
             where c.post.id = :postId and c.sid in :sids
-              and (:all = true or u.id in :authors)
-              and (:viewerId = :hostId
-                   or not exists (select 1 from com.booktimer.block.Block bl
-                                  where (bl.blocker.id = :viewerId and bl.blocked.id = u.id)
-                                     or (bl.blocker.id = u.id and bl.blocked.id = :viewerId)))
+              and not exists (select 1 from com.booktimer.block.Block bl
+                              where (bl.blocker.id = :viewerId and bl.blocked.id = u.id)
+                                 or (bl.blocker.id = u.id and bl.blocked.id = :viewerId))
               and not exists (select 1 from com.booktimer.blog.BlogReport r
                               where r.reporter.id = :viewerId and r.targetType = com.booktimer.blog.BlogReport.Target.COMMENT
                                 and r.targetId = c.id)
             order by c.createdAt desc, c.id desc
             """)
     List<BlogComment> findForSheet(@Param("postId") Long postId, @Param("sids") Collection<String> sids,
-                                   @Param("viewerId") Long viewerId, @Param("all") boolean all,
-                                   @Param("authors") Collection<Long> authors, @Param("hostId") Long hostId, Pageable page);
+                                   @Param("viewerId") Long viewerId, Pageable page);
 
-    /**
-     * 문장 뒤 수(REQ-266) — sid마다 [sid, 수]. 차단 · 신고는 세는 데 반영하지 않는다(J39) · 가린 댓글은 뺀다(B2b) · 모임 글이면 보이는
-     * 글쓴이의 댓글만(공개 글은 {@code all = true} — 모임 설계 REQ-08).
-     */
-    @Query("""
-            select c.sid, count(c) from BlogComment c
-            where c.post.id = :postId and c.hiddenAt is null and (:all = true or c.user.id in :authors)
-            group by c.sid
-            """)
-    List<Object[]> countBySid(@Param("postId") Long postId, @Param("all") boolean all, @Param("authors") Collection<Long> authors);
+    /** 문장 뒤 수(REQ-266) — sid마다 [sid, 수]. 보는 사람과 무관(J39) · 가린 댓글만 뺀다(B2b). */
+    @Query("select c.sid, count(c) from BlogComment c where c.post.id = :postId and c.hiddenAt is null group by c.sid")
+    List<Object[]> countBySid(@Param("postId") Long postId);
 
     /** 「내 글」 새 댓글 수(REQ-298) — 글마다 [postId, 수]: 확인 시각 뒤 남이 단 댓글(글쓴이 자신 · 가린 댓글 제외). */
     @Query("""
@@ -53,17 +43,6 @@ public interface BlogCommentRepository extends JpaRepository<BlogComment, Long> 
             group by p.id
             """)
     List<Object[]> newCounts(@Param("user") User user);
-
-    /** 방의 내 글 새 댓글 수(모임 설계 REQ-29) — {@link #newCounts}에 그 모임 · 보이는 글쓴이만을 더한 사본. */
-    @Query("""
-            select p.id, count(c) from BlogComment c join c.post p
-            where p.user = :user and p.circleId = :circleId and c.user <> :user and c.hiddenAt is null
-              and (:all = true or c.user.id in :authors)
-              and (p.authorSeenCommentsAt is null or c.createdAt > p.authorSeenCommentsAt)
-            group by p.id
-            """)
-    List<Object[]> newCountsInCircle(@Param("user") User user, @Param("circleId") Long circleId, @Param("all") boolean all,
-                                     @Param("authors") Collection<Long> authors);
 
     long countByHideKindAndHiddenAtLessThanEqual(Moderation.Kind kind, java.time.Instant cutoff);
 
