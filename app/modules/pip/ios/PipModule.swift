@@ -27,6 +27,7 @@ struct PipOptions: Record {
   @Field var live: Bool = true
   @Field var tb: Bool = true
   @Field var prohibit: Bool = false
+  @Field var hold: Double = 1000
 }
 
 public final class PipModule: Module {

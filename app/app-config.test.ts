@@ -497,6 +497,12 @@ describe('PiP (설계 2026-12-20)', () => {
       'fillEllipse(in: CGRect(x: 72, y: 283, width: 28, height: 28))',
       'red: 0xF1 / 255, green: 0x83 / 255, blue: 0x36 / 255', // signal — 재는 중 램프에만
       'baseline: 664',
+      // 설계 2026-12-22 — 앱이 앞에 온 뒤 hold(JS 설정) 만큼 기다렸다 닫는다 · ‖면 누른 초에서 초침을 세운다
+      '@Field var hold: Double = 1000',
+      'hold = o.hold',
+      'asyncAfter(deadline: .now() + settings.hold / 1000, execute: work)',
+      'if !playing { stopTick() }',
+      'if pip.isPictureInPictureActive { startTick() }', // JS가 판을 보낼 때마다 다시 돌린다 — 버린 ‖에 세운 초침이 여기서 되살아난다
     ]) {
       expect([lit, src.includes(lit)]).toEqual([lit, true]);
     }
@@ -518,6 +524,37 @@ describe('PiP (설계 2026-12-20)', () => {
     expect(missingSignals(PIP_SIGNALS, src)).toEqual([]);
     // 양성 대조 — 표에 없는 이름은 같은 검사기가 잡는다
     expect(missingSignals([...PIP_SIGNALS, 'no-such-signal'], src)).toEqual(['no-such-signal']);
+  });
+
+  /** 우리가 창을 닫는 자리 수 · 그중 바로 앞줄에 stop-call 신호가 있는 자리 수 — JS pipRestore는 「우리 닫기엔 늘 stop-call이 앞선다」를 믿는다 */
+  const closes = (src: string) => [(src.match(/\.stopPictureInPicture\(\)/g) ?? []).length, (src.match(/signal\("stop-call"\)\n\s*pip\.stopPictureInPicture\(\)/g) ?? []).length];
+
+  test('PiP REQ-10 · 우리가 창을 닫는 자리는 하나이고 stop-call 신호가 바로 앞선다 — 신호 없는 둘째 자리는 잡힌다', () => {
+    expect(closes(swiftSrc())).toEqual([1, 1]);
+    expect(closes(`${swiftSrc()}\n    pip.stopPictureInPicture()`)).toEqual([2, 1]); // 양성 대조
+  });
+
+  /** 그 함수의 첫 줄이 이 코드인가 */
+  const opens = (src: string, fn: string, line: string) => src.includes(`private func ${fn}() {\n    ${line}\n`);
+  /** 그 신호 바로 다음 줄이 이 코드인가 */
+  const after = (src: string, state: string, line: string) => src.split('\n').some((l, i, all) => l.trim() === `signal("${state}")` && (all[i + 1] ?? '').trim().startsWith(line));
+
+  test('PiP REQ-24 · 앱이 앞에 오면(active) 닫기를 예약하고 다시 나가면(resign) 지운다. 창이 다 떴을 때 이미 앱 앞이면 새로 건다', () => {
+    const src = swiftSrc();
+    expect(after(src, 'active', 'closeSoon()')).toBe(true);
+    expect(after(src, 'resign', 'cancelClose()')).toBe(true);
+    // 예약은 늘 하나 — 걸 때 앞 예약을 지우고, 기억해 두어야 지울 수 있다. JS가 null을 보내면(로그아웃) 곧바로 닫는다
+    for (const [fn, line] of [['close', 'closeNow()'], ['closeNow', 'cancelClose()'], ['closeSoon', 'cancelClose()'], ['cancelClose', 'closing?.cancel()']]) {
+      expect([fn, opens(src, fn, line)]).toEqual([fn, true]);
+    }
+    for (const lit of ['applicationState == .active { closeSoon() }', '{ self?.closeNow() }', '    closing = work\n']) expect([lit, src.includes(lit)]).toEqual([lit, true]);
+  });
+
+  test('PiP REQ-07 · 이미 닫히는 창(will-stop · restore ~ stopped)은 우리가 또 닫지 않는다 — active가 그 뒤에 와도 stop-call이 붙지 않는다', () => {
+    const src = swiftSrc();
+    for (const s of ['will-stop', 'restore']) expect([s, after(src, s, 'stopping = true')]).toEqual([s, true]);
+    for (const s of ['will-start', 'stopped']) expect([s, after(src, s, 'stopping = false')]).toEqual([s, true]);
+    expect(src).toContain('guard let pip, pip.isPictureInPictureActive, !stopping else { return }');
   });
 
   test('PiP REQ-16 · 사설 API controlsStyle이 ios/ 소스에 없다 — 심은 줄은 잡힌다', () => {
