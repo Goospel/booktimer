@@ -359,7 +359,7 @@ create index idx_follow_followee on follow (followee_id);
   대칭 선택 근거: 멘탈모델·구현 단순(둘 사이 차단 존재 한 번만 검사)·강한 단절(사용자 확정 2026-06-04).
   - 차단한 사용자를 **검색 결과에서도 숨기기 — 구현 완료 ✅ 2026-06-04 (PR-2)**: `UserSearchService`가 결과를 `existsBetween`로 필터(양방향). 프로필이 대칭 404라 검색에 떠도 못 여는 모순 제거.
 - **신고(report) — 구현 완료 ✅ 2026-06-04 (PR-1)**: 프로필에서 사용자를 신고(사유 스팸/괴롭힘/부적절/기타 + 상세). `report` 테이블(V11),
-  `(reporter, reported)` 유니크로 **쌍당 1건**(중복 신고 스팸 방지·멱등), 자기 신고 금지(도메인 검증). block과 같은 구조(`ReportService`,
+  `(reporter, reported)` 유니크로 **쌍당 1건**(중복 신고 스팸 방지·멱등 — 처리 완료면 미처리로 다시 접수), 자기 신고 금지(도메인 검증). block과 같은 구조(`ReportService`,
   `POST /report` 오픈리다이렉트 방어, 탈퇴 purge에 report 양방향 정리). TDD Red→Green. ※ reason은 enum→STRING, `ReportReason.from()`은
   잘못된 값을 OTHER로 폴백(신고가 막히지 않게).
   - **관리자 신고함 — 구현 완료 ✅ 2026-06-08 (PR #245)**: 처음엔 "저장만"이고 검토 UI가 추후였으나, 운영자가 후속 처리하려면 화면이
@@ -561,7 +561,7 @@ create index ix_story_view_viewer on story_view (viewer_id);
 - **신고 = 기존 Report 재사용**: 뷰어의 신고 버튼 → 기존 신고 모달(작성자를 신고), detail 앞에
   `[스토리#{id}] {원문 발췌 ~200자}`를 자동 첨부(전체 500자 내 절삭). 만료 후에도 행이 보존되므로(§13.6)
   운영자는 관리자 신고함에서 id로 원문 대조 가능. 한계 = `(reporter, reported)` 쌍당 1건 유니크라 같은
-  작성자 재신고 불가 — 기존 사용자 신고와 동일한 기존 제약. 콘텐츠 단위 신고가 필요해지면 별도
+  작성자를 다시 신고해도 새 행은 없다 — 미처리면 그대로, 처리 완료면 새 사유·상세로 미처리에 돌아온다(기존 사용자 신고와 동일). 콘텐츠 단위 신고가 필요해지면 별도
   `story_report` CREATE-only 테이블로 후속(기존 유니크 재정의는 MySQL/H2 DROP 구문 갈림 함정 — V26 주석 참조).
 - **차단**: 차단 시 팔로우 양방향 해제(기존 동작) → 피드에서 자동 소멸. `of/{loginId}`·열람자 목록도 `existsBetween` 게이트.
 - **레이트리밋**: `RateLimitAction.STORY_CREATE(10, Duration.ofHours(1))`. 초과 시 **안내 응답**(무음 드롭 아님 —
