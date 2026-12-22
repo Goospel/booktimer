@@ -2,7 +2,7 @@
 // 바이너리에 모듈이 없으면(jest · 1.3.5 이전 바이너리) null — 쓰는 쪽(pipSync)이 아무것도 안 한다(REQ-17).
 import { requireOptionalNativeModule } from 'expo';
 
-/** 네이티브가 그리는 창 값 — 시계 = baseSeconds + max(0, floor((min(지금, capMs) − originMs) / 1000)) */
+/** 네이티브가 그리는 창 값 — 큰 시계 = 이번 측정(startMs부터), 「오늘 N분」 · 막대 = baseSeconds + originMs부터. 둘 다 capMs에서 멈춘다 */
 export interface NativeFrame {
   mode: 'reading' | 'study';
   title: string;
@@ -10,6 +10,7 @@ export interface NativeFrame {
   /** 오른쪽 목표 글(JS가 조립 — 비면 안 그린다) */
   goalLabel: string;
   running: boolean;
+  startMs: number;
   baseSeconds: number;
   originMs: number;
   capMs: number;

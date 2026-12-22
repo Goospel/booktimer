@@ -30,6 +30,7 @@ const toNative = (f: PipFrame): NativeFrame => ({
   footer: f.footer,
   goalLabel: f.goalLabel,
   running: f.running,
+  startMs: f.startMs,
   baseSeconds: f.baseSeconds,
   originMs: f.originMs,
   capMs: f.capMs,
@@ -59,7 +60,7 @@ export function syncPip(d: Dashboard, now: number, resync: () => void): void {
   }
   last = pipFrame(d, now, last);
   // 신뢰 경계 — Swift Int(Double)는 NaN · 무한대에서 앱을 죽인다. 깨진 판은 버리고 창을 닫는다
-  if (last && ![last.baseSeconds, last.originMs, last.capMs, last.goalSeconds].every(Number.isFinite)) last = null;
+  if (last && ![last.startMs, last.baseSeconds, last.originMs, last.capMs, last.goalSeconds].every(Number.isFinite)) last = null;
   push();
   if (timer) clearTimeout(timer);
   timer = null;

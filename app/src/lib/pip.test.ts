@@ -10,6 +10,7 @@ import {
   pipOptions,
   pipPressed,
   pipResyncAt,
+  pipClock,
   pipSeconds,
   pipShown,
   pipToggle,
@@ -214,6 +215,7 @@ describe('성공', () => {
       footer: '읽는 중',
       goalLabel: '목표 1시간',
       running: true,
+      startMs: start,
       baseSeconds: 600,
       originMs: start,
       capMs: midnight,
@@ -261,6 +263,39 @@ describe('성공', () => {
     }
   });
 
+  test('PiP REQ-30 · 큰 시계는 이번에 읽은 시간이다 — 오늘 앞서 읽은 몫이 있어도 시작 시각부터(어제 시작했으면 어제부터), 「오늘 N분」 · 목표는 오늘 합계 그대로', () => {
+    const f = pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 2400 }), NOW, null)!;
+    expect([pipClock(f, NOW), pipSeconds(f, NOW), f.goalLabel]).toEqual([1800, 2400, '목표 채움']);
+    expect(pipClock(f, at(21) - 5000)).toBe(0); // 기기 시계가 시작보다 이르면 0
+    const y = pipFrame(dash({ reading: iso(todayStart - 30 * 60_000 - 400) }), todayStart + 600_000, null)!;
+    expect([pipClock(y, todayStart + 600_000), pipSeconds(y, todayStart + 600_000)]).toEqual([40 * 60, 600]);
+    const long = pipFrame(dash({ reading: iso(at(10)) }), at(20), null)!;
+    expect(pipClock(long, at(20))).toBe(6 * 3600); // 상한
+  });
+
+  test('PiP REQ-30 · 멈추면 큰 시계는 멈춘 자리에 굳고(다시 맞춰도 · 자정을 넘겨도 · 상한을 넘겨도 그대로) ▶는 0부터 — 오늘 합계는 이어진다', () => {
+    const r = pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), NOW, null)!;
+    const off = pipPressed(r, false, NOW + 400);
+    expect([pipClock(off, NOW + 400), pipClock(off, midnight + H)]).toEqual([1800, 1800]);
+    const again = pipFrame(dash({ read: 2400, goal: 3600 }), NOW + 60_000, off)!;
+    expect([pipClock(again, NOW + 90_000), pipSeconds(again, NOW + 90_000)]).toEqual([1800, 2400]);
+    const nextDay = pipFrame(dash({ read: 0, goal: 3600 }), midnight + 1000, again)!;
+    expect([pipClock(nextDay, midnight + 1000), pipSeconds(nextDay, midnight + 1000)]).toEqual([1800, 0]);
+    const on = pipPressed(again, true, NOW + 120_000);
+    expect([pipClock(on, NOW + 125_000), pipSeconds(on, NOW + 125_000)]).toEqual([5, 2405]);
+    const capped = pipPressed(pipFrame(dash({ reading: iso(at(10)) }), at(12), null)!, false, at(20)); // 6시간을 넘겨 누른 ‖
+    expect([pipClock(capped, at(20)), pipSeconds(capped, at(20))]).toEqual([6 * 3600, 6 * 3600]);
+  });
+
+  test('PiP REQ-30 · 자정 전의 창을 자정 뒤에 멈춰도 큰 시계는 자정에서 잘리지 않는다(잠든 앱은 자정에 다시 맞추지 못한다) — 상한은 6시간', () => {
+    const f = pipFrame(dash({ reading: iso(at(23, 30)), read: 600 }), at(23, 40), null)!; // cap = 자정
+    const off = pipPressed(f, false, midnight + 20 * 60_000);
+    expect(pipClock(off, midnight + H)).toBe(50 * 60);
+    expect(pipClock(pipFrame(dash({ read: 0 }), midnight + H, off)!, midnight + 2 * H)).toBe(50 * 60); // 다시 맞춰도
+    const slept = pipFrame(dash({ read: 4 * 3600 }), midnight + 7 * H, pipFrame(dash({ reading: iso(at(22)) }), at(22, 1), null))!; // 아침에 처음 맞춘 판
+    expect([pipClock(slept, midnight + 8 * H), pipSeconds(slept, midnight + 8 * H)]).toEqual([6 * 3600, 4 * 3600]);
+  });
+
   test('PiP REQ-04 · 공부 측정 중이면 제목 없이 base 0 · origin 시작 · cap 시작 + 6시간 · goal 0 · 「공부 중」', () => {
     const start = at(20);
     expect(pipFrame(dash({ study: iso(start), read: 999, goal: 3600 }), NOW, null)).toEqual({
@@ -271,6 +306,7 @@ describe('성공', () => {
       footer: '공부 중',
       goalLabel: '',
       running: true,
+      startMs: start,
       baseSeconds: 0,
       originMs: start,
       capMs: start + SESSION_CAP_MS,
@@ -314,20 +350,20 @@ describe('성공', () => {
     const r = pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), NOW, null)!;
     const rOff = pipPressed(r, false, NOW + 400);
     expect(rOff).toEqual({ ...r, footer: '멈춤', running: false, baseSeconds: 600 + 1800, originMs: NOW + 400, capMs: NOW + 400 });
-    expect(pipPressed(rOff, true, NOW + 9000)).toEqual({ ...r, baseSeconds: 2400, originMs: NOW + 9000, capMs: midnight }); // 21:30 + 6시간 > 자정
+    expect(pipPressed(rOff, true, NOW + 9000)).toEqual({ ...r, startMs: NOW + 9000, baseSeconds: 2400, originMs: NOW + 9000, capMs: midnight }); // 21:30 + 6시간 > 자정
     const s = pipFrame(dash({ study: iso(at(10)) }), at(12), null)!;
     const sOff = pipPressed(s, false, at(20)); // 6시간 상한을 넘긴 공부
     expect([sOff.footer, sOff.running, sOff.baseSeconds]).toEqual(['멈춤', false, 6 * 3600]);
-    expect(pipPressed(sOff, true, NOW)).toEqual({ ...s, baseSeconds: 0, originMs: NOW, capMs: NOW + SESSION_CAP_MS });
+    expect(pipPressed(sOff, true, NOW)).toEqual({ ...s, startMs: NOW, baseSeconds: 0, originMs: NOW, capMs: NOW + SESSION_CAP_MS });
   });
 
   test('PiP REQ-21 · 누른 그림은 판정 뒤 확정 판과 글 · 단추 · 시계가 같다(독서 · 공부 × ‖ · ▶) — 바뀌는 순간 깜빡이거나 시계가 되돌아가지 않는다', () => {
-    const look = (f: PipFrame, t: number) => [f.footer, f.goalLabel, f.running, pipSeconds(f, t)];
+    const look = (f: PipFrame, t: number) => [f.footer, f.goalLabel, f.running, pipSeconds(f, t), pipClock(f, t)];
     const press = NOW + 180;
     const seen = press + 2000; // 확정 판이 그려지는 때
     const r = pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), NOW, null)!;
     const rOff = pipPressed(r, false, press);
-    expect(look(rOff, seen)).toEqual(look(pipFrame(dash({ read: 600 + 1800, goal: 3600 }), seen, r)!, seen));
+    expect(look(rOff, seen)).toEqual(look(pipFrame(dash({ read: 600 + 1800, goal: 3600 }), seen, rOff)!, seen));
     const rOn = pipPressed(rOff, true, press);
     expect(look(rOn, seen)).toEqual(look(pipFrame(dash({ reading: iso(press), read: 2400, goal: 3600 }), seen, rOff)!, seen));
     const s = pipFrame(dash({ study: iso(at(21)) }), NOW, null)!;

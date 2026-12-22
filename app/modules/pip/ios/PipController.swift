@@ -14,6 +14,7 @@ struct PipValues {
   let footer: String
   let goalLabel: String
   let running: Bool
+  let startMs: Double
   let baseSeconds: Double
   let originMs: Double
   let capMs: Double
@@ -25,13 +26,19 @@ struct PipValues {
     footer = f.footer
     goalLabel = f.goalLabel
     running = f.running
+    startMs = f.startMs
     baseSeconds = f.baseSeconds
     originMs = f.originMs
     capMs = f.capMs
     goalSeconds = f.goalSeconds
   }
 
-  /// JS pipSeconds와 같은 셈 — base + max(0, floor((min(t, cap) − origin) / 1000))
+  /// 큰 시계 = 이번 측정 시간(REQ-30). JS pipClock과 같은 셈
+  func clock(at t: Double) -> Int {
+    max(0, Int(((min(t, capMs) - startMs) / 1000).rounded(.down)))
+  }
+
+  /// 오늘 합계 — 「오늘 N분」 · 막대. JS pipSeconds와 같은 셈 — base + max(0, floor((min(t, cap) − origin) / 1000))
   func seconds(at t: Double) -> Int {
     Int(baseSeconds) + max(0, Int(((min(t, capMs) - originMs) / 1000).rounded(.down)))
   }
@@ -102,8 +109,8 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
   func update(_ f: PipValues?, module: PipModule) {
     self.module = module
     // 신뢰 경계 — Int(Double)는 NaN · 무한대 · 범위 밖에서 앱을 죽인다(JS도 거르지만 한 번 더). 깨진 판은 닫는다
-    guard let f, [f.baseSeconds, f.originMs, f.capMs, f.goalSeconds].allSatisfy(\.isFinite),
-          abs(f.baseSeconds) < 1e12, abs(f.originMs) < 1e15, abs(f.capMs) < 1e15 else {
+    guard let f, [f.startMs, f.baseSeconds, f.originMs, f.capMs, f.goalSeconds].allSatisfy(\.isFinite),
+          abs(f.startMs) < 1e15, abs(f.baseSeconds) < 1e12, abs(f.originMs) < 1e15, abs(f.capMs) < 1e15 else {
       close()
       return
     }
@@ -326,21 +333,22 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
 
   private func draw(force: Bool) {
     guard let f = frame, let display else { return }
-    let s = f.seconds(at: Self.nowMs())
+    let now = Self.nowMs()
+    let s = f.clock(at: now)
     if !force && s == shownSecond { return }
     shownSecond = s
-    guard let buffer = renderer.render(f, seconds: s) else { return }
+    guard let buffer = renderer.render(f, clock: s, today: f.seconds(at: now)) else { return }
     let r = display.sampleBufferRenderer
     if r.status == .failed || r.requiresFlushToResumeDecoding { r.flush() }
     r.enqueue(buffer)
   }
 
-  /// 원점 기준 다음 초 경계 + 15ms에 한 번(secondTickDelay와 같은 규칙) — 매 틱 벽시계로 다시 셈한다(useSecondTick과 같은 꼴).
+  /// 측정 시작 기준 다음 초 경계 + 15ms에 한 번(secondTickDelay와 같은 규칙) — 매 틱 벽시계로 다시 셈한다(useSecondTick과 같은 꼴).
   /// 고정 1초 반복은 첫 마감이 경계 직전이면 매초 한 박자 늦게 그리고, 잠든 뒤 단조 시계와 벽시계가 어긋난다(리뷰 #1524). 흐르는 창이 떠 있을 때만
   private func startTick() {
     stopTick()
     guard let f = frame, f.running, pip?.isPictureInPictureActive == true else { return }
-    let elapsed = Self.nowMs() - f.originMs
+    let elapsed = Self.nowMs() - f.startMs
     let delay = 1000 - ((elapsed.truncatingRemainder(dividingBy: 1000)) + 1000).truncatingRemainder(dividingBy: 1000)
     let t = DispatchSource.makeTimerSource(queue: .main)
     t.schedule(deadline: .now() + .milliseconds(Int(delay.rounded(.up)) + 15))

@@ -10,6 +10,7 @@ struct PipFrame: Record {
   @Field var footer: String = ""
   @Field var goalLabel: String = ""
   @Field var running: Bool = false
+  @Field var startMs: Double = 0
   @Field var baseSeconds: Double = 0
   @Field var originMs: Double = 0
   @Field var capMs: Double = 0

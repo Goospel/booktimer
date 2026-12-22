@@ -17,7 +17,7 @@ final class PipRenderer {
   private let signal = UIColor(red: 0xC2 / 255, green: 0x56 / 255, blue: 0x00 / 255, alpha: 1)
   private let lampOff = UIColor(red: 0x8C / 255, green: 0x91 / 255, blue: 0x96 / 255, alpha: 1)
 
-  func render(_ f: PipValues, seconds: Int) -> CMSampleBuffer? {
+  func render(_ f: PipValues, clock: Int, today: Int) -> CMSampleBuffer? {
     guard let pixel = makePixelBuffer() else { return nil }
     CVPixelBufferLockBaseAddress(pixel, [])
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -37,18 +37,18 @@ final class PipRenderer {
     ctx.translateBy(x: 0, y: CGFloat(side))
     ctx.scaleBy(x: 6, y: -6)
     UIGraphicsPushContext(ctx)
-    paint(f, seconds: seconds, ctx: ctx)
+    paint(f, clock: clock, today: today, ctx: ctx)
     UIGraphicsPopContext()
     CVPixelBufferUnlockBaseAddress(pixel, [])
     return sample(pixel)
   }
 
   /// 왼쪽 위 원점(위에서 뒤집어 둠) · 좌우 13~175 · y는 기준선 — 자리 표는 설계 §5
-  private func paint(_ f: PipValues, seconds: Int, ctx: CGContext) {
+  private func paint(_ f: PipValues, clock: Int, today: Int, ctx: CGContext) {
     ctx.setFillColor(bg.cgColor)
     ctx.fill(CGRect(x: 0, y: 0, width: 188, height: 188))
     // 시계 — 1시간부터는 자리가 늘어 32pt(폭 134 · 10시간부터 154). 고정폭이라 초마다 흔들리지 않는다. 멈추면 mark
-    drawLine(Self.clock(seconds), Self.font("IBMPlexMono-Medm", seconds < 3600 ? 36 : 32, .medium, mono: true), f.running ? ink : mark, baseline: 58)
+    drawLine(Self.clock(clock), Self.font("IBMPlexMono-Medm", clock < 3600 ? 36 : 32, .medium, mono: true), f.running ? ink : mark, baseline: 58)
     if !f.title.isEmpty { drawLine(f.title, Self.sans(15), ink, baseline: 85) }
     // 상태 = 점(6) + 틈(5) + 글을 한 묶음으로 가운데 — 그래서 글은 5.5 오른쪽. 제목이 없으면(공부) 제목 자리로 올린다
     let y: CGFloat = f.title.isEmpty ? 85 : 106
@@ -57,18 +57,18 @@ final class PipRenderer {
     ctx.fillEllipse(in: CGRect(x: 88.5 - half, y: y - 7.3, width: 6, height: 6))
     drawLine(f.footer, Self.sans(12), text2, baseline: y, shift: 5.5)
     guard f.mode == "reading" else { return }
-    let today = "오늘 \(Self.duration(seconds))"
+    let todayText = "오늘 \(Self.duration(today))"
     guard f.goalSeconds > 0 else {
-      drawLine(today, Self.sans(11), text2, baseline: 154)
+      drawLine(todayText, Self.sans(11), text2, baseline: 154)
       return
     }
     // 목표 눈금 — 7pt마다 1pt 눈금 24개 위에 읽은 만큼 채운다
     ctx.setFillColor(mark.cgColor)
     for k in 0..<24 { ctx.fill(CGRect(x: 13 + 7 * k, y: 128, width: 1, height: 10)) }
     ctx.setFillColor(ink.cgColor)
-    let ratio: CGFloat = min(1, CGFloat(seconds) / CGFloat(f.goalSeconds))
+    let ratio: CGFloat = min(1, CGFloat(today) / CGFloat(f.goalSeconds))
     ctx.fill(CGRect(x: 13, y: 128, width: 162 * ratio, height: 10))
-    drawLine(today, Self.sans(11), text2, baseline: 154, align: .left)
+    drawLine(todayText, Self.sans(11), text2, baseline: 154, align: .left)
     drawLine(f.goalLabel, Self.sans(11), text2, baseline: 154, align: .right)
   }
 

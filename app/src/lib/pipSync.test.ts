@@ -71,6 +71,7 @@ const readingFrame = (start = T - 60_000): PipFrame => ({
   footer: '읽는 중',
   goalLabel: '',
   running: true,
+  startMs: start,
   baseSeconds: 600,
   originMs: start,
   capMs: start + 6 * 3600_000,
@@ -163,6 +164,7 @@ test('PiP REQ-01 · syncPip은 처음 한 번만 configure(네이티브 설정�
     footer: '읽는 중',
     goalLabel: '목표 1시간',
     running: true,
+    startMs: start,
     baseSeconds: 600,
     originMs: start,
     capMs: midnight,
@@ -409,11 +411,12 @@ function gated() {
 const tick = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
-type Sent = { footer: string; running: boolean; baseSeconds: number; originMs: number; capMs: number } | null;
+type Sent = { footer: string; running: boolean; startMs: number; baseSeconds: number; originMs: number; capMs: number } | null;
 const sent = (): Sent[] => mockNative!.update.mock.calls.map((c) => c[0] as Sent);
 const lastSent = () => sent().at(-1)!;
-/** 네이티브가 t에 보일 시계 — Swift PipValues.seconds와 같은 셈 */
-const clock = (f: NonNullable<Sent>, t: number) => f.baseSeconds + Math.max(0, Math.floor((Math.min(t, f.capMs) - f.originMs) / 1000));
+/** 네이티브가 t에 보일 큰 시계(이번 측정) · 오늘 합계 — Swift PipValues.clock · seconds와 같은 셈 */
+const clock = (f: NonNullable<Sent>, t: number) => Math.max(0, Math.floor((Math.min(t, f.capMs) - f.startMs) / 1000));
+const today = (f: NonNullable<Sent>, t: number) => f.baseSeconds + Math.max(0, Math.floor((Math.min(t, f.capMs) - f.originMs) / 1000));
 
 test('PiP REQ-20 · ‖를 누르면 판정(1.5초)을 기다리지 않고 멈춘 그림을 보낸다 — 참값(last)과 원장은 판정 뒤에 바뀐다', async () => {
   const m = fresh();
@@ -428,7 +431,7 @@ test('PiP REQ-20 · ‖를 누르면 판정(1.5초)을 기다리지 않고 멈�
   release();
   expect(await job).toBe('stop ok');
   expect([m.lastPipFrame()!.running, measureStore.get()!.ledger.done.length]).toEqual([false, 1]);
-  expect([lastSent()!.running, clock(lastSent()!, T + 1600)]).toEqual([false, 660]); // 확정 판도 같은 시계
+  expect([lastSent()!.running, clock(lastSent()!, T + 1600), today(lastSent()!, T + 1600)]).toEqual([false, 60, 660]); // 확정 판도 같은 시계
 });
 
 test('PiP REQ-21 · 판정을 기다리는 동안 다른 판(syncPip)이 와도 누른 그림을 덮지 않는다', async () => {
@@ -439,7 +442,7 @@ test('PiP REQ-21 · 판정을 기다리는 동안 다른 판(syncPip)이 와도 
   const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => syncFromStore(m, T + 1600), now: now0, wait, run: async () => ({}) });
   await tick();
   syncFromStore(m, T + 700); // 1초 갔을 참값 판이 끼어든다
-  expect([lastSent()!.running, clock(lastSent()!, T + 700)]).toEqual([false, 660]);
+  expect([lastSent()!.running, clock(lastSent()!, T + 700), today(lastSent()!, T + 700)]).toEqual([false, 60, 660]);
   release();
   await job;
 });
@@ -549,7 +552,23 @@ test('PiP REQ-20 · ‖ 뒤 0.7초 넘어 ▶면 곧바로 흐르는 그림 — 
   expect(await second).toBe('start ok');
   expect(measureStore.get()!.ledger.done).toEqual([expect.objectContaining({ endedAt: iso(T) })]);
   expect(measureStore.get()!.ledger.active).toEqual(expect.objectContaining({ mode: 'reading', startedAt: iso(at2), bookId: 7 }));
-  expect([lastSent()!.running, clock(lastSent()!, at2 + 1500)]).toEqual([true, 661]);
+  expect([lastSent()!.running, clock(lastSent()!, at2 + 1500), today(lastSent()!, at2 + 1500)]).toEqual([true, 1, 661]);
+});
+
+test('PiP REQ-30 · 독서 ‖의 확정 판은 큰 시계가 누른 시각의 이번 시간이다 — 미룸 동안 끼어든 판이 먼저 굳혀도 튀지 않고 오늘 합계도 그대로', async () => {
+  const m = fresh();
+  await openWith(readingLedger(T - 60_000));
+  syncFromStore(m, T - 500);
+  const { wait, release } = gated();
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => syncFromStore(m, T + 5000), now: now0, wait, run: async (a, f, at) => {
+    const r = await m.runPipToggle(a, f, at, deps());
+    syncFromStore(m, T + 3000); // 측정이 끝난 값으로 먼저 온 판
+    return r;
+  } });
+  await tick();
+  release();
+  expect(await job).toBe('stop ok');
+  expect([lastSent()!.running, clock(lastSent()!, T + 9000), today(lastSent()!, T + 9000)]).toEqual([false, 60, 660]);
 });
 
 test('PiP REQ-21 · 공부 ‖의 확정 판은 누른 시각의 시간이다 — 미룸 동안 끼어든 판이 먼저 굳혀도 튀지 않는다', async () => {

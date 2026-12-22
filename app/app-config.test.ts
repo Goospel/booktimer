@@ -580,6 +580,24 @@ describe('PiP (설계 2026-12-20)', () => {
     expect(src).toMatch(/CMTimebaseSetRate\(tb, rate: f\.running \? 1 : 0\) \}\n\s*pip\.invalidatePlaybackState\(\)/);
   });
 
+  test('PiP REQ-30 · 큰 시계는 이번 측정(startMs), 「오늘 N분」 · 눈금 막대는 오늘 합계로 그린다 — JS가 보내는 창 값 이름은 모두 Swift @Field에 있다(빠지면 조용히 기본값이 된다)', () => {
+    const src = swiftSrc();
+    for (const lit of [
+      'max(0, Int(((min(t, capMs) - startMs) / 1000).rounded(.down)))',
+      'renderer.render(f, clock: s, today: f.seconds(at: now))',
+      'drawLine(Self.clock(clock), ',
+      '"오늘 \\(Self.duration(today))"',
+      'CGFloat(today) / CGFloat(f.goalSeconds)',
+      'let elapsed = Self.nowMs() - f.startMs', // 초침은 큰 시계의 초 경계에 — 어제 시작한 측정은 오늘 0시와 초가 어긋난다
+    ]) {
+      expect([lit, src.includes(lit)]).toEqual([lit, true]);
+    }
+    const names = (block: string | undefined, re: RegExp) => [...(block ?? '').matchAll(re)].map((m) => m[1]).sort();
+    const js = names(/interface NativeFrame \{([\s\S]*?)\n\}/.exec(readFileSync(join(dir, 'index.ts'), 'utf8'))?.[1], /^ {2}(\w+):/gm);
+    expect(js).toContain('startMs');
+    expect(names(/struct PipFrame: Record \{([\s\S]*?)\n\}/.exec(src)?.[1], /@Field var (\w+):/g)).toEqual(js);
+  });
+
   test('PiP REQ-16 · 사설 API controlsStyle이 ios/ 소스에 없다 — 심은 줄은 잡힌다', () => {
     expect(privateApi(swiftSrc())).toBe(0);
     expect(privateApi('controller.setValue(1, forKey: "controlsStyle")')).toBe(1); // 양성 대조

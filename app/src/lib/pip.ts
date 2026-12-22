@@ -21,7 +21,9 @@ export interface PipFrame {
   /** 오른쪽 아래 목표 글 — 「목표 30분」 · 채웠으면 「목표 채움」 · 목표 없음 · 공부면 '' */
   goalLabel: string;
   running: boolean;
-  /** 시계 = base + max(0, floor((min(t, cap) − origin) / 1000)) */
+  /** 이번 측정의 시작 — 큰 시계 = max(0, floor((min(t, cap) − start) / 1000))(REQ-30 — 홈 시계와 같은 수) */
+  startMs: number;
+  /** 오늘 합계(「오늘 N분」 · 막대) = base + max(0, floor((min(t, cap) − origin) / 1000)) */
   baseSeconds: number;
   originMs: number;
   capMs: number;
@@ -82,6 +84,7 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
       footer: FOOTER.reading.on,
       goalLabel: '',
       running: true,
+      startMs: reading,
       baseSeconds: d.todayReadSeconds,
       originMs: Math.max(reading, midnight - DAY_MS),
       capMs: Math.min(reading + SESSION_CAP_MS, midnight),
@@ -99,6 +102,7 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
       footer: FOOTER.study.on,
       goalLabel: '',
       running: true,
+      startMs: study,
       baseSeconds: 0,
       originMs: study,
       capMs: study + SESSION_CAP_MS,
@@ -107,7 +111,7 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
   }
   if (!last) return null;
   const off = pipPressed(last, false, now);
-  // shortcut: 웹 · 앱에서 멈춘 공부의 굳힌 값은 멈춤을 안 「판」의 시각으로 센다 — 창 ‖는 pipSync가 누른 시각으로 먼저 굳힌다
+  // shortcut: 웹 · 앱에서 멈춘 측정의 굳힌 큰 시계는 멈춤을 안 「판」의 시각으로 센다 — 창 ‖는 pipSync가 누른 시각으로 먼저 굳힌다
   if (last.mode === 'study') return off;
   const goal = d.todayGoalSeconds;
   return { ...off, goalLabel: goalLabel(goal, d.todayReadSeconds), baseSeconds: d.todayReadSeconds, goalSeconds: goal };
@@ -115,13 +119,19 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
 
 /** 누른 뒤의 창 — 판정을 기다리지 않고 먼저 그릴 그림(REQ-20). 확정 판과 글 · 단추 · 시계가 같아야 깜빡이지 않는다(REQ-21) */
 export function pipPressed(f: PipFrame, playing: boolean, at: number): PipFrame {
-  if (!playing) return { ...f, footer: FOOTER[f.mode].off, running: false, baseSeconds: pipSeconds(f, at), originMs: at, capMs: at };
+  // 큰 시계의 끝 = 멈춘 시각(많아야 6시간) — 독서 cap의 자정은 오늘 합계만 자른다. 이미 멈춘 창은 그 자리 그대로
+  if (!playing) return { ...f, footer: FOOTER[f.mode].off, running: false, baseSeconds: pipSeconds(f, at), originMs: at, capMs: f.running ? Math.min(at, f.startMs + SESSION_CAP_MS) : f.capMs };
   const cap = at + SESSION_CAP_MS;
-  const on = { ...f, footer: FOOTER[f.mode].on, running: true, originMs: at };
+  const on = { ...f, footer: FOOTER[f.mode].on, running: true, startMs: at, originMs: at };
   return f.mode === 'study' ? { ...on, baseSeconds: 0, capMs: cap } : { ...on, capMs: Math.min(cap, nextMidnightOf(at)) };
 }
 
-/** 창 시계(초) — Swift PipValues.seconds와 같은 셈 */
+/** 큰 시계(초) = 이번에 읽은 시간 — Swift PipValues.clock과 같은 셈 */
+export function pipClock(f: PipFrame, t: number): number {
+  return Math.max(0, Math.floor((Math.min(t, f.capMs) - f.startMs) / 1000));
+}
+
+/** 오늘 합계(초 — 공부는 이번 시간) — Swift PipValues.seconds와 같은 셈 */
 export function pipSeconds(f: PipFrame, t: number): number {
   return f.baseSeconds + Math.max(0, Math.floor((Math.min(t, f.capMs) - f.originMs) / 1000));
 }
