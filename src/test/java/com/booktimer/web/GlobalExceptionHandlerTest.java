@@ -149,4 +149,48 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/this-path-does-not-exist.xyz").with(user("ghost@booktimer.com")))
                 .andExpect(status().isNotFound());
     }
+
+    // ── 5xx 상태 예외는 운영에서 보이게 WARN (REQ-607) ──────────────────────────────────
+
+    private static void handleStatus(org.springframework.http.HttpStatus status, String reason) {
+        new GlobalExceptionHandler().handleStatusException(
+                new org.springframework.web.server.ResponseStatusException(status, reason),
+                new org.springframework.ui.ExtendedModelMap(), new org.springframework.mock.web.MockHttpServletResponse());
+    }
+
+    private static java.util.List<String> lines(CapturedOutput output, String needle) {
+        return output.getAll().lines().filter(l -> l.contains(needle)).toList();
+    }
+
+    @Test
+    @DisplayName("REQ-607 · 5xx 상태 예외는 WARN으로 사유를 남긴다")
+    void status5xx_warnsWithReason(CapturedOutput output) {
+        handleStatus(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있어요");
+
+        assertThat(lines(output, "상태 예외 503")).singleElement().satisfies(line -> assertThat(line)
+                .contains("WARN")
+                .contains("cause=ResponseStatusException")
+                .contains("reason=AI 기능이 꺼져 있어요"));
+    }
+
+    @Test
+    @DisplayName("REQ-607 · 4xx는 WARN을 남기지 않는다(같은 캡처의 5xx는 남는다)")
+    void status4xx_noWarn(CapturedOutput output) {
+        handleStatus(org.springframework.http.HttpStatus.NOT_FOUND, "없는 책");
+        handleStatus(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, null);
+
+        // WARN 줄 꼴(「상태 예외 <코드> —」)로 찾는다 — 줄 전체에 「404」를 걸면 프로세스 번호(예: 5404)에 걸려 가끔 빨개진다.
+        assertThat(lines(output, "상태 예외 404")).isEmpty();
+        assertThat(lines(output, "상태 예외 503")).singleElement().satisfies(line -> assertThat(line)
+                .contains("WARN")
+                .contains("reason=-")); // 사유 null → -
+    }
+
+    @Test
+    @DisplayName("REQ-607 · 경계 — 500도 WARN이다")
+    void status500_warns(CapturedOutput output) {
+        handleStatus(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "boundary");
+
+        assertThat(lines(output, "상태 예외 500")).singleElement().satisfies(line -> assertThat(line).contains("WARN"));
+    }
 }

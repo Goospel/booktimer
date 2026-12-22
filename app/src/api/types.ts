@@ -232,6 +232,8 @@ export interface Round {
   focus: string | null;
   bodyChars: number;
   questions: Question[];
+  /** 부를 때의 차례 수 = 채팅에서 이 라운드의 자리(여백 채팅 REQ-706). 없거나 null = 옛 라운드 — bodyChars로 자리를 정한다(REQ-714) */
+  after?: number | null;
 }
 
 /** `writing.QuestionLog` — rounds는 먼저 받은 것부터, 비어 있어도 null이 아니다. */
@@ -293,21 +295,38 @@ export interface MarginView {
   exported: boolean;
   createdAt: string;
   updatedAt: string;
+  /** 차례 · 아직 안 보낸 입력칸 글(여백 채팅 REQ-700). <b>없으면</b> 차례를 모르는 서버(되돌림)다 — 글 전체를 옛 칸으로 받는다(REQ-748 · slotOf) */
+  turns?: Turn[];
+  unsent?: string;
 }
 
-/** `AppMarginApiController.CreateMargin` — bookId 없으면 책 없는 쪽지(C9 · 옮긴 문장은 400). */
+/** `NoteTurns.Turn` — 차례 = 보내기 한 번. round · question = 질문 기록 rounds[round].questions[question](둘 다 있거나 둘 다 null) — 질문 글자는 없다(R-12 · REQ-221). */
+export interface Turn {
+  text: string;
+  round: number | null;
+  question: number | null;
+}
+
+/** `AppMarginApiController.CreateMargin` — bookId 없으면 책 없는 쪽지(C9 · 옮긴 문장은 400). turns가 있으면 서버가 text를 차례에서 만든다(REQ-701). */
 export interface CreateMargin {
   bookId: number | null;
   quote: string | null;
   text: string;
+  turns?: Turn[];
+  unsent?: string;
 }
 
-/** `AppMarginApiController.EditMargin` — revision이 서버와 다르면 409. exported는 공유 시트 sharedAction일 때만 true(C8). */
+/**
+ * `AppMarginApiController.EditMargin` — revision이 서버와 다르면 409. exported는 공유 시트 sharedAction일 때만 true(C8).
+ * turns가 있으면 서버가 text를 차례에서 만든다(REQ-701) · 없으면 옛 고치기(REQ-704). 앱은 이은 글도 text에 늘 함께 싣는다(되돌린 서버 — REQ-748).
+ */
 export interface EditMargin {
   quote: string | null;
   text: string;
   revision: number;
   exported?: boolean;
+  turns?: Turn[];
+  unsent?: string;
 }
 
 /** `WritingAiService.AiView` — 본문 · 제목 · revision이 없다(REQ-47). */

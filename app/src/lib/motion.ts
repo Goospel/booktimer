@@ -17,7 +17,8 @@ const SPRINGS = {
 } as const satisfies Record<string, readonly [response: number, zeta: number]>;
 
 export type SpringName = keyof typeof SPRINGS;
-export type SpringConfig = { stiffness: number; damping: number; mass: 1 };
+// overshootClamping = 목표를 넘는 프레임에 목표로 끝낸다(공부 층 정착 — 층 끝 = 화면 끝이라 넘으면 너머가 비친다)
+export type SpringConfig = { stiffness: number; damping: number; mass: 1; overshootClamping?: boolean };
 
 export function springOf(name: SpringName): SpringConfig {
   const [response, zeta] = SPRINGS[name];

@@ -1,6 +1,6 @@
 # 운영 가동 감시 — booktimer.app 이 죽으면 메일이 오게 한다.
 #
-# 왜 여기(Actions)인가: 운영은 EC2 t3.small 1대(2GB)이고 메모리 예산이 평시 1.23GB·배포 순간
+# 왜 여기(Actions)인가: 운영은 Lightsail 2GB 1대이고 메모리 예산이 평시 1.23GB·배포 순간
 # 1.78GB로 이미 다 팔려 있다(deploy/compose.prod.yaml). Prometheus·Grafana를 그 위에 얹으면
 # 배포 순간 OOM killer가 MySQL을 잡는다 — bootstrap-ec2.sh가 스왑 2GB를 만든 이유가 그 시나리오다.
 # 그래서 감시를 **서버 밖**에 둔다. 공개 레포라 Actions 사용량 요금이 0이고, 새 계정·새 서비스도 없다.
@@ -23,6 +23,10 @@ on:
     # 10분마다. 더 촘촘히 해도 GitHub 쪽 지연이 지배적이라 의미가 적다.
     - cron: '*/10 * * * *'
   workflow_dispatch:      # 수동 확인용 — 감시기가 살아 있는지 눌러서 볼 수 있다
+    inputs:
+      backup_max_age_h:
+        description: '백업 나이 한도(시간). 0을 주면 일부러 빨개진다 — 알림 경로 음성 대조용'
+        default: '26'
 
 permissions:
   contents: read
@@ -53,3 +57,40 @@ jobs:
         env:
           BASE_URL: https://booktimer.app
           PROBE_PATH: /api/public/status/book-search
+
+      # Claude API 키 — 서버가 10분마다 과금 없는 GET /v1/models로 키가 받아들여지는지 재 둔 결과를 읽는다.
+      # 운영 키가 2026-09-03부터 약 3개월 401이었는데 아무도 몰랐다(T-281). 다시 넣는 법: claude-docs/deploy-aws.md §12-4.
+      # !cancelled(): 앞 단계(책 검색)가 빨개도 돈다 — 한 장애가 다른 장애를 가리지 않게.
+      - name: Probe Claude key
+        if: ${{ !cancelled() }}
+        run: bash deploy/health-probe.sh
+        env:
+          BASE_URL: https://booktimer.app
+          PROBE_PATH: /api/public/status/claude-key
+
+  # 백업 신선도 — 서버 cron이 조용히 멈춰도(T-138) 7일 수명 규칙이 마지막 정상 백업을 지우기 전에 안다.
+  # 옮긴 뒤 서버 자격은 SSM 에이전트가 갱신하고, 서버 배포는 보름씩 끊기기도 해 배포 실패로는 못 알아챈다.
+  # 자격은 이 잡에만 준다(probe 잡은 자격 없음). checkout을 하지 않는다 — 자격을 쥐는 바깥 액션은 아래 하나뿐.
+  # 한도 26시간 = 백업이 매일 18:00 UTC라 정상 나이 0~24시간 + 덤프·업로드 몇 분과 여유 2시간.
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Configure AWS credentials (OIDC · 백업 목록 읽기 전용)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_BACKUP_WATCH_ROLE_ARN }}
+          aws-region: ap-northeast-2
+      - name: Probe backup freshness
+        env:
+          MAX_AGE_H: ${{ inputs.backup_max_age_h || '26' }}
+        run: |
+          B="booktimer-ops-$(aws sts get-caller-identity --query Account --output text)"
+          # 객체가 없으면 sort_by가 null에서 실패해 이 줄에서 빨개진다(빈 목록으로 통과하지 않는다).
+          LM="$(aws s3api list-objects-v2 --bucket "$B" --prefix mysql/booktimer- --query 'sort_by(Contents, &LastModified)[-1].LastModified' --output text)"
+          AGE_H=$(( ( $(date -u +%s) - $(date -u -d "$LM" +%s) ) / 3600 ))
+          echo "BACKUP_AGE_H=$AGE_H MAX_AGE_H=$MAX_AGE_H NEWEST=$LM"
+          [ "$AGE_H" -lt "$MAX_AGE_H" ] || { echo "::error::최신 백업이 ${AGE_H}시간 전이다(한도 ${MAX_AGE_H}시간) — 서버 cron · SSM 에이전트 자격부터 본다"; exit 1; }

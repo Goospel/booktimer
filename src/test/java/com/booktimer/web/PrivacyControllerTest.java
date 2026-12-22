@@ -188,6 +188,15 @@ class PrivacyControllerTest {
     /** 넓어진 AI · 블로그 시행일 — 한 곳({@code WritingService.AI_EXPANDED_EFFECTIVE})에서 읽는다(WritingNoticeDateTest가 두 문서와 대조). */
     private static final String E2 = com.booktimer.writing.WritingService.AI_EXPANDED_EFFECTIVE.toString();
 
+    /**
+     * R-12 개정(블로그 각주 — 올빼미의 질문) 공지일(KST) = PR-4 머지 예정일. 머지가 이 날을 넘기면 두 문서의 「개정 공지」 날짜와 이 값을
+     * 실제 머지일로 고치고, E3 − 이 값 &lt; 31이면 E3({@link LegalLiteralTest#FOOTNOTE_EFFECTIVE})와 두 문서의 E3 자리도 다시 센다.
+     */
+    static final String R12_NOTICE = "2026-12-13";
+
+    /** 블로그 각주 시행일 — 한 곳(LegalLiteralTest)에서 읽는다. */
+    private static final String E3 = LegalLiteralTest.FOOTNOTE_EFFECTIVE;
+
     /** 앱 글쓰기 질문이 보내는 항목 — v1 §5.1 {@code SentItem.privacyLabel} 다섯 개(PR-C의 REQ-43 가드가 코드 쪽에서 다시 잰다). */
     private static final List<String> SENT_ITEM_LABELS = List.of(
             "책의 제목·저자", "여백(옮긴 문장·메모·작성일)", "지금 쓰는 글", "지금 답하는 질문", "이 글에서 앞서 받은 질문");
@@ -248,6 +257,17 @@ class PrivacyControllerTest {
     private static final String IMMEDIATE_REVISION = "2026-10-23";
     /** `*` 전환 전 문서 PR의 즉시 시행 개정일(KST) — 처리방침에만 「개정 —」 줄 하나로 있다. 머지일이 바뀌면 privacy 개정 이력·위 시험의 글자와 함께 고친다. */
     private static final String PRIVACY_IMMEDIATE_REVISION_2 = "2026-11-18";
+    /** 서버 접속 기록 고지의 즉시 시행 개정일(KST) — 처리방침에만 「개정 —」 줄 하나로 있다. 머지일이 바뀌면 privacy 개정 이력과 함께 고친다. */
+    private static final String PRIVACY_IMMEDIATE_REVISION_3 = "2026-12-11";
+    /** 배포 보관 7일 고지의 즉시 시행 개정일(KST) — 처리방침에만 「개정 —」 줄 하나로 있다. 머지일이 바뀌면 privacy 개정 이력과 함께 고친다. */
+    private static final String PRIVACY_IMMEDIATE_REVISION_4 = "2026-12-12";
+    /** 쪽지 이전 글 고지(여백 채팅 PR-S · Q8 (가))의 즉시 시행 개정일(KST) — 처리방침에만 「개정 —」 줄 하나로 있다. 머지일이 바뀌면 privacy 개정 이력과 함께 고친다. */
+    private static final String PRIVACY_IMMEDIATE_REVISION_5 = "2026-12-14";
+    /**
+     * 1.4.0 수익화 보류(사용자 결정 2026-12-21) — 12-16에 공지한 응원 · 모임 · 앱 안 구매 개정을 시행(12-23) 전에 거둔 즉시 개정일(KST).
+     * 두 문서에 「개정 —」 줄 하나씩. 머지가 하루 밀리면 두 문서의 철회 줄 날짜와 이 값을 함께 고친다.
+     */
+    private static final String WITHDRAWAL_REVISION = "2026-12-21";
     private static final Pattern KOREAN_DATE = Pattern.compile("\\d+월 \\d+일");
 
     /**
@@ -260,32 +280,77 @@ class PrivacyControllerTest {
      * 그 날짜 자리(privacy 2절 · 개정 이력, terms 제3조 ② · 개정 이력)와 이 상수를 함께 고친다.
      */
     @Test
-    @DisplayName("R-17 · REQ-200 · 처리방침·약관: 개정 공지일이 PR-K · K2 둘로 같고 각 시행일(E · E2)까지 31일 이상이며, 첫 공지일 뒤의 날짜는 전부 E · E2 · K2 공지일이다(PR-M 즉시 시행 개정일 하나만 예외)")
+    @DisplayName("R-17 · REQ-200 · REQ-738 · 처리방침·약관: 개정 공지일이 PR-K · K2 · R-12 셋으로 같고 각 시행일(E · E2 · E3)까지 31일 이상이며, 첫 공지일 뒤의 날짜는 전부 시행일 · 공지일이다(즉시 시행 개정일만 예외)")
     void legalPages_noticeDateAndEffectiveDateAgree() throws Exception {
         LocalDate immediate = LocalDate.parse(IMMEDIATE_REVISION);
         LocalDate prk = LocalDate.parse(PRK_NOTICE);
         LocalDate k2 = LocalDate.parse(K2_NOTICE);
         LocalDate effective = LocalDate.parse(EFFECTIVE);
         LocalDate e2 = LocalDate.parse(E2);
+        LocalDate r12 = LocalDate.parse(R12_NOTICE);
+        LocalDate e3 = LocalDate.parse(E3);
         for (String path : List.of("/privacy", "/terms")) {
             String html = render(path);
             List<LocalDate> notices = new ArrayList<>();
             Matcher n = NOTICE.matcher(html);
             while (n.find()) notices.add(LocalDate.parse(n.group(1)));
-            assertThat(notices).as(path + " 개정 공지일").containsExactlyInAnyOrder(prk, k2);
+            assertThat(notices).as(path + " 개정 공지일").containsExactlyInAnyOrder(prk, k2, r12);
             assertThat(KOREAN_DATE.matcher(html).find()).as(path + " 「N월 N일」 꼴 날짜").isFalse();
             assertThat(html.split(IMMEDIATE_REVISION + " 개정 —", -1)).as(path + " 즉시 시행 개정 줄은 하나").hasSize(2);
             assertThat(html.split(PRIVACY_IMMEDIATE_REVISION_2 + " 개정 —", -1)).as(path + " 문서 PR 개정 줄").hasSize(path.equals("/privacy") ? 2 : 1);
+            assertThat(html.split(PRIVACY_IMMEDIATE_REVISION_3 + " 개정 —", -1)).as(path + " 서버 접속 기록 개정 줄").hasSize(path.equals("/privacy") ? 2 : 1);
+            assertThat(html.split(PRIVACY_IMMEDIATE_REVISION_4 + " 개정 —", -1)).as(path + " 배포 보관 개정 줄").hasSize(path.equals("/privacy") ? 2 : 1);
+            assertThat(html.split(PRIVACY_IMMEDIATE_REVISION_5 + " 개정 —", -1)).as(path + " 쪽지 이전 글 개정 줄").hasSize(path.equals("/privacy") ? 2 : 1);
+            assertThat(html.split(WITHDRAWAL_REVISION + " 개정 —", -1)).as(path + " 철회 개정 줄은 하나").hasSize(2);
+            LocalDate withdrawal = LocalDate.parse(WITHDRAWAL_REVISION);
             Matcher d = DATE.matcher(html);
             while (d.find()) {
                 LocalDate date = LocalDate.parse(d.group());
                 if (date.isAfter(prk)) assertThat(date).as(path + " 공지일 뒤 날짜")
-                        .isIn(path.equals("/privacy") ? List.of(effective, e2, k2, immediate, LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_2))
-                                                      : List.of(effective, e2, k2, immediate));
+                        .isIn(path.equals("/privacy") ? List.of(effective, e2, k2, immediate, LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_2),
+                                                                LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_3), LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_4),
+                                                                LocalDate.parse(PRIVACY_IMMEDIATE_REVISION_5), r12, e3, withdrawal)
+                                                      : List.of(effective, e2, k2, immediate, r12, e3, withdrawal));
             }
         }
         assertThat(ChronoUnit.DAYS.between(prk, effective)).as("E − PR-K 공지일").isGreaterThanOrEqualTo(31);
         assertThat(ChronoUnit.DAYS.between(k2, e2)).as("E2 − K2 공지일").isGreaterThanOrEqualTo(31);
+        assertThat(ChronoUnit.DAYS.between(r12, e3)).as("E3 − R-12 공지일").isGreaterThanOrEqualTo(31);
+    }
+
+    /** 개정 이력 문단({@code <p class="legal-date">…</p>})을 위에서부터 — 공백은 한 칸으로. */
+    private static List<String> historyLines(String html) {
+        List<String> out = new ArrayList<>();
+        Matcher m = Pattern.compile("<p class=\"legal-date\">(.*?)</p>").matcher(squash(html));
+        while (m.find()) out.add(m.group(1));
+        return out;
+    }
+
+    @Test
+    @DisplayName("REQ-02 · 처리방침·약관: 개정 이력 맨 위가 철회 줄이다(12-16 공지한 응원 · 모임 · 앱 안 구매 개정을 시행 전에 거둠, 즉시)")
+    void legalPages_withdrawalLineOnTop() throws Exception {
+        assertThat(historyLines(render("/terms"))).first().isEqualTo(WITHDRAWAL_REVISION
+                + " 개정 — 앞서 공지한 개발자 응원하기 · 모임 · 앱 안 구매 개정을 시행 전에 거둠 · 문의는 다시 제13조 · 제7조 ①은 다시 「서비스는 무료로」(즉시)");
+        assertThat(historyLines(render("/privacy"))).first().isEqualTo(WITHDRAWAL_REVISION
+                + " 개정 — 앞서 공지한 모임 · 앱 안 구매 개정(2 · 3 · 4 · 5 · 6-6 · 8절)을 시행 전에 거둠(즉시)");
+    }
+
+    @Test
+    @DisplayName("REQ-738 · 처리방침·약관: 개정 이력에 R-12 개정 공지(블로그 각주 — 올빼미의 질문, E3 시행) 줄이 있다(약관은 철회 줄 아래 둘째 · 처리방침은 철회 · PR-S 즉시 개정 줄 아래 셋째)")
+    void legalPages_footnoteNoticeLines() throws Exception {
+        assertThat(historyLines(render("/privacy"))).as("처리방침 개정 이력 셋째 줄").element(2)
+                .isEqualTo(R12_NOTICE + " 개정 공지 — 2절 · 4절 · 5절 · 6-3절 블로그 각주(올빼미의 질문)의 수집 · 공개 · 보관(" + E3 + " 시행)");
+        assertThat(historyLines(render("/terms"))).as("약관 개정 이력 둘째 줄").element(1)
+                .isEqualTo(R12_NOTICE + " 개정 공지 — 제11조 · 제12조 블로그 각주(올빼미의 질문)의 공개 · AI 표시(" + E3 + " 시행)");
+    }
+
+    @Test
+    @DisplayName("REQ-755 · 처리방침: 개정 이력 둘째 줄(철회 줄 아래)이 쪽지 이전 글(즉시) 줄이고 2절 여백 항목이 차례마다 쓴 시각 · 이전 글과 그 시각을 적는다")
+    void privacy_noteVersionsRevision() throws Exception {
+        String html = squash(render("/privacy"));
+        assertThat(historyLines(html)).element(1)
+                .isEqualTo(PRIVACY_IMMEDIATE_REVISION_5 + " 개정 — 2절 여백 쪽지 차례마다 쓴 시각, 고친 글의 이전 글과 그 글을 쓴 시각(즉시)");
+        assertThat(between(html, "<h2>2.", "<h2>3.")).contains("쪽지 차례마다 쓴 시각, 고친 글의 고치기 전 글(이전 글)과 그 글을 쓴 시각");
     }
 
     @Test
@@ -584,6 +649,28 @@ class PrivacyControllerTest {
         assertThat(between(squash(render("/privacy")), "<h2>13. 처리방침의 변경</h2>", "</section>"))
                 .contains("2026-11-18 개정 — 2절 앱 글쓰기 AI 질문의 하루 사용 횟수·원가")
                 .contains("8절 위탁 조건 문장을 사실대로 · 국외 이전의 근거(즉시)");
+    }
+
+    /**
+     * 로그·관측성 1차 사용자 결정(2026-12-09 「처리방침에 서버 로그와 보관 기간을 적는다」). 기록 항목은 deploy/caddy/Caddyfile의 log 블록 ·
+     * RequestIdFilter, 보관은 deploy/bootstrap-ec2.sh daemon.json(max-size 10m · max-file 3) — 설정이 바뀌면 5절 문단을 같이 고친다.
+     * 배포 보관본은 deploy/deploy-on-ec2.sh archive_logs와 deploy/backup-mysql.sh의 `find … -mtime +6`(7일) — test-backup-mysql.sh Case 8이 두 줄과 「7일이 지나면」을 함께 잠근다.
+     */
+    @Test
+    @DisplayName("REQ-650 · GET /privacy: 2절 · 3절 · 5절이 서버 접속 기록(IP · 시각 · 주소 · 요청 번호)과 보관(약 30MB · 배포 보관본 7일 · 꺼낸 기록 최대 30일)을 고지하고, 13절에 그 개정 줄이 있다")
+    void getPrivacy_disclosesServerAccessLogs() throws Exception {
+        String html = squash(render("/privacy"));
+        assertThat(between(html, "<h2>2.", "<h2>3.")).contains("<strong>서비스 이용 중 자동으로 생기는 기록</strong>")
+                .contains("접속 IP 주소").contains("요청마다 붙는 요청 번호").contains("로그인·회원 탈퇴 때는 계정 번호가")
+                .contains("승인 작업은 로그인 아이디").contains("비밀번호·로그인 정보·글 본문은 남기지 않습니다");
+        assertThat(between(html, "<h2>3.", "<h2>4.")).contains("서비스 장애·오류의 원인 확인과 부정 이용 방지(서버 접속 기록)");
+        assertThat(between(html, "<h2>5.", "<h2>6.")).contains("<strong>서버 접속 기록</strong>").contains("약 30MB").contains("최대 30일")
+                .contains("<strong>7일이 지나면</strong> 배포 때나 매일 새벽 정리에서").contains("늦어도 8일 안에")
+                .contains("서버 접속 기록은 회원 탈퇴와 관계없이 위 기간이 지나야")
+                .doesNotContain("앱 오류 기록은 그때 지워집니다");
+        assertThat(between(html, "<h2>13. 처리방침의 변경</h2>", "</section>"))
+                .contains(PRIVACY_IMMEDIATE_REVISION_3 + " 개정 — 2절 · 3절 · 5절 서버 접속 기록(즉시)")
+                .contains(PRIVACY_IMMEDIATE_REVISION_4 + " 개정 — 2절 · 5절 서버 접속 기록(요청 번호 · 기록에 계정 번호·로그인 아이디가 남는 경우 · 배포 때 앱 기록 7일 보관)(즉시)");
     }
 
     /** 음성 판정 전용 — 지금도 초록이다. v1 설계의 예시 날짜를 문안에 베껴 넣는 회귀만 잡는다(REQ-74 수동 확인의 자동화). */

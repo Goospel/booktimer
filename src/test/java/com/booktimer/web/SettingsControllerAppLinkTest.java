@@ -156,7 +156,7 @@ class SettingsControllerAppLinkTest {
 
         mockMvc.perform(post("/settings/app-unlink").with(user("unlink@booktimer.com")).with(csrf()))
                 .andExpect(redirectedUrl("/settings"))
-                .andExpect(flash().attribute("message", "아이폰 앱 「책생글」 연결을 끊었어요 — 그 기기는 다시 로그인해야 해요"));
+                .andExpect(flash().attribute("message", "아이폰 앱 「Hootnote」 연결을 끊었어요 — 그 기기는 다시 로그인해야 해요"));
 
         assertThat(userRepository.findById(u.getId()).orElseThrow().getAppleSub()).isNull();
         assertThat(linkCodeRepository.findByUserAndUsedAtIsNull(u)).as("미사용 연결 코드도 지운다").isEmpty();

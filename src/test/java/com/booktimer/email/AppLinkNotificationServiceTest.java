@@ -37,7 +37,7 @@ class AppLinkNotificationServiceTest {
     void verifiedRealEmailGetsOne() {
         service.notifyLinked(google("owner@gmail.com", true));
 
-        verify(dispatcher).dispatch(eq("owner@gmail.com"), eq("북타이머 — 아이폰 앱 「책생글」이 이 계정에 연결됐어요"),
+        verify(dispatcher).dispatch(eq("owner@gmail.com"), eq("북타이머 — 아이폰 앱 「Hootnote」가 이 계정에 연결됐어요"),
                 contains("2026-10-21 14:30"));
         verify(dispatcher).dispatch(any(), any(), contains("https://booktimer.app/settings#app-link"));
         verify(dispatcher).dispatch(any(), any(), contains("본인이 아니면"));

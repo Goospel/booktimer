@@ -1,5 +1,5 @@
 import { palette } from './tokens';
-import { fade, grain, shadow, tapeTicks, type FadeSide, type ShadowLayer } from './surfaces';
+import { edgeShade, fade, fadeBottom, grain, shadow, tapeTicks, type FadeSide, type ShadowLayer } from './surfaces';
 
 // 앱 UI 개편 U2a — 그림자 · 가장자리 페이드 · 천 결 문자열(언어 1.6 · 1.7-26 · 1.7.1). 렌더(겹 · inset이 실제로 보이는가)는 기기 D1 U-267.
 // 여기서는 렌더와 무관하게 틀릴 수 있는 둘만 본다 — 모드를 잘못 고른 바탕색 · 겹 수와 크기 목록이 어긋난 결 타일.
@@ -52,5 +52,27 @@ test('테이프 눈금은 타일 셋(1분 ink · 10초 text2 · 1초 tick1) — 
     expect(ten).toContain(palette[s].text2);
     expect(one).toContain(palette[s].tick1);
     expect(t.backgroundImage).not.toContain(palette[s === 'light' ? 'dark' : 'light'].ink);
+  }
+});
+
+// 공부 층(설계 2026-12-04 study-swipe-switch 5.3 · 시안 G-study 63 · G-switch 61) — 틀릴 수 있는 것(모드 · 방향 · 투명 끝)만 본다. 시안 값 글자는 베끼지 않는다(다크 잠정 — U-380)
+test('REQ-571 · fadeBottom — 그 모드의 바탕색으로 만든다: 위 끝은 같은 색 투명 · solidFrom(34)px에서 바탕 · 다른 모드 색 0', () => {
+  for (const s of ['light', 'dark'] as const) {
+    const { bg } = palette[s];
+    const g = fadeBottom(s, 34);
+    expect(g).toContain('to bottom');
+    expect(g).toContain(`${bg}00 0px`);
+    expect(g).toContain(`${bg} 34px`);
+    expect(g).not.toContain(palette[s === 'light' ? 'dark' : 'light'].bg);
+  }
+});
+
+test('REQ-580 · edgeShade — 두 모드 모두 있고 서로 다르다 · 왼쪽(층 쪽)이 진하고 오른쪽 끝은 같은 색 알파 0', () => {
+  expect(edgeShade('light')).not.toBe(edgeShade('dark'));
+  for (const s of ['light', 'dark'] as const) {
+    const m = /^linear-gradient\(to right, rgba\((\d+,\d+,\d+),(\.\d+)\), rgba\((\d+,\d+,\d+),0\)\)$/.exec(edgeShade(s));
+    expect(m).not.toBeNull();
+    expect(m![3]).toBe(m![1]); // 같은 색의 투명 끝 — 다른 색으로 가면 가운데가 탁해진다
+    expect(Number(m![2])).toBeGreaterThan(0);
   }
 });

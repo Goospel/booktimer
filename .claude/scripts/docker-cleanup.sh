@@ -6,7 +6,7 @@
 #   ※ 테스트(./gradlew test)는 H2라 컨테이너를 안 만든다 — 누적의 범인은 bootRun이다.
 #
 # 안전(핵심): com.docker.compose.project.working_dir 라벨이 이 repo 폴더 계열
-#   (메인 BookTimer / 형제 워크트리 BookTimer-* / 내부 .claude/worktrees/*)인 컨테이너만
+#   (메인 BookTimer·새 이름 Hootnote / 형제 워크트리 BookTimer-* / 내부 .claude/worktrees/*)인 컨테이너만
 #   대상으로 삼는다. 다른 프로젝트(hoseo/twitter 등)는 working_dir 경로가 달라 절대 안 건드린다.
 #
 # 사용:
@@ -40,7 +40,8 @@ done
 command -v docker >/dev/null 2>&1 || { echo "docker 명령을 찾을 수 없습니다." >&2; exit 3; }
 
 # ── 대상 선별 ───────────────────────────────────────────────────────────────────
-# 형식: ID|State|Names|working_dir 라벨. working_dir 이 '<구분자>BookTimer' 를 포함하면 우리 것.
+# 형식: ID|State|Names|working_dir 라벨. working_dir 이 '<구분자>BookTimer' 나 '<구분자>Hootnote' 를 포함하면 우리 것
+#   (2026-12-11 메인 체크아웃 폴더를 Hootnote로 바꾼다 — 옛 이름 컨테이너도 계속 치운다).
 #   매칭:  ...\ClodeProjects\BookTimer  /  ...\BookTimer-dpolish-b  /  ...\BookTimer\.claude\worktrees\...
 #   비매칭: ...\hoseoGraduationProject\... (BookTimer 세그먼트 없음) → 보호
 TARGETS_EXITED=()   # "id|names"
@@ -50,7 +51,7 @@ PROTECTED=0         # BookTimer 소속이 아니라 건드리지 않는 컨테�
 while IFS='|' read -r id state names wdir; do
   [ -z "$id" ] && continue
   case "$wdir" in
-    *[\\/]BookTimer*) ;;          # BookTimer 폴더 계열 → 대상
+    *[\\/]BookTimer*|*[\\/]Hootnote*) ;;  # 이 레포 폴더 계열(옛 이름 BookTimer · 새 이름 Hootnote) → 대상
     *) PROTECTED=$((PROTECTED + 1)); continue ;;  # 그 외 → 보호
   esac
   if [ "$state" = "running" ]; then

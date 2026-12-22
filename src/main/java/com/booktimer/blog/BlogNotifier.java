@@ -43,12 +43,12 @@ public class BlogNotifier {
 
     /** 열린 블로그 신고가 0 → 1이 될 때(부르는 쪽이 가른다). */
     public void newReport(long open) {
-        toAdmins("[책생글] 새 " + BlogNames.SPACE + " 신고", "새 신고 " + open + "건 — 관리자 화면에서 확인해 주세요");
+        toAdmins("[Hootnote] 새 " + BlogNames.SPACE + " 신고", "새 신고 " + open + "건 — 관리자 화면에서 확인해 주세요");
     }
 
     /** 매일 09:00 KST 요약 — 부르는 쪽이 둘 중 하나라도 1+일 때만. */
     public void daily(long open, long expired) {
-        toAdmins("[책생글] " + BlogNames.SPACE + " 신고 · 임시조치 요약",
+        toAdmins("[Hootnote] " + BlogNames.SPACE + " 신고 · 임시조치 요약",
                 "열린 신고 " + open + "건 · 기간이 끝난 임시조치 " + expired + "건 — 관리자 화면에서 확인해 주세요");
     }
 
@@ -72,8 +72,8 @@ public class BlogNotifier {
                 .append(' ').append(unit).append("이 ").append(what).append(".</p>");
         if (title != null) html.append("<p>글 「").append(escape(title)).append("」</p>");
         if (note != null && !note.isBlank()) html.append("<p>").append(escape(note)).append("</p>");
-        html.append("<p>이의는 책생글 앱 설정의 [문의하기]로 보내 주세요.</p>");
-        send(poster.getEmail(), "[책생글] 올리신 " + BlogNames.SPACE + " " + unit + " 처리 안내", html.toString());
+        html.append("<p>이의는 Hootnote 앱 설정의 [문의하기]로 보내 주세요.</p>");
+        send(poster.getEmail(), "[Hootnote] 올리신 " + BlogNames.SPACE + " " + unit + " 처리 안내", html.toString());
     }
 
     /** 신고자 — 처리 결과만(대상 내용 0). @param result {@code HIDDEN} · {@code REMOVED} · {@code NONE} */
@@ -84,7 +84,7 @@ public class BlogNotifier {
             case "REMOVED" -> "지웠어요";
             default -> "조치하지 않았어요";
         };
-        send(reporter.getEmail(), "[책생글] " + BlogNames.SPACE + " 신고 처리 결과", "<p>신고하신 " + BlogNames.SPACE + " "
+        send(reporter.getEmail(), "[Hootnote] " + BlogNames.SPACE + " 신고 처리 결과", "<p>신고하신 " + BlogNames.SPACE + " "
                 + (target == BlogReport.Target.POST ? "글" : "댓글") + "을 검토했어요 — 결과: " + what + "</p>");
     }
 

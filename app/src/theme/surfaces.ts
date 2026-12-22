@@ -57,6 +57,17 @@ export function fade(scheme: Scheme, side: FadeSide): string {
   }
 }
 
+/** 공부 층 앞 가장자리 그림자 24(시안 G-switch 61) — 층 쪽(왼쪽)이 진하고 홈 쪽으로 같은 색 알파 0 · 다크는 잠정(U-380) */
+export function edgeShade(scheme: Scheme): string {
+  return scheme === 'light' ? 'linear-gradient(to right, rgba(17,19,21,.16), rgba(17,19,21,0))' : 'linear-gradient(to right, rgba(0,0,0,.55), rgba(0,0,0,0))';
+}
+
+/** 공부 층 아래 가림(탭 바 없음 — 시안 G-study 63): solidFrom(= 아래 안전 자리)까지 같은 색 투명 → 바탕 · 그 아래 바탕. 높이는 부품이 solidFrom + 16 */
+export function fadeBottom(scheme: Scheme, solidFrom: number): string {
+  const { bg } = palette[scheme];
+  return `linear-gradient(to bottom, ${bg}00 0px, ${bg} ${solidFrom}px, ${bg} 100%)`;
+}
+
 /** 위 가장자리 71을 씻김 머리 위에서는 씻김색으로(언어 1.7-26 — 책 화면) · wash = theme/wash의 #RRGGBB */
 export function washEdge(wash: string): string {
   return `linear-gradient(to bottom, ${wash} 0px, ${wash} 47px, ${wash}00 71px)`;

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // 로그인 폼 자체를 검증하므로 저장된 세션을 비운다(콜드 세션).
 test.use({ storageState: { cookies: [], origins: [] } });

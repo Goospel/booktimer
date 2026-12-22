@@ -1,4 +1,4 @@
-// 홈 · 공부 탭이 함께 쓰는 대시보드 읽기 · 앞으로 올 때 · 포커스 · 1초 틱 · 자정 · 알림 · 두 번 누르기 문(타이머 오프라인 설계 2026-11-02 §6.7).
+// 홈 · 공부 화면이 함께 쓰는 대시보드 읽기 · 앞으로 올 때 · 포커스 · 1초 틱 · 자정 · 알림 · 두 번 누르기 문(타이머 오프라인 설계 2026-11-02 §6.7).
 // 화면은 가게(measureSync)의 기준 값에 기기 원장을 얹어 보이는 순간의 날로 굴린 값을 그린다 — 오프라인으로 켜도 마지막 홈이 그려지고(REQ-362),
 // 오프라인 시작 · 정지가 그대로 보인다(REQ-374). 판단은 순수 함수(effectiveDashboard · goalNoticeStep · repeatGate)가 하고 여기는 연결만 한다
 // (앱 하니스는 훅을 렌더하지 않는다).
@@ -14,7 +14,8 @@ import { cachedOf, effectiveDashboard } from './visibleDashboard';
 
 const NONE = { d: null as Dashboard | null, rolled: false };
 
-export function useMeasureDashboard(p: { mode: 'reading' | 'study'; onNotice: (message: string) => void }) {
+/** covered = 이 화면이 덮여 안 보인다(홈 위의 공부 층 · 닫힌 공부 층) — 다시 읽기 · 알림을 쉬고, 걷히면 한 번 읽는다(REQ-565). 1초 틱은 그대로(끄는 동안 반쯤 보이는 쪽 시계) */
+export function useMeasureDashboard(p: { mode: 'reading' | 'study'; onNotice: (message: string) => void; covered?: boolean }) {
   const snap = useSyncExternalStore(measureStore.subscribe, measureStore.get);
   const base = snap?.base ?? null;
   const [clock, setNow] = useState(Date.now());
@@ -39,25 +40,34 @@ export function useMeasureDashboard(p: { mode: 'reading' | 'study'; onNotice: (m
     setNow(Date.now());
   }, []);
 
+  // 덮인 쪽은 읽지 않는다 — 최신 값을 ref로(효과 · 리스너를 다시 걸지 않게)
+  const covered = useRef(!!p.covered);
+  covered.current = !!p.covered;
+  const read = useCallback(() => {
+    if (!covered.current) void load();
+  }, [load]);
+  // 걷히는 순간 한 번 읽는다 — 덮인 동안 건너뛴 읽기를 메운다
+  const wasCovered = useRef(!!p.covered);
+  useEffect(() => {
+    if (wasCovered.current && !p.covered) void load();
+    wasCovered.current = !!p.covered;
+  }, [p.covered, load]);
+
   // 가게가 열리는 순간 첫 읽기(차가운 시작). 이미 열린 채 마운트되면 아래 포커스가 읽는다 — 마운트 때 요청이 두 번 나가지 않게
   const open = snap !== null;
   const wasOpen = useRef(open);
   useEffect(() => {
-    if (open && !wasOpen.current) void load();
+    if (open && !wasOpen.current) read();
     wasOpen.current = open;
-  }, [open, load]);
+  }, [open, read]);
 
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void load());
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && read());
     return () => sub.remove();
-  }, [load]);
+  }, [read]);
 
   // 포커스마다 다시 읽는다 — 쌓는 화면이나 다른 탭에서 돌아오면 옛 값이다(첫 마운트도 여기서 읽는다)
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useFocusEffect(useCallback(() => read(), [read]));
 
   const activeAt = p.mode === 'reading' ? (dash?.hasActiveSession ? dash.activeStartedAt : null) : dash?.study.hasActiveSession ? dash.study.activeStartedAt : null;
   const measuring = !!activeAt;
@@ -72,7 +82,7 @@ export function useMeasureDashboard(p: { mode: 'reading' | 'study'; onNotice: (m
     return () => clearTimeout(id);
   }, [measuring, shown, todayEnd]);
   useEffect(() => {
-    if (rolled && inflight.current === 0) void load(); // 이미 나간 읽기가 있으면 그 응답이 오늘 값이다
+    if (rolled && inflight.current === 0 && !covered.current) void load(); // 이미 나간 읽기가 있으면 그 응답이 오늘 값이다 · 덮인 쪽은 걷힐 때 읽는다(REQ-565)
   }, [rolled, todayEnd, load]);
 
   // 보내기 차례의 알림(REQ-366) — 포커스된 측정 탭만 가져간다(숨은 탭이 가져가지 않는다). 어느 차례(화면 · 루트)에서 처리됐든 한 번 보인다
@@ -81,10 +91,11 @@ export function useMeasureDashboard(p: { mode: 'reading' | 'study'; onNotice: (m
   const onNotice = useRef(p.onNotice);
   onNotice.current = p.onNotice;
   useEffect(() => {
+    if (p.covered) return; // 덮인 쪽은 가져가지 않는다 — 보이는 쪽이 가져간다(REQ-565)
     if (!focused) return;
     const m = measureNotice.take();
     if (m) onNotice.current(m);
-  }, [noticeVersion, focused]);
+  }, [noticeVersion, focused, p.covered]);
 
   // 시작 · 정지 뒤 700ms 안의 두 번째 누름은 버린다(REQ-372) — 기기 쪽은 몇 ms라 busy가 막지 못한다
   const toggle = useRef(repeatGate(TOGGLE_GAP_MS));

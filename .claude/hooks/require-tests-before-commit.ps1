@@ -74,10 +74,15 @@ if ($frontChanged.Count -gt 0) {
     } else {
         $prevEAP2 = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
-        cmd.exe /c "npm --prefix `"$cwd\frontend`" test >nul 2>nul"
+        # Keep the output: with >nul a failing gate could not say why (T-283 -- blocked twice, passed by hand).
+        $feLog = Join-Path $env:TEMP ("booktimer-frontend-gate-{0}.log" -f $PID)
+        cmd.exe /c "npm --prefix `"$cwd\frontend`" test >`"$feLog`" 2>&1"
         $frontExit = $LASTEXITCODE
         $ErrorActionPreference = $prevEAP2
+        if ($frontExit -eq 0) { Remove-Item -LiteralPath $feLog -ErrorAction SilentlyContinue }
         if ($frontExit -ne 0) {
+            $feTail = (Get-Content -LiteralPath $feLog -Tail 30 -Encoding UTF8 -ErrorAction SilentlyContinue) -join "`n"
+            Write-StderrUtf8 "--- last 30 lines of the frontend test output (full log: $feLog) ---`n$feTail`n---"
             $msg2 = @"
 [BLOCKED] Frontend tests failed -- commit aborted (frontend TDD gate).
 

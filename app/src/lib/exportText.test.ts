@@ -1,6 +1,7 @@
 // 내보내기(v1 REQ-37) — 제목 + 본문뿐. 내보낸 표시는 공유 시트가 sharedAction을 돌려줄 때만.
 import { Share } from 'react-native';
 
+import { joinText, sendTurn } from './chat';
 import { bookSourceLine, buildExport, buildNoteExport, shouldMarkExported } from './exportText';
 
 describe('REQ-227 · 쪽지 내보내기 글자(C8 · J78)', () => {
@@ -47,4 +48,16 @@ test('REQ-37 · sharedAction일 때만 exported를 보낸다', () => {
 
 test('REQ-37 · dismissedAction이면 보내지 않는다', () => {
   expect(shouldMarkExported({ action: Share.dismissedAction })).toBe(false);
+});
+
+test('REQ-724 · 쪽지 내보내기에 질문 글자가 없다(참조가 있는 차례)', () => {
+  const asked = '그 골목은 어땠나요?';
+  const questions = { rounds: [{ step: 'ASK' as const, at: '2026-12-13T10:00:00Z', focus: null, bodyChars: 4, after: 1, questions: [{ text: asked, anchor: null }] }] };
+  const doc = { turns: [{ text: '처음 생각', round: null, question: null }, { text: '세탁소 골목이 그립다', round: 0, question: 0 }], unsent: '아직 쓰는 중' };
+  // 질문 기록은 쪽지에 있지만 내보내기 입력은 이은 글뿐이다(REQ-37 · R-12)
+  const sent = sendTurn({ ...doc, unsent: '답' }, questions, asked); // 고른 질문에 답해 보낸 문서
+  expect(buildNoteExport({ quote: null, quoteSource: null, text: joinText(sent) })).not.toContain(asked);
+  const out = buildNoteExport({ quote: '옮긴 문장', quoteSource: '『데미안』 · 헤르만 헤세', text: joinText(doc) });
+  expect(out).toBe('「옮긴 문장」\n『데미안』 · 헤르만 헤세\n\n처음 생각\n\n세탁소 골목이 그립다\n\n아직 쓰는 중');
+  expect(out).not.toContain(asked);
 });

@@ -1,9 +1,9 @@
-// 홈(앱 UI 개편 U3a-2 — 언어 3.3 홈 3판 · 1.7 · 1.10). 탭 틀(큰 제목 「오늘」 · 날짜 줄 오른쪽 연속) → 하우징 하나(1행 표지 M · 제목 · 저자 ↔ 측정 키 /
+// 홈(앱 UI 개편 U3a-2 — 언어 3.3 홈 3판 · 1.7 · 1.10). 탭 틀(머리 글 없음 — 날짜 · 「오늘」 · 연속 표식은 2026-12-12 사용자 결정으로 뺐다) → 하우징 하나(1행 표지 M · 제목 · 저자 ↔ 측정 키 /
 // 2행 판독값 + 작은 글 ↔ 다이얼 / 3행 테이프 — 빈 곳은 서재 탭) → 알림 → 보조 키 「여백에 글쓰기」(박스 책 · 없으면 책 없는 쪽지) → 블로그 최신 3편 + 「더 보기」.
 // 책이 하나도 없으면 하우징 대신 소개 · 채움 키 「여백에 글쓰기」 · 담기 키 둘(측정 중이면 하우징이 위). 채움 키는 화면당 하나(REQ-450).
 // 목표 줄 · 목표 시트 · 「다른 책」은 없다(서재 맨 위 — J66). 진입 직후 화면을 덮는 것은 0이다. 밀린 시간(부채)은 읽지도 그리지도 않는다(REQ-91).
 // U3b: 판독값 자리 굴림 · 테이프 1초 · 바늘 앉음 · 다이얼 딸깍은 부품이, 다이얼 새 칸 selection · 달성 Success · 하우징 안 달성 알림(4초)은 이 화면이 낸다(tickHaptic · goalNoticeStep).
-// 그려진 뒤에 생기는 다이얼 · 연속 칸은 opacity로 나타난다(Appear — 3.3 ⑤). 작은 글 대기 ↔ 측정 중 교대는 U3c 몫.
+// 그려진 뒤에 생기는 다이얼은 opacity로 나타난다(Appear — 3.3 ⑤). 작은 글 대기 ↔ 측정 중 교대는 U3c 몫.
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -16,14 +16,14 @@ import { Appear, useDrawn } from '../../components/gauge/Appear';
 import { Housing } from '../../components/gauge/Housing';
 import { MeasureKey } from '../../components/gauge/MeasureKey';
 import { Readout } from '../../components/gauge/Readout';
-import { StreakBars } from '../../components/gauge/StreakBars';
 import { Tape } from '../../components/gauge/Tape';
 import { Icon } from '../../components/Icon';
+import { StudyHint, useStudyOpen } from '../../components/StudySwitch';
 import { TabScreen } from '../../components/TabScreen';
 import { Button, Notice, Row, RowGroup, SectionLabel, Swap, Txt, useStacked } from '../../components/ui';
-import { dialSegments, headerDateLabel, smallTextParts, streakBars, tickHaptic } from '../../lib/gauge';
+import { dialSegments, smallTextParts, tickHaptic } from '../../lib/gauge';
 import { boxGoalLabel, boxGoalText, progressOf, SESSION_CAP_MS, textChunks } from '../../lib/goalProgress';
-import { blogSection, type HomeBox, homeBox, writeKeyKind } from '../../lib/home';
+import { BLOG_ON, blogSection, type HomeBox, homeBox, homeIntro, writeKeyKind } from '../../lib/home';
 import { noteHref, savedNotice } from '../../lib/marginSave';
 import { ALREADY_STOPPED, startMeasure, stopMeasure } from '../../lib/measureStart';
 import { measureStore } from '../../lib/measureSync';
@@ -40,9 +40,10 @@ type NoticeState = { message: string; tone?: 'info' | 'error' } | null;
 
 export default function Home() {
   // 읽기 · 앞으로 올 때 · 포커스 · 1초 틱 · 자정 · 보내기 알림은 훅이 한다(타이머 오프라인 — 캐시 + 기기 원장으로 오프라인에서도 그리고 잰다).
-  // 위젯 · LA · 알림은 루트가 맞춘다
+  // 위젯 · LA · 알림은 루트가 맞춘다. 공부 층이 덮고 있으면 세 훅이 쉰다(REQ-565)
+  const studyOpen = useStudyOpen();
   const [notice, setNotice] = useState<NoticeState>(null);
-  const { dash, now, rolled, cached, loadError, load, gate } = useMeasureDashboard({ mode: 'reading', onNotice: (message) => setNotice({ message }) });
+  const { dash, now, rolled, cached, loadError, load, gate } = useMeasureDashboard({ mode: 'reading', onNotice: (message) => setNotice({ message }), covered: studyOpen });
   const [busy, setBusy] = useState(false);
   const [posts, setPosts] = useState<BlogPostRow[] | null>(null); // null = 아직 못 읽음(줄 · 빈 문구 없음 — F1 §4.1-3)
   const stacked = useStacked();
@@ -51,14 +52,13 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       if (savedNotice.take()) setNotice({ message: '여백을 남겼어요' });
-      void blog.posts(3).then((r) => setPosts(r.posts), () => setPosts(null)); // 못 읽으면 null = 머리 + 「더 보기」만(F1 §4.1-3 · D8) — 기다리지 않아 홈을 막지 않는다
+      if (BLOG_ON) void blog.posts(3).then((r) => setPosts(r.posts), () => setPosts(null)); // 못 읽으면 null = 머리 + 「더 보기」만(F1 §4.1-3 · D8) — 기다리지 않아 홈을 막지 않는다
     }, []),
   );
 
   const measuring = !!dash?.hasActiveSession && !!dash.activeStartedAt;
   const startedAt = measuring && dash?.activeStartedAt ? Date.parse(dash.activeStartedAt) : null;
   const progress = dash ? progressOf(dash, now) : null;
-  const drawn = useDrawn(dash !== null); // 값을 한 번 그린 뒤에 생기는 연속 칸만 opacity로 나타난다(3.3 ⑤)
 
   // 시작 · 정지는 기기 원장에 먼저 적는다(서버를 기다리지 않는다 — REQ-357). busy는 서버에 열린 측정(웹 시작)의 정지만 실제로 기다린다.
   // 기기 쪽은 몇 ms라 busy가 두 번째 탭을 막지 못해 시간 문(gate — 700ms)으로 막는다(REQ-372). load는 훅의 load — 실패를 loadError로 바꾼다
@@ -76,7 +76,7 @@ export default function Home() {
   async function stop() {
     if (busy || !gate()) return;
     setBusy(true);
-    setNotice(null); // 앞 실패 띠(오프라인)가 이번 정지 성공 뒤에 남지 않게 — 공부 탭과 같다
+    setNotice(null); // 앞 실패 띠(오프라인)가 이번 정지 성공 뒤에 남지 않게 — 공부 화면과 같다
     const r = await stopMeasure({ ...deps, serverStop: reading.stop }, 'reading');
     if (!r.error) haptic('rigid');
     if (r.error) setNotice({ message: r.error, tone: 'error' });
@@ -89,9 +89,9 @@ export default function Home() {
   const box = dash && measuring ? homeBox(dash, true) : rest;
   // Option+P · 위젯 = 지금 보이는 측정 버튼(REQ-105 · REQ-274): 측정 중 박스 [측정 종료] · 빈 홈 「책 없이 시간만 재기」 · 측정 전 박스 [읽기 시작]
   const measureButton = !dash || !progress ? null : measuring ? stop : rest === null ? () => start(null, null) : () => start(rest.bookId, rest.title);
-  useMeasureShortcut({ button: measureButton, busy, covered: false }); // 홈엔 시트가 없다(목표 시트는 서재로 — J66)
+  useMeasureShortcut({ button: measureButton, busy, covered: studyOpen }); // 홈엔 시트가 없다(목표 시트는 서재로 — J66) · 덮는 것은 공부 층뿐
   // 위젯 [읽기 시작] · [측정 종료](위젯 확장 REQ-183 · 타이머 오프라인 REQ-370) — 보이는 대시보드로 판정해 같은 버튼을 누른다
-  useWidgetIntent({ mode: 'reading', ready: dash !== null, measuring, button: measureButton, onAlreadyStopped: () => setNotice({ message: ALREADY_STOPPED }) });
+  useWidgetIntent({ mode: 'reading', ready: dash !== null, measuring, button: measureButton, onAlreadyStopped: () => setNotice({ message: ALREADY_STOPPED }), covered: studyOpen });
 
   // 오늘 누적이 바뀐 관측마다 — 달성 글(goalNoticeStep — REQ-178 · 371) · 다이얼 새 칸 · 달성 햅틱(tickHaptic — 달성 success는 그 글이 났을 때만 · 한 순간 하나 pickOne).
   // 처음 읽은 값 · 굴린 값(지난날 기준) · 디스크 값으로는 판정하지 않는다 — 그다음 새 값이 다시 「처음 읽은 값」이다. 목표 0엔 달성이 없다.
@@ -109,8 +109,8 @@ export default function Home() {
     wasSeconds.current = rolled || cached ? null : progress.todaySeconds;
     if (moments.includes('dialSegment')) setKick((k) => k + 1);
     const m = pickOne(moments);
-    if (m && focused) haptic(kindOf(m));
-    if (step.message && box && focused) setGoalNote(step.message);
+    if (m && focused && !studyOpen) haptic(kindOf(m));
+    if (step.message && box && focused && !studyOpen) setGoalNote(step.message);
     else if (step.message) setNotice({ message: step.message });
   }, [progress?.todaySeconds, progress?.filled, progress?.streak, rolled, cached]);
   useEffect(() => {
@@ -121,7 +121,7 @@ export default function Home() {
 
   if (!dash || !progress) {
     return (
-      <TabScreen title="오늘" line={<DateLine now={now} streak={null} />}>
+      <TabScreen title="홈" hideTitle switchTo="study" aside={<StudyHint />}>
         <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6] }}>
           {loadError ? (
             <Notice tone="error" message={loadError} action={{ label: '다시 불러오기', onPress: () => void load() }} />
@@ -142,10 +142,10 @@ export default function Home() {
   const text = boxGoalText(goalArgs);
   const label = boxGoalLabel(goalArgs);
   const elapsed = startedAt === null ? null : Math.min(now - startedAt, SESSION_CAP_MS) / 1000;
-  const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} /> : null;
+  const noticeBand = notice ? <Notice message={notice.message} tone={notice.tone} announce={!studyOpen} /> : null; // 공부 층에 덮인 동안은 소리 내지 않는다(REQ-576)
   // 한 return — 갈래마다 다른 틀이면 fiber 재사용 함정(T-256). 알림 칸은 하나이고 자리만 둘이다(박스가 있으면 박스 바로 아래 — F1 §4.1-1)
   return (
-    <TabScreen title="오늘" line={<DateLine now={now} streak={streakBars(goalArgs)} late={drawn} />}>
+    <TabScreen title="홈" hideTitle switchTo="study" aside={<StudyHint />}>
       <View style={{ paddingHorizontal: layout.gutter, paddingTop: space[6], gap: space[4] }}>
         {box ? (
           <Box box={box} text={text} label={label} elapsed={elapsed} busy={busy} stacked={stacked} today={progress.todaySeconds} goal={dash.todayGoalSeconds} kick={kick} goalNote={goalNote} onMeasure={() => void measureButton?.()} />
@@ -161,7 +161,7 @@ export default function Home() {
           </View>
         ) : null}
       </View>
-      <Blog posts={posts} />
+      {BLOG_ON ? <Blog posts={posts} /> : null}
     </TabScreen>
   );
 }
@@ -169,22 +169,6 @@ export default function Home() {
 const toLibrary = () => router.navigate('/library');
 /** 하우징 안 달성 알림이 테이프 자리에 앉는 시간(언어 1.7-7) */
 const GOAL_NOTE_MS = 4000;
-
-/** 큰 제목 위 한 줄 — 날짜(13/18 text2) · 오른쪽 연속 표식(값이 없는 날은 칸째 없다 — 언어 1.7-11) */
-function DateLine({ now, streak, late = false }: { now: number; streak: ReturnType<typeof streakBars>; late?: boolean }) {
-  return (
-    <View style={{ minHeight: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
-      <Txt v="foot" style={{ flexShrink: 1, color: color.text2, fontVariant: ['tabular-nums'] }}>
-        {headerDateLabel(now)}
-      </Txt>
-      {streak ? (
-        <Appear late={late}>
-          <StreakBars {...streak} />
-        </Appear>
-      ) : null}
-    </View>
-  );
-}
 
 /**
  * 하우징 안(언어 1.7-1 — 틀은 Housing). 면 전체 = 서재 탭, 안의 키는 따로(둘레 8은 MeasureKey가 뺀다).
@@ -251,18 +235,21 @@ function Box(p: { box: HomeBox; text: string; label: string; elapsed: number | n
 
 /** 새 계정 빈 홈 소개(결정 라 안A — F1 §4.1 「새 계정 빈 홈」 · 문구 그대로 — REQ-478) */
 function Intro() {
+  const intro = homeIntro(BLOG_ON);
   return (
     <View style={{ gap: space[2] }}>
       <Txt v="row" accessibilityRole="header">
         읽은 것을 내 글로
       </Txt>
       <Txt v="aux" style={{ color: color.text2 }}>
-        {`마음에 남은 문장과 생각을 여백에 적어 두세요. AI가 질문을 건네고, 다듬은 글은 ${SPACE}에 올려요`}
+        {intro.lead}
       </Txt>
       <View style={{ gap: space[2], marginTop: space[2] }}>
-        <Txt v="aux">1 읽는 책을 서재에 담아요</Txt>
-        <Txt v="aux">2 남은 문장과 생각을 여백에 적어요</Txt>
-        <Txt v="aux">{`3 다듬은 글을 ${SPACE}에 올려요`}</Txt>
+        {intro.steps.map((s) => (
+          <Txt key={s} v="aux">
+            {s}
+          </Txt>
+        ))}
       </View>
     </View>
   );
