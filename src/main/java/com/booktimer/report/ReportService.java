@@ -4,12 +4,13 @@ import com.booktimer.user.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.List;
 
 /**
  * 신고 유스케이스 (SNS 5단계, sns-design §7.5). 접수(저장) + 관리자 검토(조회·삭제)를 담당한다.
  *
- * <p>{@code (reporter, reported)} 쌍당 1건 — 이미 신고했으면 멱등(아무것도 안 함, 첫 신고 보존).
+ * <p>{@code (reporter, reported)} 쌍당 1건 — 미처리 신고가 있으면 멱등(아무것도 안 함, 첫 신고 보존).
  * 자기 신고·null은 {@link Report#of}가 거부한다. block 기능과 같은 패턴. 관리자 신고함은 문의함
  * ({@link com.booktimer.feedback.FeedbackService})과 같은 구조(트랜잭션 안에서 행 DTO로 조립 → OSIV 비의존).
  */
@@ -17,23 +18,34 @@ import java.util.List;
 @Transactional
 public class ReportService {
 
-    private final ReportRepository reportRepository;
+    private static final int DETAIL_MAX = 500; // report.detail 컬럼 길이
 
-    public ReportService(ReportRepository reportRepository) {
+    private final ReportRepository reportRepository;
+    private final Clock clock;
+
+    public ReportService(ReportRepository reportRepository, Clock clock) {
         this.reportRepository = reportRepository;
+        this.clock = clock;
     }
 
     /**
-     * reporter가 reported를 신고한다. 이미 신고했으면 멱등(중복 행 안 만듦).
+     * reporter가 reported를 신고한다. 미처리 신고가 있으면 멱등, 처리 끝난 신고가 있으면 새 사유·상세로 미처리 재접수한다
+     * (어느 쪽이든 중복 행은 안 만든다). 재접수한 신고는 대화방 연결을 떼어 프로필 신고로 다룬다(법적 보존 중이면 유지).
      *
      * @throws IllegalArgumentException 같은 사용자거나 null인 경우
      */
     public void report(User reporter, User reported, ReportReason reason, String detail) {
-        if (reporter != null && reported != null
-                && reportRepository.existsByReporterAndReported(reporter, reported)) {
-            return; // 멱등 — 이미 신고함
+        String clipped = detail != null && detail.length() > DETAIL_MAX ? detail.substring(0, DETAIL_MAX) : detail;
+        Report existing = reporter == null || reported == null ? null
+                : reportRepository.findByReporterAndReported(reporter, reported).orElse(null);
+        if (existing == null) {
+            reportRepository.save(Report.of(reporter, reported, reason, clipped)); // null/자기 신고 검증
+        } else if (existing.getStatus() == ReportStatus.RESOLVED) {
+            existing.resubmit(reason, clipped, clock.instant());
+            if (!existing.isLegalHold()) { // 보존 중이면 방 연결이 보존 해제 화면·자동 삭제 제외의 열쇠라 남긴다
+                existing.detachChatRoom(); // 프로필 신고로 다룬다(정책 문서 §2)
+            }
         }
-        reportRepository.save(Report.of(reporter, reported, reason, detail)); // null/자기 신고 검증
     }
 
     /**
