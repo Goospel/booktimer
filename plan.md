@@ -930,7 +930,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - [x] **U-611** 이번 달 EAS iOS 빌드가 남았다.
     - CHECK: Expo 사용량(조직 `goospels-app`).
     - EXPECT: 셋째 개발 빌드를 **짓기 전에** 남은 iOS 빌드 2 이상(셋째 1 · 출시 production 1). 지문이 바뀌어 U-619용을 또 지어야 하면 3.
-    - EVIDENCE: (12-22) 셋째 빌드 전 `eas account:usage goospels-app` = iOS 12/15 → 3회 남음. 셋째 빌드(84b0e499) 뒤 2회. (12-23) REQ-30(큰 시계)으로 네이티브가 바뀌어 넷째 개발 빌드를 짓는다 — 남는 1회는 출시 production 몫이고, U-619는 이 넷째 바이너리로 잰다
+    - EVIDENCE: (12-22) 셋째 빌드 전 `eas account:usage goospels-app` = iOS 12/15 → 3회 남음. 셋째 빌드(84b0e499) 뒤 2회. (12-23) REQ-30(큰 시계)으로 네이티브가 바뀌어 넷째 개발 빌드를 짓는다 — 남는 1회는 출시 production 몫이고, U-619는 이 넷째 바이너리로 잰다. 넷째 빌드(2b2740c8 · e273d01f) 컴파일 통과 · 지음 — 1회 남음
   - [ ] **U-618** (정보) PiP가 떠 있어도 Live Activity · Dynamic Island가 그대로.
     - CHECK: DI 아이폰에서 창이 떠 있는 채 ⓐ 홈 ⓑ 설정 앱 ⓒ 잠금 화면.
     - EXPECT: ⓐⓑ DI 알약 · ⓒ 잠금화면 LA.
