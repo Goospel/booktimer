@@ -869,6 +869,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
       - ⓓ 다른 앱 소리 동영상
       - ⓔ 유튜브 PiP(닫고 훗노트를 거쳐 다시 나감)
       - ⓕ 아이폰 측면 버튼 잠금 1분, 자동 잠금 30초(YES24가 화면을 켜 두면 「해당 없음」)
+        - ⓕ에 더해(1차 · 두 번): 창에서 ■ → 곧바로(1초 안) 옆 단추로 잠금 → 5초 → 풀기 → 앱. 앱에서 측정이 멈췄는지 본다.
       - ⓖ 아이패드 잠금 1분
       - ⓗ 창 밀어 숨기고 1분
       - ⓘ 전화를 받은 채(통화 중) 앱을 나가 창이 새로 뜨게 하고 2분 둔 뒤 통화를 끊는다
@@ -879,9 +880,11 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
       - ⓘ 통화(끼어들기) 도중 앱을 나가 창이 새로 뜬 채 2분: `SELECT count(*) … >= '<시작 UTC>'` = 0 · `toggle stop ok` 없음. 실패하면 규칙 (b)(began 뒤 앱이 앞에 온 신호면 끼어들기가 끝난 것으로 본다)에서 `started`를 빼고 `foreground` · `active`만 둔다(`pip.ts` — JS · OTA로 가능).
       - ⓕⓖ: **잠근 시각 뒤의 @시각을 가진** `[pip] state prohibit-asked 0` 줄(나갈 때마다 다시 찍힌다). 숨길 때(ⓗ)는 그 줄이 안 찍힌다(12-22).
       - ⓕⓖ: `set-playing-off`가 찍혔으면 그 @시각과 `protected-off` @시각의 차를 적는다(판정 창 −1초 ~ +1.5초 밖이면 잠금 신호 정책을 다시 본다). **암호 없는 기기는 `protected-off`가 0**이다.
+      - ⓕ 「■ → 곧바로 잠금」: 두 번 모두 `toggle stop ok` · `ended_at` = `set-playing-off` @시각 · 앱에서 측정이 멈춰 있다. `toggle stop drop suspended-on` · `drop protected-off`면 실패다 — 창은 「멈춤」을 보였는데 측정이 몰래 이어진 것이다.
     - EVIDENCE: (12-22) ⓗ 창을 밀어 숨기고 약 20초씩 두 번 — 측정 · 시계 이어짐 · `set-playing-off` 없음(1분은 pending). 나머지 pending — 멈춘 경우는 앞뒤 `[pip] state` 줄을 시각과 함께 적는다.
       - `prohibit` · `cancel` · `defer` · `int`를 바꿔 다시(JS). `intMs 120000`(짝 없는 끼어들기 2분)이 맞는지도 여기서 본다 — ⓐ~ⓒ의 began→ended 간격을 적는다.
       - 못 가르면 멈춤 조건 5(F-5).
+      - ⓕ 「■ → 곧바로 잠금」이 실패면(JS만 고친다 · 빌드와 무관): `set-playing-off`부터 `suspended-on` · `protected-off`까지의 간격을 둘로 나눠 적는다 — 시스템이 부른 멈춤(ⓐⓔⓕ)의 가장 긴 값과 사람이 누른 ■의 가장 짧은 값. 앞 값이 더 짧으면 `pipDropReason`에서 두 신호의 뒤쪽 창도 `PIP_CLOSE_MS`처럼 그 사이로 좁힌다. 겹치면 「받아들임」으로 적는다.
   - [ ] **U-606** 10초 단추.
     - CHECK: `linear=1`로 단추를 보고, 보이면 누른다.
     - EXPECT: 숨거나, 눌러도 시계 · 측정이 안 바뀐다.
