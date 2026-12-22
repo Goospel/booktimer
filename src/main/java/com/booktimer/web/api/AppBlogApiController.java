@@ -85,7 +85,7 @@ public class AppBlogApiController {
     @PostMapping("/api/app/blog/posts")
     public ResponseEntity<PostView> create(@RequestBody DraftRequest request, Principal principal) {
         User user = currentUserService.resolve(principal);
-        BlogPost post = postService.create(user, request.draftTitle(), request.draftBody(), request.circleId());
+        BlogPost post = postService.create(user, request.draftTitle(), request.draftBody());
         return ResponseEntity.status(HttpStatus.CREATED).body(postService.view(user, post.getId(), null));
     }
 
@@ -250,11 +250,8 @@ public class AppBlogApiController {
     /** @param agreeTerms 래퍼 — 빠지면 400 「커뮤니티 규칙에 동의해 주세요」 */
     public record MeRequest(String name, Boolean agreeTerms) {}
 
-    /**
-     * 둘 다 빠져도 된다(null = 빈 글자) — 둘 다 비면 400. {@code circleId}는 선택 — 있으면 그 모임 회원만 보는 모임 글(회원 아니면 404 ·
-     * 만든 뒤 바뀌지 않는다). 옛 앱은 보내지 않아 지금처럼 공개 글이다.
-     */
-    public record DraftRequest(String draftTitle, String draftBody, Long circleId) {}
+    /** 둘 다 빠져도 된다(null = 빈 글자) — 둘 다 비면 400. */
+    public record DraftRequest(String draftTitle, String draftBody) {}
 
     public record SaveRequest(String draftTitle, String draftBody, int revision) {}
 
