@@ -16,7 +16,7 @@ struct PipFrame: Record {
   @Field var goalSeconds: Double = 0
 }
 
-/// JS NativeOptions와 같은 필드 · 같은 기본값(설계 §5.3 실험 설정 표)
+/// JS NativeOptions와 같은 필드. 값은 첫 기본값일 뿐 — 굳힌 값은 JS PIP_NATIVE_DEFAULTS가 configure로 보낸다
 struct PipOptions: Record {
   @Field var back: Bool = true
   @Field var size: Double = 40

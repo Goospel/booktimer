@@ -160,7 +160,7 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
       }
     }
     view.layer.addSublayer(layer)
-    // back = RN 루트 뒤(안 보인다) · 아니면 맨 앞 왼쪽 위 — 어느 쪽이 자동 시작되는지는 U-561이 잰다
+    // back = RN 루트 뒤(안 보인다) · 아니면 맨 앞 왼쪽 위 — 어느 쪽이 자동 시작되는지는 U-598이 쟀다(back = 뜬다)
     if settings.back { window.insertSubview(view, at: 0) } else { window.addSubview(view) }
 
     let controller = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: self))
@@ -438,7 +438,7 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     completionHandler() // 10초 단추에는 기능이 없다(비목표)
   }
 
-  // 창이 숨거나 잠겨 뒤에 있을 때 재생을 막을지 — false면 시스템이 멈출 까닭이 없다(REQ-12 · U-568)
+  // 창이 숨거나 잠겨 뒤에 있을 때 재생을 막을지 — false면 시스템이 멈출 까닭이 없다(REQ-12 · U-605)
   func pictureInPictureControllerShouldProhibitBackgroundAudioPlayback(_ pictureInPictureController: AVPictureInPictureController) -> Bool {
     if !prohibitAsked {
       prohibitAsked = true

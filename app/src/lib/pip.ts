@@ -50,7 +50,7 @@ export const PIP_STALE_MS = 10_000;
 export const PIP_CLOSE_MS = 300;
 /** 누른 그림을 그리기 전에 기다리는 시간 — ✕가 부른 누름은 이 안에 will-stop이 와서 그리지 않는다(REQ-22) */
 export const PIP_PAINT_MS = 50;
-// 잠정 기본값 — 스파이크(U-598 · U-599 · U-601 · U-602 · U-605) 뒤 확정한다(설계 §7 게이트). intMs 2분도 잠정(U-605)
+// 잠정 기본값 — 스파이크(U-598 · U-599 · U-602 · U-605 · U-640 · U-641) 뒤 확정한다(설계 §7 게이트). intMs 2분도 잠정(U-605)
 export const PIP_POLICY: PipPolicy = { deferMs: 1500, preMs: 1000, intMs: 120_000, cancel: ['will-stop', 'stopped', 'suspended-on', 'protected-off', 'interrupt-began'] };
 // 잠정 기본값 — 스파이크(U-598 · U-599 · U-603 · U-605 · U-606) 뒤 확정한다. hold 1000은 근거 없는 첫값 — U-642가 정한다
 export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false, hold: 1000 };

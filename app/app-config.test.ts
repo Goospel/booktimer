@@ -548,6 +548,14 @@ describe('PiP (설계 2026-12-20)', () => {
       expect([fn, opens(src, fn, line)]).toEqual([fn, true]);
     }
     for (const lit of ['applicationState == .active { closeSoon() }', '{ self?.closeNow() }', '    closing = work\n']) expect([lit, src.includes(lit)]).toEqual([lit, true]);
+    // 본문을 통째로 잠근다 — 예약 앞뒤에 closeNow()가 끼면 active 때 곧바로 닫혀 확대 단추가 다시 「직접 돌아온 것」이 된다(리뷰 #1524 M-1)
+    expect(src).toContain(`  private func closeSoon() {
+    cancelClose()
+    let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.closeNow() } }
+    closing = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + settings.hold / 1000, execute: work)
+  }
+`);
   });
 
   test('PiP REQ-07 · 이미 닫히는 창(will-stop · restore ~ stopped)은 우리가 또 닫지 않는다 — active가 그 뒤에 와도 stop-call이 붙지 않는다', () => {
