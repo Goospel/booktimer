@@ -902,7 +902,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
       - ⓕⓖ: **잠근 시각 뒤의 @시각을 가진** `[pip] state prohibit-asked 0` 줄(나갈 때마다 다시 찍힌다). 숨길 때(ⓗ)는 그 줄이 안 찍힌다(12-22).
       - ⓕⓖ: `set-playing-off`가 찍혔으면 그 @시각과 `protected-off` @시각의 차를 적는다(판정 창 −1초 ~ +1.5초 밖이면 잠금 신호 정책을 다시 본다). **암호 없는 기기는 `protected-off`가 0**이다.
       - ⓕ 「■ → 곧바로 잠금」: 두 번 모두 `toggle stop ok` · `ended_at` = `set-playing-off` @시각 · 앱에서 측정이 멈춰 있다. `toggle stop drop suspended-on` · `drop protected-off`면 실패다 — 창은 「멈춤」을 보였는데 측정이 몰래 이어진 것이다.
-    - EVIDENCE: (12-22) ⓗ 창을 밀어 숨기고 약 20초씩 두 번 — 측정 · 시계 이어짐 · `set-playing-off` 없음(1분은 pending). 나머지 pending — 멈춘 경우는 앞뒤 `[pip] state` 줄을 시각과 함께 적는다.
+    - EVIDENCE: (12-22) ⓗ 창을 밀어 숨기고 약 20초씩 두 번 — 측정 · 시계 이어짐 · `set-playing-off` 없음(1분은 pending). ⓕ 옆 단추 잠금 두 번(`protected-off`→`on` 16초 · 24초) — `set-playing-off` 없음 · 한 행으로 이어짐(08:55:45 → ■ 08:56:44), 뒤이은 ■ `toggle stop ok` · `ended_at` 일치. 1분 채우기는 pending. ⓕ 「■ → 곧바로 잠금」은 판정 불가(`protected-off`가 없고 1.55초 뒤 창이 닫혔다) · 자동 잠금은 재는 중에 하지 않아 pending. ⓐ 전화는 사용자가 시험할 수 없다. 나머지 pending — 멈춘 경우는 앞뒤 `[pip] state` 줄을 시각과 함께 적는다.
       - `prohibit` · `cancel` · `defer` · `int`를 바꿔 다시(JS). `intMs 120000`(짝 없는 끼어들기 2분)이 맞는지도 여기서 본다 — ⓐ~ⓒ의 began→ended 간격을 적는다.
       - 못 가르면 멈춤 조건 5(F-5).
       - ⓕ 「■ → 곧바로 잠금」이 실패면(JS만 고친다 · 빌드와 무관): `set-playing-off`부터 `suspended-on` · `protected-off`까지의 간격을 둘로 나눠 적는다 — 시스템이 부른 멈춤(ⓐⓔⓕ)의 가장 긴 값과 사람이 누른 ■의 가장 짧은 값. 앞 값이 더 짧으면 `pipDropReason`에서 두 신호의 뒤쪽 창도 `PIP_CLOSE_MS`처럼 그 사이로 좁힌다. 겹치면 「받아들임」으로 적는다.
@@ -958,14 +958,14 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     - EXPECT: 양 끝만 조금 잘리고(의도), 시스템 진행 막대는 없다(라이브 시간 범위).
     - EVIDENCE: (12-22) **실패로 보인다** — 단추가 떠 있는 동안 시스템이 흰 진행 막대와 「실시간」 배지를 그린다. 막대가 시계 숫자를 가로지른다. U-620과 함께 정한다
   - **단추 즉시 반응 · 확대 단추 판별(설계 2026-12-22)** — 1차 = 둘째 빌드 + 새 JS(통과해야 빌드한다), 2차 = 셋째 빌드 · `hold=3000`.
-  - [ ] **U-640** (1차) 창 단추를 누르면 곧바로 바뀐다(REQ-20 · 21).
+  - [x] **U-640** (1차) 창 단추를 누르면 곧바로 바뀐다(REQ-20 · 21).
     - CHECK: 녹화를 켜고 독서 창에서 ■ → 3초 → ▶ → 3초를 세 번. 녹화를 1초에 30칸으로 뽑아 단추가 가장 밝은 칸부터 그림이 바뀐 칸까지 센다. 뒤에 `SELECT id, started_at, ended_at FROM reading_session ORDER BY id DESC LIMIT 3;`
     - EXPECT: 여섯 번 모두 0.3초 이하(고치기 전 1.57~1.60초). `[pip] press off +N` · `press on +N` · `toggle stop ok` · `toggle start ok` 세 줄씩. DB 시각 = `set-playing-off` · `set-playing-on`의 @시각(몇 ms 차이는 괜찮다).
-    - EVIDENCE: pending — 하나라도 넘으면 네이티브 뒤집기 `flip`을 넣고 빌드해 `flip=1`로 다시 잰다. 그래도 넘으면 수치를 적고 사용자에게.
+    - EVIDENCE: (12-22 2차 녹화 · 둘째 빌드 + JS c5ba35a1) 일곱 번(■ 4 · ▶ 3) 모두 누름 표시가 켜진 칸부터 그림이 바뀐 칸까지 2~4칸 = 0.07~0.13초. `press off/on` +51~54ms · `toggle … ok` 일곱 번. DB 시각 = 신호 시각(차 0~1ms). 네이티브 `flip` 필요 없음. 원래 규칙 — 하나라도 넘으면 네이티브 뒤집기 `flip`을 넣고 빌드해 `flip=1`로 다시 잰다. 그래도 넘으면 수치를 적고 사용자에게.
   - [ ] **U-641** (1차) ✕는 창만 닫고 「멈춤」이 번쩍이지 않는다(REQ-22).
     - CHECK: 창 ✕ → 아이콘으로 앱 → 다시 YES24. 다섯 번.
     - EXPECT: 다섯 번 모두 `toggle stop drop will-stop`(또는 `set-playing-off` 자체가 없음) · `press off` 줄 없음(양성 대조 = U-640의 줄) · 홈 측정이 원래 시작부터 흐른다.
-    - EVIDENCE: pending — `set-playing-off`에서 `will-stop`까지 다섯 값(12-22 표본은 1ms 하나). 가장 긴 값 + 20이 `PIP_PAINT_MS`(50)를, + 50이 `PIP_CLOSE_MS`(300)를 넘으면 그 상수를 올린다(JS).
+    - EVIDENCE: (12-22) 재는 중 ✕는 두 번뿐(다섯 번 중 — 나머지는 밀어 숨김 · 멈춘 뒤 ✕): 둘 다 `toggle stop drop will-stop` · `press` 줄 없음 · 측정 이어짐 · 간격 1 · 1ms(앞 표본까지 셋 다 1ms). 남은 횟수는 새 빌드 확인 때 채운다. 원래 규칙 — `set-playing-off`에서 `will-stop`까지 다섯 값(12-22 표본은 1ms 하나). 가장 긴 값 + 20이 `PIP_PAINT_MS`(50)를, + 50이 `PIP_CLOSE_MS`(300)를 넘으면 그 상수를 올린다(JS).
   - [ ] **U-642** (2차) 확대 단추 = 그 책 새 여백, 그리고 `hold` 정하기(REQ-07).
     - CHECK: `hold=3000`으로 띄우고 YES24 → 확대를 다섯 번. 둘째부터는 열린 여백에서 바로 YES24로 나간다.
     - EXPECT: 다섯 번 모두 `[pip] restore … to=/margin/<책 id>`이고 `order`에 `stop-call`이 없다. 확대 앞뒤에 `set-playing-off`가 없고 측정이 이어진다.
@@ -985,7 +985,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - [ ] **U-646** ■ 바로 뒤에 닫아도 정지가 남는다(REQ-23).
     - CHECK: ⓐ (2차) ■ → 곧바로 확대 ⓑ (1차) ■ → 되도록 빨리 ✕, 두 번.
     - EXPECT: 모두 `[pip] toggle stop ok`. DB `ended_at` = `set-playing-off` @시각. 앱에서 측정이 멈춰 있다. ⓐ는 여백도 열린다.
-    - EVIDENCE: pending — ⓑ의 ■부터 `will-stop`까지 값을 적는다(`PIP_CLOSE_MS`는 이보다 작아야 한다).
+    - EVIDENCE: (12-22) ⓑ **실패 2/2** — ■에서 `will-stop`까지 152 · 155ms인데 `toggle stop drop will-stop`, 측정이 이어졌다. `PIP_CLOSE_MS` 300 → 100으로 고침(JS · 설계 §8.2의 X+50~H−50 = 51~102). 다시 재기 pending. 원래 규칙 — ⓑ의 ■부터 `will-stop`까지 값을 적는다(`PIP_CLOSE_MS`는 이보다 작아야 한다).
   - **관찰(머지 관문 아님 — 리뷰가 uncertain으로 남긴 것, 보이면 적는다)**
     - ① 개발 Metro `r` 재실림 뒤 창 · 사건이 다음 측정 변화까지 끊기는가(OnDestroy teardown 순서).
     - ② 홈으로 나가자마자 아이콘으로 돌아오면 창이 앱 위에 남는가(자동 시작 중 복귀). → 설계 2026-12-22가 고친다. U-645 ⓑ가 잰다.

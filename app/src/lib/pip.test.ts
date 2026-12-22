@@ -89,13 +89,13 @@ describe('경계 · 오류', () => {
     expect(pipDropReason(t, { stopped: t, 'will-stop': t }, PIP_POLICY)).toBe('will-stop');
   });
 
-  test('PiP REQ-23 · 창 닫힘(will-stop · stopped)은 누른 뒤 0.3초 안에 온 것만 시스템이 부른 멈춤이다(✕ 실측 1ms) — 그 뒤면 사람이 ‖ 다음에 닫은 것이라 ‖를 지킨다', () => {
+  test('PiP REQ-23 · 창 닫힘(will-stop · stopped)은 누른 뒤 0.1초 안에 온 것만 시스템이 부른 멈춤이다(실측 ✕ 1ms · 사람이 ■ 뒤 빠른 ✕ 152ms) — 그 뒤면 사람이 ‖ 다음에 닫은 것이라 ‖를 지킨다', () => {
     const t = NOW;
     expect(pipDropReason(t, { 'will-stop': t + 1 }, PIP_POLICY)).toBe('will-stop'); // 2026-12-22 실측 F
-    expect(pipDropReason(t, { stopped: t + 300 }, PIP_POLICY)).toBe('stopped');
-    expect(pipDropReason(t, { 'will-stop': t + 301, stopped: t + 1100 }, PIP_POLICY)).toBeNull();
+    expect(pipDropReason(t, { stopped: t + 100 }, PIP_POLICY)).toBe('stopped');
+    expect(pipDropReason(t, { 'will-stop': t + 152, stopped: t + 987 }, PIP_POLICY)).toBeNull();
     // 다른 취소 신호는 그대로 1.5초
-    expect(pipDropReason(t, { 'will-stop': t + 301, 'interrupt-began': t + 1500 }, PIP_POLICY)).toBe('interrupt-began');
+    expect(pipDropReason(t, { 'will-stop': t + 101, 'interrupt-began': t + 1500 }, PIP_POLICY)).toBe('interrupt-began');
   });
 
   test('PiP REQ-12 · 끼어들기가 누르기 전에 시작돼 아직 안 끝났으면 interrupted · 누르기 전에 끝났으면 null', () => {

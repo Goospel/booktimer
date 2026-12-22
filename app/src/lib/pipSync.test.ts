@@ -548,7 +548,7 @@ test('PiP REQ-21 · 공부 ‖의 확정 판은 누른 시각의 시간이다 �
   expect(lastSent()!.footer).toBe('멈춤');
 });
 
-test('PiP REQ-23 · ‖ 뒤 0.3초 넘어 창이 닫혀도(✕ · 확대 · 앱 아이콘) 누른 시각으로 정지한다', async () => {
+test('PiP REQ-23 · ‖ 뒤 0.1초 넘어 창이 닫혀도(✕ · 확대 · 앱 아이콘) 누른 시각으로 정지한다', async () => {
   const m = fresh();
   await openWith(readingLedger(T - 60_000));
   syncFromStore(m, T - 500);
