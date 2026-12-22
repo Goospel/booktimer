@@ -46,10 +46,20 @@ export interface PipPolicy {
 }
 /** 이보다 늦게 도착한 누름은 버린다(잠든 JS가 늦게 받은 ‖가 앱을 연 시각으로 정지하지 않게 — REQ-13) */
 export const PIP_STALE_MS = 10_000;
+/** 창 닫힘(will-stop · stopped)이 누른 뒤 이 안에 왔으면 ✕ · 시스템이 함께 부른 멈춤으로 본다. 이보다 뒤면 사람이 ‖ 다음에 닫은 것이다(REQ-23). 실측 1ms는 표본 하나(2026-12-22) — U-641이 더 잰다 */
+export const PIP_CLOSE_MS = 300;
+/** 누른 그림을 그리기 전에 기다리는 시간 — ✕가 부른 누름은 이 안에 will-stop이 와서 그리지 않는다(REQ-22) */
+export const PIP_PAINT_MS = 50;
 // 잠정 기본값 — 스파이크(U-598 · U-599 · U-601 · U-602 · U-605) 뒤 확정한다(설계 §7 게이트). intMs 2분도 잠정(U-605)
 export const PIP_POLICY: PipPolicy = { deferMs: 1500, preMs: 1000, intMs: 120_000, cancel: ['will-stop', 'stopped', 'suspended-on', 'protected-off', 'interrupt-began'] };
-// 잠정 기본값 — 스파이크(U-598 · U-599 · U-603 · U-605 · U-606) 뒤 확정한다
-export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false };
+// 잠정 기본값 — 스파이크(U-598 · U-599 · U-603 · U-605 · U-606) 뒤 확정한다. hold 1000은 근거 없는 첫값 — U-642가 정한다
+export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false, hold: 1000 };
+
+/** 상태 글 — 확정 판(pipFrame)과 누른 그림(pipPressed)이 같은 글을 쓴다 */
+const FOOTER: Record<MeasureMode, { on: string; off: string }> = {
+  reading: { on: '읽는 중 · 오늘', off: '멈춤 · 오늘' },
+  study: { on: '공부 중', off: '멈춤' },
+};
 
 /** 시작 시각(ms) — 못 읽으면 null(그 모드는 재지 않는 것으로 본다) */
 function startOf(open: boolean | undefined, startedAt: string | null | undefined): number | null {
@@ -70,7 +80,7 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
       bookId: d.activeBook?.id ?? null,
       bookTitle: d.activeBook?.title ?? null,
       title: d.activeBookTitle ?? '',
-      footer: '읽는 중 · 오늘',
+      footer: FOOTER.reading.on,
       goalLabel: '',
       running: true,
       baseSeconds: d.todayReadSeconds,
@@ -87,7 +97,7 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
       bookId: d.study.activeBook?.id ?? null,
       bookTitle: d.study.activeBook?.title ?? null,
       title: '',
-      footer: '공부 중',
+      footer: FOOTER.study.on,
       goalLabel: '',
       running: true,
       baseSeconds: 0,
@@ -97,10 +107,19 @@ export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipF
     };
   }
   if (!last) return null;
-  // shortcut: 멈춘 공부 창의 굳힌 값은 멈춤을 안 「판」의 시각으로 센다(창 ‖면 판정 미룸만큼 더) — 기록은 누른 시각이라 화면 숫자만 다르다
-  if (last.mode === 'study') return { ...last, footer: '멈춤', running: false, baseSeconds: pipSeconds(last, Math.min(now, last.capMs)), originMs: now, capMs: now };
+  const off = pipPressed(last, false, now);
+  // shortcut: 웹 · 앱에서 멈춘 공부의 굳힌 값은 멈춤을 안 「판」의 시각으로 센다 — 창 ‖는 pipSync가 누른 시각으로 먼저 굳힌다
+  if (last.mode === 'study') return off;
   const goal = d.todayGoalSeconds;
-  return { ...last, footer: '멈춤 · 오늘', goalLabel: goalLabel(goal, d.todayReadSeconds), running: false, baseSeconds: d.todayReadSeconds, originMs: now, capMs: now, goalSeconds: goal };
+  return { ...off, goalLabel: goalLabel(goal, d.todayReadSeconds), baseSeconds: d.todayReadSeconds, goalSeconds: goal };
+}
+
+/** 누른 뒤의 창 — 판정을 기다리지 않고 먼저 그릴 그림(REQ-20). 확정 판과 글 · 단추 · 시계가 같아야 깜빡이지 않는다(REQ-21) */
+export function pipPressed(f: PipFrame, playing: boolean, at: number): PipFrame {
+  if (!playing) return { ...f, footer: FOOTER[f.mode].off, running: false, baseSeconds: pipSeconds(f, at), originMs: at, capMs: at };
+  const cap = at + SESSION_CAP_MS;
+  const on = { ...f, footer: FOOTER[f.mode].on, running: true, originMs: at };
+  return f.mode === 'study' ? { ...on, baseSeconds: 0, capMs: cap } : { ...on, capMs: Math.min(cap, nextMidnightOf(at)) };
 }
 
 /** 창 시계(초) — Swift PipValues.seconds와 같은 셈 */
@@ -131,7 +150,7 @@ export function pipToggle(f: PipFrame | null, playing: boolean, at: number, now:
 const between = (t: number | undefined, from: number, to: number) => t !== undefined && t >= from && t <= to;
 
 /**
- * 시스템이 부른 누름인가 — 끼어들기 중이었거나 누른 시각 앞 preMs ~ 뒤 deferMs에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것).
+ * 시스템이 부른 누름인가 — 끼어들기 중이었거나 누른 시각 앞 preMs ~ 뒤 deferMs(창 닫힘은 PIP_CLOSE_MS)에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것).
  * 끼어들기 중 = began ≤ at이고, 그 뒤 at까지 ended도 앱이 앞에 온 신호(foreground · active · started)도 없고, at − began ≤ intMs.
  * iOS는 began마다 ended를 보장하지 않는다 — 짝 없는 began 하나가 그 뒤 누름을 모두 버리지 않게 끝을 둔다(PR 1524 리뷰)
  */
@@ -142,15 +161,18 @@ export function pipDropReason(at: number, marks: PipMarks, p: PipPolicy): string
     if (!over) return 'interrupted';
   }
   for (const s of p.cancel) {
-    const t = marks[s];
-    if (t !== undefined && t >= at - p.preMs && t <= at + p.deferMs) return s;
+    const after = s === 'will-stop' || s === 'stopped' ? PIP_CLOSE_MS : p.deferMs;
+    if (between(marks[s], at - p.preMs, at + after)) return s;
   }
   return null;
 }
 
-/** 돌아가기 → 열 주소. 앱이 이미 앞(active)이면 아이콘 · 전환기로 직접 돌아온 것이라 null(잠정 — U-564가 정한다). 공부는 PR-1에선 앱만 연다 */
-export function pipRestore(f: PipFrame | null, ev: { appState: string; at: number }): string | null {
-  if (!f || ev.appState === 'active') return null;
+/**
+ * 돌아가기 → 열 주소. 이 창이 뜨기 시작한(will-start) 뒤 우리가 닫으라 했으면(stop-call) 아이콘 · 전환기 · 위젯으로 직접 돌아온 것이라 null
+ * — iOS는 우리가 닫아도 restore를 부르고 appState로는 안 갈린다(2026-12-22 실측). 공부는 PR-1에선 앱만 연다
+ */
+export function pipRestore(f: PipFrame | null, marks: PipMarks): string | null {
+  if (!f || (marks['stop-call'] ?? 0) > (marks['will-start'] ?? 0)) return null;
   return f.mode === 'reading' ? noteHref(f.bookId) : null;
 }
 
@@ -197,6 +219,7 @@ export function pipOptions(raw: string | undefined, dev: boolean): { native: Nat
       else if (k === 'defer') policy.deferMs = clamp(n, 0, 15000);
       else if (k === 'pre') policy.preMs = clamp(n, 0, 15000);
       else if (k === 'int') policy.intMs = clamp(n, 0, 3_600_000);
+      else if (k === 'hold') native.hold = clamp(n, 0, 5000);
     }
   }
   return { native, policy };

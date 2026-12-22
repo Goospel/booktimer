@@ -152,7 +152,7 @@ test('PiP REQ-01 · syncPip은 처음 한 번만 configure(네이티브 설정�
   const start = T - 60_000;
   m.syncPip(dash({ reading: start }), T, resync);
   m.syncPip(dash({ reading: start }), T, resync);
-  expect(mockNative!.configure.mock.calls).toEqual([[{ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false }]]);
+  expect(mockNative!.configure.mock.calls).toEqual([[{ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false, hold: 1000 }]]);
   const midnight = new Date(2026, 11, 22).getTime();
   expect(mockNative!.update).toHaveBeenLastCalledWith({
     mode: 'reading',
@@ -221,14 +221,14 @@ test('PiP REQ-05 · 웹 시작 측정의 ‖는 그 모드의 serverStop을 부�
   expect([readingStop.mock.calls.length, studyStop.mock.calls.length]).toEqual([1, 0]);
 });
 
-test('PiP REQ-12 · ‖ 뒤 미룸 창 안에 will-stop이 오면 원장을 바꾸지 않고 「stop drop will-stop」', async () => {
+test('PiP REQ-12 · ‖ 바로 뒤(0.3초 안) will-stop이 오면 원장을 바꾸지 않고 「stop drop will-stop」', async () => {
   const m = fresh();
   const start = T - 60_000;
   const ledger = readingLedger(start);
   await openWith(ledger);
   syncFromStore(m, T);
   const sync = jest.fn(async () => undefined);
-  const wait = jest.fn(async () => m.notePipState({ state: 'will-stop', at: T + 400 })); // 기다리는 동안 시스템이 창을 닫는다(✕ · 다른 PiP)
+  const wait = jest.fn(async () => m.notePipState({ state: 'will-stop', at: T + 1 })); // ✕ — 누름 1ms 뒤 창이 닫힌다(2026-12-22 실측)
   const r = await m.handlePipToggle({ playing: false, at: T }, { sync, now: now0, wait, run: (a, f, at) => m.runPipToggle(a, f, at, deps()) });
   expect(r).toBe('stop drop will-stop');
   expect(measureStore.get()!.ledger).toEqual(ledger);
@@ -248,16 +248,18 @@ test('PiP REQ-12 · 미룸 창이 지나도록 취소 신호가 없으면 누른
   expect(measureStore.get()!.ledger.done).toEqual([expect.objectContaining({ endedAt: iso(T) })]);
 });
 
-test('PiP REQ-13 · 700ms 안 두 번째 누름은 원장을 한 번만 바꾸고 「skip」', async () => {
+test('PiP REQ-13 · 700ms 안 두 번째 누름(‖ 뒤 ▶)은 그리지도 않고 원장을 한 번만 바꾸며 「skip」', async () => {
   const m = fresh();
   await openWith(readingLedger(T - 60_000));
   syncFromStore(m, T);
   const run = jest.fn((a: 'start' | 'stop', f: PipFrame, at: number) => m.runPipToggle(a, f, at, deps()));
-  const sync = async () => undefined; // 창을 다시 맞추지 않는다 — 두 번째 누름도 「흐르는 창」을 본다. 거르는 것은 문이다
+  const sync = async () => undefined;
   const opts = { sync, now: () => T + 300, wait: instant, run };
+  const before = sent().length;
   const first = m.handlePipToggle({ playing: false, at: T }, opts);
-  const second = m.handlePipToggle({ playing: false, at: T + 300 }, opts);
+  const second = m.handlePipToggle({ playing: true, at: T + 300 }, opts); // 누른 그림이 「멈춤」이라 ▶ — 뜻은 맞지만 문이 거른다
   expect([await first, await second]).toEqual(['stop ok', 'skip']);
+  expect(sent().slice(before).map((f) => f!.running)).not.toContain(true); // ▶ 그림은 안 나간다
   expect(run).toHaveBeenCalledTimes(1);
   expect(measureStore.get()!.ledger.done).toHaveLength(1);
 });
@@ -321,6 +323,18 @@ test('PiP REQ-13 · 처리기에 10초 넘게 늦게 온 누름은 「skip」 �
   expect(sync).toHaveBeenCalledTimes(1);
 });
 
+test('PiP REQ-13 · 줄에서 10초 넘게 기다린 누름은 버리지 않는다 — 늦게 「도착한」 누름만 버린다', async () => {
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T, noop);
+  let t = T;
+  const wait = jest.fn(async (ms: number) => void (ms > 100 && (t += 12_000))); // 앞 ‖의 판정 · 서버 정지가 오래 걸렸다
+  const run = jest.fn(async () => ({}));
+  const o = { sync: async () => m.syncPip(dash(), t, noop), now: () => t, wait, run };
+  const first = m.handlePipToggle({ playing: false, at: T }, o);
+  const second = m.handlePipToggle({ playing: true, at: T + 800 }, o);
+  expect([await first, await second]).toEqual(['stop ok', 'start ok']);
+});
+
 test('PiP REQ-12 · 3시간 전 끼어들기(끝 신호 없음) 뒤 foreground · started가 왔으면 ‖는 받아 누른 시각으로 정지한다', async () => {
   const m = fresh();
   const start = T - 4 * 3600_000;
@@ -359,4 +373,220 @@ test('PiP REQ-17 · 창 값에 유한하지 않은 숫자가 있으면 네이티
   expect(mockNative!.update).toHaveBeenLastCalledWith(null);
   m.syncPip(dash({ reading: T - 60_000 }), T, noop); // 양성 대조 — 정상 값은 넘긴다
   expect(mockNative!.update).toHaveBeenLastCalledWith(expect.objectContaining({ baseSeconds: 600, running: true }));
+});
+
+// ── 단추 즉시 반응 · 돌아가기(설계 2026-12-22) ──
+/** 풀어 줄 때까지 기다리는 wait — 그림 미룸(짧은 것)은 곧바로 지나가고 판정 미룸(1.5초)만 붙잡는다 */
+function gated() {
+  const free: (() => void)[] = [];
+  const wait = jest.fn((ms: number) => (ms <= 100 ? Promise.resolve() : new Promise<void>((ok) => void free.push(ok))));
+  return { wait, release: () => free.splice(0).forEach((f) => f()) };
+}
+const tick = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+type Sent = { footer: string; running: boolean; baseSeconds: number; originMs: number; capMs: number } | null;
+const sent = (): Sent[] => mockNative!.update.mock.calls.map((c) => c[0] as Sent);
+const lastSent = () => sent().at(-1)!;
+/** 네이티브가 t에 보일 시계 — Swift PipValues.seconds와 같은 셈 */
+const clock = (f: NonNullable<Sent>, t: number) => f.baseSeconds + Math.max(0, Math.floor((Math.min(t, f.capMs) - f.originMs) / 1000));
+
+test('PiP REQ-20 · ‖를 누르면 판정(1.5초)을 기다리지 않고 멈춘 그림을 보낸다 — 참값(last)과 원장은 판정 뒤에 바뀐다', async () => {
+  const m = fresh();
+  const start = T - 60_000;
+  await openWith(readingLedger(start));
+  syncFromStore(m, T - 500);
+  const { wait, release } = gated();
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => syncFromStore(m, T + 1600), now: now0, wait, run: (a, f, at) => m.runPipToggle(a, f, at, deps()) });
+  await tick();
+  expect(lastSent()).toEqual(expect.objectContaining({ footer: '멈춤 · 오늘', running: false, baseSeconds: 600 + 60, originMs: T, capMs: T }));
+  expect([m.lastPipFrame()!.running, measureStore.get()!.ledger.done.length]).toEqual([true, 0]);
+  release();
+  expect(await job).toBe('stop ok');
+  expect([m.lastPipFrame()!.running, measureStore.get()!.ledger.done.length]).toEqual([false, 1]);
+  expect([lastSent()!.running, clock(lastSent()!, T + 1600)]).toEqual([false, 660]); // 확정 판도 같은 시계
+});
+
+test('PiP REQ-21 · 판정을 기다리는 동안 다른 판(syncPip)이 와도 누른 그림을 덮지 않는다', async () => {
+  const m = fresh();
+  await openWith(readingLedger(T - 60_000));
+  syncFromStore(m, T - 500);
+  const { wait, release } = gated();
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => syncFromStore(m, T + 1600), now: now0, wait, run: async () => ({}) });
+  await tick();
+  syncFromStore(m, T + 700); // 1초 갔을 참값 판이 끼어든다
+  expect([lastSent()!.running, clock(lastSent()!, T + 700)]).toEqual([false, 660]);
+  release();
+  await job;
+});
+
+test.each([
+  ['받아들여졌으면 멈춘 창', {}, false],
+  ['실패했으면 흐르는 창', { error: '측정을 끝내지 못했어요' }, true],
+])('PiP REQ-21 · ‖ 처리가 끝나면 맞추기(sync)를 기다리지 않고 참값을 보낸다(%s) — 그 뒤 새 측정은 흐른다', async (_, result, running) => {
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T - 500, noop);
+  let synced!: () => void;
+  const sync = jest.fn(() => new Promise<void>((ok) => (synced = ok))); // 앞 판(Live Activity · 위젯)이 밀려 있다
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync, now: now0, wait: instant, run: async () => result });
+  await tick();
+  expect([sync.mock.calls.length, lastSent()!.running]).toEqual([1, running]);
+  m.syncPip(dash({ reading: T + 5000 }), T + 6000, noop); // 앱에서 새로 시작한 측정 — 누른 그림이 남아 있으면 이것도 「멈춤」으로 덮인다
+  expect(lastSent()).toEqual(expect.objectContaining({ running: true, originMs: T + 5000 }));
+  synced();
+  await job;
+});
+
+test('PiP REQ-20 · ▶가 받아들여지면 맞추기(sync)가 밀려도 창이 흐르고, 그때 누른 ‖도 버리지 않는다', async () => {
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T - 2000, noop);
+  m.syncPip(dash(), T - 1000, noop); // 멈춘 창
+  const o = (t: number) => ({ sync: async () => undefined, now: () => t, wait: instant, run: async () => ({}) }); // sync가 새 판을 못 보낸 채 끝난다
+  expect(await m.handlePipToggle({ playing: true, at: T }, o(T))).toBe('start ok');
+  expect(lastSent()).toEqual(expect.objectContaining({ running: true, originMs: T }));
+  expect(await m.handlePipToggle({ playing: false, at: T + 2000 }, o(T + 2000))).toBe('stop ok');
+});
+
+test('PiP REQ-22 · 전화가 먼저 온 뒤(끼어들기 중)의 누름은 멈춘 그림을 보내지 않고 참값을 한 번 보낸다', async () => {
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T - 500, noop);
+  m.notePipState({ state: 'interrupt-began', at: T - 10 });
+  const before = sent().length;
+  expect(await m.handlePipToggle({ playing: false, at: T }, { sync: async () => undefined, now: now0, wait: instant, run: async () => ({}) })).toBe('stop drop interrupted');
+  expect(sent().slice(before).map((f) => f!.running)).toEqual([true]);
+});
+
+test('PiP REQ-22 · 기다리는 동안 시스템 정지 신호(전화)가 오면 그 순간 참값(흐르는 창)을 다시 보낸다 — 판정 끝을 기다리지 않는다', async () => {
+  const m = fresh();
+  const start = T - 60_000;
+  const ledger = readingLedger(start);
+  await openWith(ledger);
+  syncFromStore(m, T - 500);
+  const { wait, release } = gated();
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => syncFromStore(m, T + 1600), now: now0, wait, run: (a, f, at) => m.runPipToggle(a, f, at, deps()) });
+  await tick();
+  expect(lastSent()!.running).toBe(false); // 양성 대조 — 그 전까지는 누른 그림
+  m.notePipState({ state: 'interrupt-began', at: T + 200 });
+  expect(lastSent()).toEqual(expect.objectContaining({ footer: '읽는 중 · 오늘', running: true, originMs: start }));
+  release();
+  expect(await job).toBe('stop drop interrupt-began');
+  expect(measureStore.get()!.ledger).toEqual(ledger);
+});
+
+test('PiP REQ-22 · ✕(누름 1ms 뒤 will-stop)면 신호가 JS에 20ms 늦게 닿아도 멈춘 그림을 한 번도 보내지 않는다', async () => {
+  jest.useFakeTimers({ now: T });
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T - 500, noop);
+  const before = sent().length;
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => undefined, run: async () => ({}) }); // 기다림은 진짜 타이머 — PIP_PAINT_MS가 짧으면 여기서 샌다
+  await jest.advanceTimersByTimeAsync(20);
+  m.notePipState({ state: 'will-stop', at: T + 1 });
+  await jest.advanceTimersByTimeAsync(20_000); // 판정이 끝날 때까지 — deferMs를 늘려도 넉넉히
+  expect(await job).toBe('stop drop will-stop');
+  expect(sent().slice(before).map((f) => f!.running)).not.toContain(false);
+});
+
+test('PiP REQ-22 · 버린 누름(10초 넘게 늦음)은 그리지 않고 보이던 창을 그대로 한 번 보낸다 — 네이티브가 세운 초침이 다시 간다', async () => {
+  const m = fresh();
+  await openWith(readingLedger(T - 60_000));
+  syncFromStore(m, T - 500);
+  const { wait, release } = gated();
+  const before = sent().length;
+  const late = m.handlePipToggle({ playing: false, at: T - 10_001 }, { sync: async () => undefined, now: now0, wait, run: async () => ({}) });
+  await tick();
+  expect(sent().slice(before).map((f) => f!.running)).toEqual([true]);
+  expect(await late).toBe('skip');
+  release();
+});
+
+test('PiP REQ-20 · ‖ 뒤 0.7초 넘어 ▶면 곧바로 흐르는 그림 — 앞 ‖ 처리가 끝나도 덮지 않고, 원장은 ‖ 시각 정지 · ▶ 시각 시작', async () => {
+  const m = fresh();
+  await openWith(readingLedger(T - 60_000), { ...dash(), readingBooks: [{ id: 7, title: '데미안' }] } as unknown as Dashboard); // 서재에 있는 책이어야 ▶가 같은 책으로 연다
+  syncFromStore(m, T - 500);
+  const free: (() => void)[] = [];
+  const wait = jest.fn((ms: number) => (ms <= 100 ? Promise.resolve() : new Promise<void>((ok) => void free.push(ok))));
+  const at2 = T + 800;
+  let clockNow = T;
+  const o = { sync: async () => syncFromStore(m, clockNow), now: () => clockNow, wait, run: (a: 'start' | 'stop', f: PipFrame, at: number) => m.runPipToggle(a, f, at, deps()) };
+  const first = m.handlePipToggle({ playing: false, at: T }, o);
+  await tick();
+  clockNow = at2;
+  const second = m.handlePipToggle({ playing: true, at: at2 }, o);
+  await tick();
+  expect(lastSent()).toEqual(expect.objectContaining({ footer: '읽는 중 · 오늘', running: true, baseSeconds: 660, originMs: at2 }));
+  clockNow = T + 1500;
+  const from = sent().length;
+  free.splice(0).forEach((f) => f()); // 앞 ‖의 판정이 끝난다
+  expect(await first).toBe('stop ok');
+  await tick();
+  expect(sent().slice(from).every((f) => f!.running)).toBe(true); // 멈춘 그림이 번쩍이지 않는다
+  clockNow = at2 + 1500;
+  free.splice(0).forEach((f) => f());
+  expect(await second).toBe('start ok');
+  expect(measureStore.get()!.ledger.done).toEqual([expect.objectContaining({ endedAt: iso(T) })]);
+  expect(measureStore.get()!.ledger.active).toEqual(expect.objectContaining({ mode: 'reading', startedAt: iso(at2), bookId: 7 }));
+  expect([lastSent()!.running, clock(lastSent()!, at2 + 1500)]).toEqual([true, 661]);
+});
+
+test('PiP REQ-21 · 공부 ‖의 확정 판은 누른 시각의 시간이다 — 미룸 동안 끼어든 판이 먼저 굳혀도 튀지 않는다', async () => {
+  const m = fresh();
+  const start = T - 90_000;
+  await openWith({ active: { mode: 'study', startedAt: iso(start), bookId: 9, bookTitle: '선형대수학' }, done: [] });
+  syncFromStore(m, T - 500);
+  const { wait, release } = gated();
+  const run = async (a: 'start' | 'stop', f: PipFrame, at: number) => {
+    const r = await m.runPipToggle(a, f, at, deps());
+    syncFromStore(m, T + 2500); // 원장이 바뀌면 루트가 한 판 맞춘다 — 처리 함수가 돌아오기 전에
+    return r;
+  };
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => syncFromStore(m, T + 2600), now: now0, wait, run });
+  await tick();
+  const from = sent().length;
+  release();
+  expect(await job).toBe('stop ok');
+  expect(sent().slice(from - 1).map((f) => [f!.running, clock(f!, T + 9000)])).toEqual(sent().slice(from - 1).map(() => [false, 90]));
+  expect(lastSent()!.footer).toBe('멈춤');
+});
+
+test('PiP REQ-23 · ‖ 뒤 0.3초 넘어 창이 닫혀도(✕ · 확대 · 앱 아이콘) 누른 시각으로 정지한다', async () => {
+  const m = fresh();
+  await openWith(readingLedger(T - 60_000));
+  syncFromStore(m, T - 500);
+  const { wait, release } = gated();
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => syncFromStore(m, T + 1600), now: now0, wait, run: (a, f, at) => m.runPipToggle(a, f, at, deps()) });
+  await tick();
+  m.notePipState({ state: 'will-stop', at: T + 500 });
+  m.notePipState({ state: 'stopped', at: T + 1300 });
+  expect(lastSent()!.running).toBe(false); // 그림도 되돌리지 않는다
+  release();
+  expect(await job).toBe('stop ok');
+  expect(measureStore.get()!.ledger.done).toEqual([expect.objectContaining({ endedAt: iso(T) })]);
+});
+
+test('PiP REQ-11 · 판정 중에 로그아웃(clearPip)하면 그 누름이 창을 되살리지 않는다', async () => {
+  const m = fresh();
+  await openWith(readingLedger(T - 60_000));
+  syncFromStore(m, T - 500);
+  const { wait, release } = gated();
+  const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => undefined, now: now0, wait, run: async () => ({}) });
+  await tick();
+  m.clearPip();
+  expect(lastSent()).toBeNull(); // 기다리던 누른 그림도 함께 버린다 — 남으면 로그아웃 뒤에도 창이 떠 있다
+  const before = sent().length;
+  release();
+  await job;
+  expect([sent().slice(before).filter(Boolean), m.lastPipFrame()]).toEqual([[], null]);
+});
+
+test('PiP REQ-07 · 확대 단추 한 번에 여백 한 장 — 같은 창의 두 번째 restore는 null, 새로 뜬 창이면 다시 연다', () => {
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T, noop);
+  m.notePipState({ state: 'will-start', at: T });
+  expect([m.takePipRestore(), m.takePipRestore()]).toEqual(['/margin/7', null]);
+  m.notePipState({ state: 'will-start', at: T + 9000 });
+  expect(m.takePipRestore()).toBe('/margin/7');
+  // 아이콘으로 돌아와 우리가 닫은 창
+  m.notePipState({ state: 'will-start', at: T + 20_000 });
+  m.notePipState({ state: 'stop-call', at: T + 25_000 });
+  expect(m.takePipRestore()).toBeNull();
 });

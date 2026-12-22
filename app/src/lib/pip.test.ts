@@ -2,12 +2,14 @@
 import type { Dashboard } from '../api/types';
 import { goalProgress, nextMidnightOf, SESSION_CAP_MS } from './goalProgress';
 import {
+  type PipFrame,
   PIP_POLICY,
   PIP_SIGNALS,
   pipDropReason,
   pipFrame,
   pipOptions,
   pipOrder,
+  pipPressed,
   pipResyncAt,
   pipRestore,
   pipSeconds,
@@ -87,6 +89,15 @@ describe('경계 · 오류', () => {
     expect(pipDropReason(t, { stopped: t, 'will-stop': t }, PIP_POLICY)).toBe('will-stop');
   });
 
+  test('PiP REQ-23 · 창 닫힘(will-stop · stopped)은 누른 뒤 0.3초 안에 온 것만 시스템이 부른 멈춤이다(✕ 실측 1ms) — 그 뒤면 사람이 ‖ 다음에 닫은 것이라 ‖를 지킨다', () => {
+    const t = NOW;
+    expect(pipDropReason(t, { 'will-stop': t + 1 }, PIP_POLICY)).toBe('will-stop'); // 2026-12-22 실측 F
+    expect(pipDropReason(t, { stopped: t + 300 }, PIP_POLICY)).toBe('stopped');
+    expect(pipDropReason(t, { 'will-stop': t + 301, stopped: t + 1100 }, PIP_POLICY)).toBeNull();
+    // 다른 취소 신호는 그대로 1.5초
+    expect(pipDropReason(t, { 'will-stop': t + 301, 'interrupt-began': t + 1500 }, PIP_POLICY)).toBe('interrupt-began');
+  });
+
   test('PiP REQ-12 · 끼어들기가 누르기 전에 시작돼 아직 안 끝났으면 interrupted · 누르기 전에 끝났으면 null', () => {
     const t = NOW;
     expect(pipDropReason(t, { 'interrupt-began': t - 60_000 }, PIP_POLICY)).toBe('interrupted');
@@ -135,10 +146,12 @@ describe('경계 · 오류', () => {
     expect(pipResyncAt(stopped, NOW)).toBe(midnight + 1000);
   });
 
-  test('PiP REQ-10 · 앱이 이미 앞(active)일 때 온 돌아가기는 주소 null', () => {
+  test('PiP REQ-10 · 이 창이 뜬 뒤 우리가 먼저 닫았으면(stop-call) 돌아가기는 주소 null · 앞 창의 stop-call은 세지 않는다 · 창이 없으면 null', () => {
     const f = pipFrame(dash({ reading: iso(at(21)) }), NOW, null);
-    expect(pipRestore(f, { appState: 'active', at: NOW })).toBeNull();
-    expect(pipRestore(null, { appState: 'background', at: NOW })).toBeNull();
+    expect(pipRestore(f, { 'will-start': NOW, started: NOW + 600, 'stop-call': NOW + 5000, 'will-stop': NOW + 5000, restore: NOW + 5018 })).toBeNull(); // 아이콘 · 전환기 · 위젯(iOS는 우리가 닫아도 restore를 부른다)
+    expect(pipRestore(f, { 'will-start': NOW, 'stop-call': NOW + 500, started: NOW + 600, 'will-stop': NOW + 610, restore: NOW + 620 })).toBeNull(); // 창이 다 뜨기 전에 돌아와 우리가 닫음
+    expect(pipRestore(f, { 'stop-call': NOW - 60_000, 'will-start': NOW, started: NOW + 600, 'will-stop': NOW + 5000, restore: NOW + 5018 })).toBe('/margin/7'); // 확대 단추 — 지난 창의 stop-call만 남아 있다
+    expect(pipRestore(null, { 'will-start': NOW })).toBeNull();
   });
 
   test('PiP REQ-07 · 맨 위가 여백 화면이면 replace · 아니면 push · 주소가 없으면 null', () => {
@@ -157,7 +170,7 @@ describe('경계 · 오류', () => {
 
   test('PiP REQ-15 · 실험 설정은 개발에서만 읽고 모르는 키 · 깨진 값 · 표에 없는 신호는 버리며 size · alpha · defer · pre는 범위로 자른다', () => {
     const base = pipOptions(undefined, true);
-    expect(base.native).toEqual({ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false });
+    expect(base.native).toEqual({ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false, hold: 1000 });
     expect(base.policy).toEqual(PIP_POLICY);
     // 운영(개발 아님)은 값이 있어도 기본값
     expect(pipOptions('back=0,silent=1,defer=3000', false)).toEqual(base);
@@ -165,6 +178,7 @@ describe('경계 · 오류', () => {
     expect(o.native).toEqual({ ...base.native, back: false, size: 200, alpha: 0, silent: true, tb: false });
     expect(o.policy).toEqual({ deferMs: 15000, preMs: 0, intMs: 3_600_000, cancel: ['will-stop', 'restore'] });
     expect(pipOptions('int=5000', true).policy.intMs).toBe(5000);
+    expect(['hold=3000', 'hold=0', 'hold=99999', 'hold=-1'].map((v) => pipOptions(v, true).native.hold)).toEqual([3000, 0, 5000, 0]);
     expect(pipOptions('size=abc,alpha=,defer=1e3', true)).toEqual(base);
     expect(pipOptions('cancel=', true).policy.cancel).toEqual([]); // 일부러 비움 = 아무것도 버리지 않는다
     expect(pipOptions('cancel=nope', true).policy.cancel).toEqual(PIP_POLICY.cancel); // 전부 모르는 이름이면 깨진 값
@@ -279,19 +293,43 @@ describe('성공', () => {
     expect(pipFrame(dash(), at(21), capped)!.baseSeconds).toBe(6 * 3600);
   });
 
+  test('PiP REQ-20 · 누른 그림: ‖ = 멈춤 글 · 누른 시각에 굳은 시계(상한 넘으면 상한) · ▶ = 흐르는 글 · 독서는 오늘 합계부터(상한 = 6시간과 자정 중 이른 쪽) · 공부는 0부터', () => {
+    const r = pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), NOW, null)!;
+    const rOff = pipPressed(r, false, NOW + 400);
+    expect(rOff).toEqual({ ...r, footer: '멈춤 · 오늘', running: false, baseSeconds: 600 + 1800, originMs: NOW + 400, capMs: NOW + 400 });
+    expect(pipPressed(rOff, true, NOW + 9000)).toEqual({ ...r, baseSeconds: 2400, originMs: NOW + 9000, capMs: midnight }); // 21:30 + 6시간 > 자정
+    const s = pipFrame(dash({ study: iso(at(10)) }), at(12), null)!;
+    const sOff = pipPressed(s, false, at(20)); // 6시간 상한을 넘긴 공부
+    expect([sOff.footer, sOff.running, sOff.baseSeconds]).toEqual(['멈춤', false, 6 * 3600]);
+    expect(pipPressed(sOff, true, NOW)).toEqual({ ...s, baseSeconds: 0, originMs: NOW, capMs: NOW + SESSION_CAP_MS });
+  });
+
+  test('PiP REQ-21 · 누른 그림은 판정 뒤 확정 판과 글 · 단추 · 시계가 같다(독서 · 공부 × ‖ · ▶) — 바뀌는 순간 깜빡이거나 시계가 되돌아가지 않는다', () => {
+    const look = (f: PipFrame, t: number) => [f.footer, f.goalLabel, f.running, pipSeconds(f, t)];
+    const press = NOW + 180;
+    const seen = press + 2000; // 확정 판이 그려지는 때
+    const r = pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), NOW, null)!;
+    const rOff = pipPressed(r, false, press);
+    expect(look(rOff, seen)).toEqual(look(pipFrame(dash({ read: 600 + 1800, goal: 3600 }), seen, r)!, seen));
+    const rOn = pipPressed(rOff, true, press);
+    expect(look(rOn, seen)).toEqual(look(pipFrame(dash({ reading: iso(press), read: 2400, goal: 3600 }), seen, rOff)!, seen));
+    const s = pipFrame(dash({ study: iso(at(21)) }), NOW, null)!;
+    const sOff = pipPressed(s, false, press);
+    expect(look(sOff, seen)).toEqual(look(pipFrame(dash(), seen, sOff)!, seen));
+    const sOn = pipPressed(sOff, true, press);
+    expect(look(sOn, seen)).toEqual(look(pipFrame(dash({ study: iso(press) }), seen, sOff)!, seen));
+  });
+
   test('PiP REQ-01 · 독서 · 공부가 둘 다 열려 있으면 독서(widgetPayload와 같은 순서)', () => {
     expect(pipFrame(dash({ reading: iso(at(21)), study: iso(at(20)) }), NOW, null)!.mode).toBe('reading');
   });
 
-  test('PiP REQ-07 · 돌아가기: 독서 = 그 책 여백 · 책 없으면 none · 공부 = null(앱만 — PR-2에서 필기) · 앱이 앞에 오는 중(inactive) · 뒤(background) 모두 받는다', () => {
+  test('PiP REQ-07 · 돌아가기: 독서 = 그 책 여백 · 책 없으면 none · 공부 = null(앱만 — PR-2에서 필기) · 멈춘 독서 창도 그 책', () => {
+    const marks = { 'will-start': NOW, 'will-stop': NOW + 5000, restore: NOW + 5018 };
     const r = pipFrame(dash({ reading: iso(at(21)) }), NOW, null);
-    expect(pipRestore(r, { appState: 'inactive', at: NOW })).toBe('/margin/7');
-    expect(pipRestore(r, { appState: 'background', at: NOW })).toBe('/margin/7');
-    const none = pipFrame(dash({ reading: iso(at(21)), title: null }), NOW, null);
-    expect(pipRestore(none, { appState: 'inactive', at: NOW })).toBe('/margin/none');
-    const s = pipFrame(dash({ study: iso(at(21)) }), NOW, null);
-    expect(pipRestore(s, { appState: 'inactive', at: NOW })).toBeNull();
-    // 멈춘 독서 창도 그 책
-    expect(pipRestore(pipFrame(dash(), NOW, r), { appState: 'background', at: NOW })).toBe('/margin/7');
+    expect(pipRestore(r, marks)).toBe('/margin/7');
+    expect(pipRestore(pipFrame(dash({ reading: iso(at(21)), title: null }), NOW, null), marks)).toBe('/margin/none');
+    expect(pipRestore(pipFrame(dash({ study: iso(at(21)) }), NOW, null), marks)).toBeNull();
+    expect(pipRestore(pipFrame(dash(), NOW, r), marks)).toBe('/margin/7');
   });
 });

@@ -4,8 +4,8 @@ import { router, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
 import { native } from '../../modules/pip';
-import { pipOrder, pipRestore, restoreNav } from './pip';
-import { handlePipToggle, lastPipFrame, notePipState, pipMarks } from './pipSync';
+import { pipOrder, restoreNav } from './pip';
+import { handlePipToggle, notePipState, pipMarks, takePipRestore } from './pipSync';
 import { syncSurfacesNow } from './surfaceSync';
 
 const devLog = (s: string) => {
@@ -24,7 +24,7 @@ export function usePipEvents(): void {
         void handlePipToggle(e, { sync: syncSurfacesNow }).then((r) => devLog(`[pip] toggle ${r}`));
       }),
       native.addListener('onRestore', (e) => {
-        const href = pipRestore(lastPipFrame(), e);
+        const href = takePipRestore();
         const nav = restoreNav(href, at.current);
         devLog(`[pip] restore app=${e.appState} order=${pipOrder(pipMarks(), pipMarks().background ?? 0)} to=${href ?? 'none'}`);
         if (nav) router[nav.method](nav.href as never);

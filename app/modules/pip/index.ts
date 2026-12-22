@@ -27,6 +27,8 @@ export interface NativeOptions {
   live: boolean;
   tb: boolean;
   prohibit: boolean;
+  /** 앱이 앞에 온 뒤 우리가 창을 닫기까지 기다리는 시간(ms) — 그 전에 시스템이 먼저 닫으면 확대 단추로 본다(값은 U-642가 정한다) */
+  hold: number;
 }
 
 /** at = 그 일이 네이티브에서 일어난 시각(ms) */
