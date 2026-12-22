@@ -15,6 +15,11 @@ on:
       - 'app/**'          # 책생글 아이폰 앱 — EAS Update로 따로 게시한다(서버 이미지와 무관)
   workflow_dispatch: {}   # 수동 트리거도 허용 (paths-ignore 영향 없음)
 
+# 배포는 한 번에 하나만 — 진행 중인 배포는 끊지 않고, 뒤에 온 런이 기다린다(대기는 가장 나중 것 하나만 남는다).
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
 jobs:
   # 1) 테스트 게이트 — 통과해야 배포 진행
   test:
