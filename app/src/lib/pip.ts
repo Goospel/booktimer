@@ -1,5 +1,5 @@
 // PiP 창 값 · 판정(설계 2026-12-20 §5.2). 순수 함수만 — 네이티브(modules/pip)는 그리기 · 시계 · 신호만 하고 판정하지 않는다.
-// 판정 규칙(누름 버리기 · 실험 설정)은 여기만 고치면 된다 — 네이티브 빌드 없이 OTA로.
+// 판정 규칙(누름 버리기 · 전화 · 실험 설정)은 여기만 고치면 된다 — 네이티브 빌드 없이 OTA로.
 import type { NativeOptions } from '../../modules/pip';
 import type { Dashboard } from '../api/types';
 import { durationLabel } from './format';
@@ -32,7 +32,7 @@ export interface PipFrame {
 /** 네이티브 신호 이름 — Swift 소스에 따옴표째 같은 글자가 있어야 한다(PiP REQ-16 시험). 뜻은 설계 §5.3 신호 표 */
 export const PIP_SIGNALS = ['possible-on', 'possible-off', 'suspended-on', 'suspended-off', 'will-start', 'started', 'failed',
   'will-stop', 'stopped', 'restore', 'stop-call', 'set-playing-on', 'set-playing-off', 'resign', 'background', 'foreground',
-  'active', 'protected-off', 'protected-on', 'interrupt-began', 'interrupt-ended', 'audio-failed', 'prohibit-asked'] as const;
+  'active', 'protected-off', 'protected-on', 'interrupt-began', 'interrupt-ended', 'audio-failed', 'prohibit-asked', 'call-began', 'call-ended'] as const;
 export type PipSignal = (typeof PIP_SIGNALS)[number];
 /** 신호 → 마지막으로 찍힌 시각(ms) */
 export type PipMarks = Readonly<Partial<Record<PipSignal, number>>>;
@@ -148,21 +148,40 @@ export function pipToggle(f: PipFrame | null, playing: boolean, at: number, now:
 
 const between = (t: number | undefined, from: number, to: number) => t !== undefined && t >= from && t <= to;
 
+/** 그 시각에 창이 떠 있었나 — 전화가 창을 먼저 닫았을 수 있어, 닫힌 지 preMs까지는 떠 있던 것으로 본다(REQ-25) */
+export function pipShown(at: number, marks: PipMarks, p: PipPolicy): boolean {
+  const open = marks['will-start'];
+  const shut = Math.max(marks.stopped ?? 0, marks.failed ?? 0);
+  return open !== undefined && (open > shut || shut >= at - p.preMs);
+}
+
 /**
- * 시스템이 부른 누름인가 — 끼어들기 중이었거나 누른 시각 앞 preMs ~ 뒤 deferMs(창 닫힘은 PIP_CLOSE_MS)에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것).
+ * 시스템이 부른 누름인가 — 끼어들기 중의 ‖이거나 누른 시각 앞 preMs ~ 뒤 deferMs(창 닫힘은 PIP_CLOSE_MS)에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것).
  * 끼어들기 중 = began ≤ at이고, 그 뒤 at까지 ended도 앱이 앞에 온 신호(foreground · active · started)도 없고, at − began ≤ intMs.
  * iOS는 began마다 ended를 보장하지 않는다 — 짝 없는 began 하나가 그 뒤 누름을 모두 버리지 않게 끝을 둔다(PR 1524 리뷰)
  */
-export function pipDropReason(at: number, marks: PipMarks, p: PipPolicy): string | null {
-  const began = marks['interrupt-began'];
-  if (began !== undefined && began <= at && at - began <= p.intMs) {
-    const over = (['interrupt-ended', 'foreground', 'active', 'started'] as const).some((s) => s === 'interrupt-ended' ? between(marks[s], began, at) : between(marks[s], began + 1, at));
-    if (!over) return 'interrupted';
+export function pipDropReason(at: number, marks: PipMarks, p: PipPolicy, playing = false): string | null {
+  const near = (s: PipSignal, after = p.deferMs) => between(marks[s], at - p.preMs, at + after);
+  if (playing) {
+    if (near('call-began')) return 'call-began';
+    // iOS는 자기가 멈춘 것만 다시 튼다 — 그 통화 동안(벨 때든 받을 때든) ‖가 왔던 통화만, 끝나는 순간의 ▶를 의심한다(REQ-26).
+    // 그 조건이 없으면 통화 동안 잠든 앱이 「끝」을 ▶와 함께 늦게 받아, 사람이 누른 첫 ▶를 버린다
+    // shortcut: 마지막 벨만 기억한다 — 통화 대기로 둘째 벨이 울리면 첫 벨 때의 ‖를 놓친다. 실제로 그런 기록이 나오면 첫 벨도 기억한다
+    const rang = marks['call-began'];
+    const ended = marks['call-ended'] ?? 0; // 벨보다 앞이면 앞 통화의 끝 — 이번 통화는 아직 끝 신호가 없다
+    if (rang !== undefined && between(marks['set-playing-off'], rang - p.preMs, ended >= rang ? ended + p.deferMs : at)) {
+      if (near('call-ended')) return 'call-ended';
+      if (near('interrupt-ended')) return 'interrupt-ended';
+    }
+  } else {
+    if (near('call-began')) return null; // 전화와 함께 온 ‖ — 시스템이 불렀어도 지킨다(전화는 멈춘다 — REQ-25)
+    const began = marks['interrupt-began'];
+    if (began !== undefined && began <= at && at - began <= p.intMs) {
+      const over = (['interrupt-ended', 'foreground', 'active', 'started'] as const).some((s) => s === 'interrupt-ended' ? between(marks[s], began, at) : between(marks[s], began + 1, at));
+      if (!over) return 'interrupted';
+    }
   }
-  for (const s of p.cancel) {
-    const after = s === 'will-stop' || s === 'stopped' ? PIP_CLOSE_MS : p.deferMs;
-    if (between(marks[s], at - p.preMs, at + after)) return s;
-  }
+  for (const s of p.cancel) if (near(s, s === 'will-stop' || s === 'stopped' ? PIP_CLOSE_MS : p.deferMs)) return s;
   return null;
 }
 

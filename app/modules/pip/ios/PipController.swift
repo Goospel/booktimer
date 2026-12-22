@@ -1,10 +1,11 @@
 import AVFoundation
 import AVKit
+import CallKit
 import CoreMedia
 import UIKit
 
 // PiP 창 상태 · 델리게이트 · 신호 · 소리 · 소스 보기 · 틱(설계 2026-12-20 §5.3 동작 규칙 표).
-// 「신호 X」 = onState { state: "X", at }. 판정하지 않는다 — 누름도 그대로 올리고 그림은 JS가 보낸다. 스스로 하는 것은 둘뿐: ‖에 초침 세우기 · 앱이 앞에 오면 창 닫기.
+// 「신호 X」 = onState { state: "X", at }. 판정하지 않는다 — 누름 · 전화도 그대로 올리고 그림은 JS가 보낸다. 스스로 하는 것은 둘뿐: ‖에 초침 세우기 · 앱이 앞에 오면 창 닫기.
 
 /// 창 값(Record에서 옮긴 것 — 컨트롤러는 Record를 들고 다니지 않는다)
 struct PipValues {
@@ -68,7 +69,7 @@ enum PipSupport {
 }
 
 @MainActor
-final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate {
+final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate, CXCallObserverDelegate {
   static let shared = PipController()
   /// 시스템 막대의 길이(초) — 실제 시간이 아니라 비율의 자다(REQ-29)
   private static let span = 1e7
@@ -86,6 +87,8 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
   private var audioHeld = false
   private var silentPlayer: AVAudioPlayer?
   private var prohibitAsked = false
+  private let calls = CXCallObserver()
+  private var knownCalls: Set<UUID> = []
   private let renderer = PipRenderer()
 
   // MARK: JS에서
@@ -127,6 +130,7 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     close()
     tokens.forEach { NotificationCenter.default.removeObserver($0) }
     tokens = []
+    calls.setDelegate(nil, queue: nil)
     observations.forEach { $0.invalidate() }
     observations = []
     pip?.delegate = nil
@@ -232,6 +236,20 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
       }
       MainActor.assumeIsolated { self?.signal(began ? "interrupt-began" : "interrupt-ended", detail) }
     })
+    knownCalls = Set(calls.calls.map(\.uuid)) // 이미 하던 통화는 벨이 아니다
+    calls.setDelegate(self, queue: .main)
+  }
+
+  // 전화 = 처음 본 통화에 한 번만(받음 · 보류로 바뀌는 것은 올리지 않는다). hasConnected로 벨을 가르지 않는다 — iOS 18은 거절한 전화도 참이다(REQ-25)
+  nonisolated func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+    let (id, out, conn, ended) = (call.uuid, call.isOutgoing, call.hasConnected, call.hasEnded)
+    MainActor.assumeIsolated {
+      if ended {
+        signal("call-ended")
+      } else if knownCalls.insert(id).inserted {
+        signal("call-began", "out=\(out ? 1 : 0) conn=\(conn ? 1 : 0)")
+      }
+    }
   }
 
   // MARK: 신호

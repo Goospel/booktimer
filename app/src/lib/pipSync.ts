@@ -7,7 +7,7 @@ import { capActive, type MeasureMode } from './measureLedger';
 import { TOGGLE_GAP_MS, repeatGate } from './measureShortcut';
 import { type MeasureDeps, startMeasure, stopMeasure } from './measureStart';
 import { confirmedOf, loadDashboard, measureStore } from './measureSync';
-import { PIP_PAINT_MS, PIP_POLICY, PIP_SIGNALS, type PipFrame, type PipPolicy, type PipSignal, pipDropReason, pipFrame, pipOptions, pipPressed, pipResyncAt, pipToggle } from './pip';
+import { PIP_PAINT_MS, PIP_POLICY, PIP_SIGNALS, type PipFrame, type PipPolicy, type PipSignal, pipDropReason, pipFrame, pipOptions, pipPressed, pipResyncAt, pipShown, pipToggle } from './pip';
 import { effectiveDashboard } from './visibleDashboard';
 
 let last: PipFrame | null = null; // 참값 창(멈춤 창의 모드 · 책 기억)
@@ -90,8 +90,8 @@ export function reassertPipAudio(): void {
 export function notePipState(e: { state: string; at: number }): void {
   if (!(PIP_SIGNALS as readonly string[]).includes(e.state)) return;
   marks[e.state as PipSignal] = e.at;
-  if (!painted || !pipDropReason(painted.at, marks, policy)) return;
-  painted = null; // 시스템이 부른 멈춤이었다(✕ · 전화) — 판정 끝을 기다리지 않고 참값으로(REQ-22)
+  if (!painted || !pipDropReason(painted.at, marks, policy, painted.frame.running)) return;
+  painted = null; // 시스템이 부른 누름이었다(✕ · 알람 · 통화 끝) — 판정 끝을 기다리지 않고 참값으로(REQ-22)
   push();
 }
 
@@ -103,10 +103,11 @@ export interface PipToggleDeps {
 
 /**
  * 창 단추 누름 — 오자마자: 상태 판정 → 700ms 문 → 누른 그림. 그다음 줄을 세워 하나씩: 미룸 → 시스템 정지 가르기 → 측정 → 끝에 늘 sync 한 번.
+ * 전화 벨(call — 호출 전에 notePipState로 call-began을 적는다)은 늦었다고 · 문에 걸렸다고 버리지 않고 미루지도 않는 ‖다 — 앱이 곧 잠들 수 있다(REQ-25).
  * 돌려주는 값 = 로그 꼬리
  */
 export function handlePipToggle(
-  e: { playing: boolean; at: number },
+  e: { playing: boolean; at: number; call?: boolean },
   deps: {
     sync: () => Promise<unknown>;
     now?: () => number;
@@ -118,8 +119,8 @@ export function handlePipToggle(
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
   const run = deps.run ?? runPipToggle;
   const seen = painted?.frame ?? last;
-  const fresh = pipToggle(seen, e.playing, e.at, now()) !== null && gate(e.at);
-  if (seen && fresh && !pipDropReason(e.at, marks, policy)) painted = { at: e.at, frame: pipPressed(seen, e.playing, e.at) };
+  const fresh = e.call ? pipShown(e.at, marks, policy) : pipToggle(seen, e.playing, e.at, now()) !== null && gate(e.at);
+  if (seen && fresh && !pipDropReason(e.at, marks, policy, e.playing)) painted = { at: e.at, frame: pipPressed(seen, e.playing, e.at) };
   // 버린 누름도 한 번 보낸다 — 네이티브는 ‖를 받는 순간 초침을 세우고, 다음 update가 다시 돌린다
   void wait(PIP_PAINT_MS).then(() => {
     if (painted?.at === e.at) devLog(`[pip] press ${e.playing ? 'on' : 'off'} +${Math.round(now() - e.at)}ms`);
@@ -138,8 +139,8 @@ export function handlePipToggle(
     const f = last;
     const act = pipToggle(f, e.playing, e.at, e.at); // 늦게 온 누름은 위(fresh)에서 걸렀다 — 줄에서 기다린 시간은 세지 않는다
     if (!f || !act || !fresh) return 'skip';
-    await wait(Math.max(0, e.at + policy.deferMs - now()));
-    const why = pipDropReason(e.at, marks, policy);
+    if (!e.call) await wait(Math.max(0, e.at + policy.deferMs - now()));
+    const why = pipDropReason(e.at, marks, policy, e.playing);
     if (why) return `${act} drop ${why}`;
     try {
       const x = await run(act, f, e.at);

@@ -3,11 +3,12 @@ jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: j
 // 훅을 그리지 않고 한 번 부른다 — 효과는 곧바로 돈다(이 레포엔 훅 렌더 도구가 없다)
 jest.mock('react', () => ({ ...jest.requireActual('react'), useEffect: (f: () => void) => void f() }));
 const mockOn: Record<string, (e: object) => void> = {};
+const mockUpdate = jest.fn(async (_: unknown) => undefined);
 jest.mock('../../modules/pip', () => ({
   native: {
     isSupported: () => true,
     configure: async () => undefined,
-    update: async () => undefined,
+    update: (f: unknown) => mockUpdate(f),
     addListener: (name: string, f: (e: object) => void) => {
       mockOn[name] = f;
       return { remove: () => undefined };
@@ -36,10 +37,17 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('PiP REQ-27 · 사건 배선: 네이티브에서 듣는 것은 누름과 신호뿐이다 — 확대 단추 · 아이콘으로 돌아와도 JS가 화면을 옮길 자리가 없다', () => {
+test('PiP REQ-25 · 사건 배선: 떠 있는 창에 전화 벨 신호(call-began)가 오면 누름 없이도 그 시각에 멈춘 창을 보낸다 — 다른 신호는 멈추지 않는다', async () => {
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   syncPip(reading, T, () => undefined);
   usePipEvents();
-  expect(Object.keys(mockOn).sort()).toEqual(['onState', 'onToggle']);
-  for (const state of ['restore', 'will-stop', 'stopped']) mockOn.onState({ state, at: T });
+  expect(Object.keys(mockOn).sort()).toEqual(['onState', 'onToggle']); // 확대 · 아이콘으로 돌아와도 JS가 화면을 옮길 자리가 없다(REQ-27)
+  const last = () => mockUpdate.mock.calls.at(-1)![0] as { running: boolean; originMs: number };
+  mockOn.onState({ state: 'will-start', at: T });
+  mockOn.onState({ state: 'interrupt-began', at: T + 5000 });
+  await new Promise((ok) => setTimeout(ok, 80));
+  expect(last().running).toBe(true); // 양성 대조 — 알람 · 시리는 멈추지 않는다
+  mockOn.onState({ state: 'call-began', at: T + 9000, detail: 'out=0 conn=0' });
+  await new Promise((ok) => setTimeout(ok, 80));
+  expect(last()).toEqual(expect.objectContaining({ running: false, originMs: T + 9000 }));
 });

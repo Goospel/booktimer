@@ -9,18 +9,18 @@ import { syncSurfacesNow } from './surfaceSync';
 const devLog = (s: string) => {
   if (__DEV__) console.log(s);
 };
+const toggle = (e: Parameters<typeof handlePipToggle>[0]) => void handlePipToggle(e, { sync: syncSurfacesNow }).then((r) => devLog(`[pip] toggle ${r}`));
 
 /** 루트 한 곳에서 부른다 */
 export function usePipEvents(): void {
   useEffect(() => {
     if (!native) return;
     const subs = [
-      native.addListener('onToggle', (e) => {
-        void handlePipToggle(e, { sync: syncSurfacesNow }).then((r) => devLog(`[pip] toggle ${r}`));
-      }),
+      native.addListener('onToggle', toggle),
       native.addListener('onState', (e) => {
         notePipState(e);
         devLog(`[pip] state ${e.state}${e.detail ? ` ${e.detail}` : ''} @${new Date(e.at).toISOString().slice(11, 23)}`);
+        if (e.state === 'call-began') toggle({ playing: false, at: e.at, call: true }); // 전화 = 누르지 않은 ‖(REQ-25)
       }),
     ];
     return () => subs.forEach((s) => s.remove());

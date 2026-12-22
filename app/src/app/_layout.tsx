@@ -45,7 +45,7 @@ const stacked = {
 export default function RootLayout() {
   const fontsOk = useAppFonts(); // 실패해도 참 — 빈 화면에 멈추지 않는다(REQ-55)
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  usePipEvents(); // PiP 창 ‖/▶ · 신호(PiP 설계 2026-12-20 — 로그는 그 파일에)
+  usePipEvents(); // PiP 창 ‖/▶ · 전화 · 신호(PiP 설계 2026-12-20 — 로그는 그 파일에)
 
   // 루트 뷰 · 창 바탕을 지금 모드의 bg로 — 회전 · 화면 분할 가장자리에 밝은 면이 없게(REQ-469). 설정 파일 값은 라이트뿐이라 다크는 여기서 칠한다
   useEffect(() => {

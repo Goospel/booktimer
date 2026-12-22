@@ -450,7 +450,7 @@ test('PiP REQ-20 · ▶가 받아들여지면 맞추기(sync)가 밀려도 창�
   expect(await m.handlePipToggle({ playing: false, at: T + 2000 }, o(T + 2000))).toBe('stop ok');
 });
 
-test('PiP REQ-22 · 전화가 먼저 온 뒤(끼어들기 중)의 누름은 멈춘 그림을 보내지 않고 참값을 한 번 보낸다', async () => {
+test('PiP REQ-22 · 알람 · 시리가 먼저 온 뒤(끼어들기 중)의 누름은 멈춘 그림을 보내지 않고 참값을 한 번 보낸다', async () => {
   const m = fresh();
   m.syncPip(dash({ reading: T - 60_000 }), T - 500, noop);
   m.notePipState({ state: 'interrupt-began', at: T - 10 });
@@ -459,7 +459,7 @@ test('PiP REQ-22 · 전화가 먼저 온 뒤(끼어들기 중)의 누름은 멈�
   expect(sent().slice(before).map((f) => f!.running)).toEqual([true]);
 });
 
-test('PiP REQ-22 · 기다리는 동안 시스템 정지 신호(전화)가 오면 그 순간 참값(흐르는 창)을 다시 보낸다 — 판정 끝을 기다리지 않는다', async () => {
+test('PiP REQ-22 · 기다리는 동안 시스템 정지 신호(알람 · 시리)가 오면 그 순간 참값(흐르는 창)을 다시 보낸다 — 판정 끝을 기다리지 않는다', async () => {
   const m = fresh();
   const start = T - 60_000;
   const ledger = readingLedger(start);
@@ -579,4 +579,101 @@ test('PiP REQ-11 · 판정 중에 로그아웃(clearPip)하면 그 누름이 창
   release();
   await job;
   expect([sent().slice(before).filter(Boolean), m.lastPipFrame()]).toEqual([[], null]);
+});
+
+// ── 전화(설계 2026-12-22 전화 · 확대 · 그림 §3) — 사용자가 전화를 시험할 수 없다. 신호가 어떤 차례로 와도 결과가 같다는 것을 여기서 잰다 ──
+type Step = '벨' | '멈춤' | '재생' | '끼어들기' | '끼어들기 끝' | '닫힘' | '통화 끝';
+/** t0에 창이 떠 있고 독서를 재는 중인 앱에 네이티브 사건을 [t0 + ms, 사건] 차례로 흘린다 — 가짜 시계 · 진짜 판정 · 진짜 원장 */
+async function play(steps: [number, Step][], { window = true, m = fresh(), t0 = T } = {}) {
+  jest.useFakeTimers({ now: t0 - 1000 });
+  await openWith(readingLedger(t0 - 60_000));
+  syncFromStore(m, t0 - 1000);
+  if (window) m.notePipState({ state: 'will-start', at: t0 - 50_000 });
+  const before = sent().length;
+  const o = { sync: async () => syncFromStore(m, Date.now()), run: (a: 'start' | 'stop', f: PipFrame, at: number) => m.runPipToggle(a, f, at, deps()) };
+  const logs: string[] = [];
+  const toggle = (e: Parameters<PipSync['handlePipToggle']>[0]) => void m.handlePipToggle(e, o).then((r) => logs.push(r));
+  const fire: Record<Step, (at: number) => void> = {
+    벨: (at) => (m.notePipState({ state: 'call-began', at }), toggle({ playing: false, at, call: true })),
+    멈춤: (at) => (m.notePipState({ state: 'set-playing-off', at }), toggle({ playing: false, at })),
+    재생: (at) => (m.notePipState({ state: 'set-playing-on', at }), toggle({ playing: true, at })),
+    끼어들기: (at) => m.notePipState({ state: 'interrupt-began', at }),
+    '끼어들기 끝': (at) => m.notePipState({ state: 'interrupt-ended', at }),
+    닫힘: (at) => (m.notePipState({ state: 'will-stop', at }), void setTimeout(() => m.notePipState({ state: 'stopped', at: at + 800 }), 800)),
+    '통화 끝': (at) => m.notePipState({ state: 'call-ended', at }),
+  };
+  for (const [ms, what] of steps) {
+    await jest.advanceTimersByTimeAsync(t0 + ms - Date.now());
+    fire[what](Date.now());
+  }
+  await jest.advanceTimersByTimeAsync(5000);
+  const { ledger } = measureStore.get()!;
+  const since = (t: string | null | undefined) => (t ? Date.parse(t) - t0 : null);
+  /** 보낸 그림의 흐름 — 흐름 · 멈춤이 바뀔 때마다 한 칸 */
+  const shown = sent().slice(before).map((f) => f!.running).filter((on, i, all) => on !== all[i - 1]);
+  const out = { stops: ledger.done.map((d) => since(d.endedAt)), start: ledger.active && since(ledger.active.startedAt), shown, logs };
+  m.clearPip();
+  await measureStore.close();
+  jest.useRealTimers();
+  return out;
+}
+const orders = (rest: Step[]): Step[][] => (rest.length === 0 ? [[]] : rest.flatMap((x, i) => orders(rest.filter((_, j) => j !== i)).map((o) => [x, ...o])));
+const subsets = (xs: Step[]): Step[][] => xs.reduce<Step[][]>((all, x) => [...all, ...all.map((s) => [...s, x])], [[]]);
+
+test.each([[1, 53], [450, 53], [2000, 15]])('PiP REQ-25 · 전화 벨 · 시스템 ‖ · 끼어들기 · 창 닫힘이 어떤 차례로 와도(하나만 와도 · 두 번 와도 · 간격 %dms) 정지는 한 번이고 벨이나 ‖의 시각이다', async (gap, count) => {
+  const others: Step[] = gap < 1000 ? ['멈춤', '끼어들기', '닫힘'] : ['멈춤', '끼어들기']; // 닫힌 지 1초 넘은 뒤의 벨은 창이 없는 것이다(아래 시험)
+  const cases = [...subsets(others).flatMap((s) => orders(['벨', ...s])), ['벨', '벨'], ['멈춤', '멈춤', '벨'], ['벨', '멈춤', '멈춤'], ['벨', '멈춤', '벨']] as Step[][];
+  const m = fresh();
+  const bad: unknown[] = [];
+  for (const [n, order] of cases.entries()) {
+    const r = await play(order.map((x, i) => [i * gap, x]), { m, t0: T + n * 20_000 });
+    const times = order.flatMap((x, i) => (x === '벨' || x === '멈춤' ? [i * gap] : []));
+    if (r.stops.length !== 1 || !times.includes(r.stops[0]!) || r.start !== null || r.shown.at(-1)) bad.push([order.join(' → '), r]);
+  }
+  expect([cases.length, bad]).toEqual([count, []]);
+});
+
+test('PiP REQ-25 · 벨만 오면 1.5초를 기다리지 않고 곧바로 벨 시각으로 정지한다 — JS가 20초 늦게 받아도 버리지 않는다', async () => {
+  const m = fresh();
+  await openWith(readingLedger(T - 60_000));
+  syncFromStore(m, T - 500);
+  m.notePipState({ state: 'will-start', at: T - 50_000 });
+  m.notePipState({ state: 'call-began', at: T });
+  const wait = jest.fn(instant);
+  const r = await m.handlePipToggle({ playing: false, at: T, call: true }, { sync: async () => undefined, now: () => T + 20_000, wait, run: (a, f, at) => m.runPipToggle(a, f, at, deps()) });
+  expect([r, wait.mock.calls]).toEqual(['stop ok', [[50]]]); // 그림 미룸 한 번뿐 — 판정 미룸 없음
+  expect(measureStore.get()!.ledger.done).toEqual([expect.objectContaining({ endedAt: iso(T) })]);
+});
+
+test('PiP REQ-25 · 창이 없을 때(한 번도 안 뜸 · ✕로 닫은 지 1초 넘음) 온 전화는 측정을 멈추지 않는다', async () => {
+  expect(await play([[0, '벨']], { window: false })).toEqual(expect.objectContaining({ stops: [], shown: [true], logs: ['skip'] }));
+  expect((await play([[0, '닫힘'], [2000, '벨']])).stops).toEqual([]);
+  expect((await play([[0, '닫힘'], [1700, '벨']])).stops).toEqual([1700]); // 양성 대조 — 닫힌(0.8초 뒤) 지 0.9초
+});
+
+test('PiP REQ-26 · 통화가 끝나며 iOS가 저절로 부른 ▶는 새 측정을 열지 않는다(통화 끝 앞 · 뒤 · 끼어들기 끝 뒤 — 그 통화의 ‖가 언제 왔든)', async () => {
+  for (const steps of [
+    [[0, '벨'], [50, '멈춤'], [60_000, '통화 끝'], [60_300, '재생']],
+    [[0, '멈춤'], [300, '벨'], [60_000, '재생'], [60_400, '통화 끝']],
+    [[0, '벨'], [20, '끼어들기'], [50, '멈춤'], [60_000, '통화 끝'], [63_000, '끼어들기 끝'], [63_100, '재생']],
+    // iOS가 벨이 아니라 받을 때 멈춰도 · 두 번 멈춰도 · 통화 끝 바로 뒤에 멈춰도 같다
+    [[0, '벨'], [1600, '멈춤'], [60_000, '통화 끝'], [60_300, '재생']],
+    [[0, '벨'], [5000, '멈춤'], [60_000, '통화 끝'], [60_300, '재생']],
+    [[0, '벨'], [50, '멈춤'], [5000, '멈춤'], [60_000, '통화 끝'], [60_300, '재생']],
+    [[0, '벨'], [5000, '끼어들기'], [5050, '멈춤'], [60_000, '통화 끝'], [63_000, '끼어들기 끝'], [63_100, '재생']],
+    [[0, '벨'], [3000, '통화 끝'], [3100, '멈춤'], [3400, '재생']],
+    // 둘째 전화 — 앞 통화의 「끝」이 남아 있고 이번 「끝」은 ▶보다 한참 늦다
+    [[0, '벨'], [50, '멈춤'], [10_000, '통화 끝'], [40_000, '벨'], [45_000, '멈춤'], [60_000, '끼어들기 끝'], [60_100, '재생'], [63_000, '통화 끝']],
+  ] as [number, Step][][]) {
+    const r = await play(steps);
+    expect([r.stops.length, r.start, r.shown.at(-1), r.logs.at(-1)]).toEqual([1, null, false, expect.stringMatching(/^start drop (call|interrupt)-ended$/)]);
+  }
+});
+
+test('PiP REQ-26 · 통화 뒤 · 통화 중에 사람이 누른 ▶는 첫 번에 새 측정을 열고, 그 통화가 끝나도 이어진다', async () => {
+  expect((await play([[0, '벨'], [50, '멈춤'], [60_000, '통화 끝'], [65_000, '재생']])).start).toBe(65_000);
+  expect((await play([[0, '벨'], [600_000, '통화 끝'], [600_001, '재생']])).start).toBe(600_001); // 통화 동안 잠든 앱 — ▶가 깨우며 「끝」이 함께 온다
+  // 누른 그림도 되돌아가지 않는다 — 끼어들기 중이라도 ▶는 사람이 누른 것이다
+  expect(await play([[0, '벨'], [100, '끼어들기'], [30_000, '재생'], [30_300, '통화 끝'], [31_000, '끼어들기 끝']])).toEqual(expect.objectContaining({ stops: [0], start: 30_000, shown: [false, true] }));
+  expect((await play([[0, '벨'], [30_000, '재생'], [60_000, '벨']])).stops).toEqual([0, 60_000]); // 통화 중 새 측정에 온 다른 전화는 또 멈춘다
 });

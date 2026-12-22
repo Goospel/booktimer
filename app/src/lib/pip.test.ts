@@ -11,6 +11,7 @@ import {
   pipPressed,
   pipResyncAt,
   pipSeconds,
+  pipShown,
   pipToggle,
 } from './pip';
 
@@ -119,6 +120,47 @@ describe('경계 · 오류', () => {
     // began 직후(끝 없음)는 여전히 버린다
     expect(pipDropReason(t, { 'interrupt-began': t - 200 }, PIP_POLICY)).toBe('interrupted');
     expect(PIP_POLICY.intMs).toBe(120_000);
+  });
+
+  test('PiP REQ-25 · 전화 벨(call-began)과 함께 온 ‖는 끼어들기 · 창 닫힘 · 잠금 신호가 있어도 지킨다 — 벨이 누르기 1초 전 ~ 1.5초 뒤일 때만', () => {
+    const t = NOW;
+    const system = { 'interrupt-began': t - 5000, 'will-stop': t + 1, 'protected-off': t + 200 }; // 하나하나가 ‖를 버리는 신호다
+    expect(pipDropReason(t, system, PIP_POLICY)).toBe('interrupted'); // 양성 대조
+    for (const bell of [t - 1000, t, t + 1500]) expect(pipDropReason(t, { ...system, 'call-began': bell }, PIP_POLICY)).toBeNull();
+    for (const bell of [t - 1001, t + 1501]) expect(pipDropReason(t, { ...system, 'call-began': bell }, PIP_POLICY)).toBe('interrupted');
+  });
+
+  test('PiP REQ-25 · 벨이 울릴 때 창이 떠 있었나 — 뜨기 시작해 안 닫혔으면 참 · 닫힌 지 1초까지 참(전화가 먼저 닫았을 수 있다) · 그 뒤 · 못 뜸 · 한 번도 안 뜸은 거짓', () => {
+    const t = NOW;
+    const shown = (m: Parameters<typeof pipShown>[1]) => pipShown(t, m, PIP_POLICY);
+    expect(shown({ 'will-start': t - 60_000 })).toBe(true);
+    expect(shown({ 'will-start': t - 60_000, stopped: t - 90_000 })).toBe(true); // 앞 창이 닫힌 것
+    expect(shown({ 'will-start': t - 60_000, stopped: t - 1000 })).toBe(true);
+    expect(shown({ 'will-start': t - 60_000, stopped: t - 1001 })).toBe(false);
+    expect(shown({ 'will-start': t - 60_000, failed: t - 59_000 })).toBe(false);
+    expect(shown({})).toBe(false);
+  });
+
+  test('PiP REQ-26 · ▶가 벨과 겹치면 버린다 · 벨과 함께 ‖가 왔던 통화는 끝나는 순간(통화 · 끼어들기)의 ▶도 버린다 — iOS가 자기가 멈춘 것을 다시 튼 것이다', () => {
+    const t = NOW;
+    const why = (m: Parameters<typeof pipDropReason>[1]) => pipDropReason(t, m, PIP_POLICY, true);
+    expect(why({ 'call-began': t + 800 })).toBe('call-began');
+    const call = { 'call-began': t - 60_000, 'set-playing-off': t - 60_000 + 40 };
+    expect(why({ ...call, 'call-ended': t - 300 })).toBe('call-ended');
+    expect(why({ ...call, 'call-ended': t + 400 })).toBe('call-ended');
+    expect(why({ ...call, 'call-ended': t - 3000, 'interrupt-ended': t - 100 })).toBe('interrupt-ended');
+  });
+
+  test('PiP REQ-26 · 사람이 누른 ▶는 받는다 — 통화가 끝난 지 1초 넘음 · 벨 때 ‖가 없던 통화(잠든 앱은 「끝」을 ▶와 함께 늦게 받는다) · 통화 중(끝 신호 없는 끼어들기 2분 안)', () => {
+    const t = NOW;
+    const why = (m: Parameters<typeof pipDropReason>[1], playing = true) => pipDropReason(t, m, PIP_POLICY, playing);
+    expect(why({ 'call-began': t - 60_000, 'set-playing-off': t - 60_000, 'call-ended': t - 1001 })).toBeNull();
+    expect(why({ 'call-began': t - 600_000, 'call-ended': t, 'interrupt-ended': t })).toBeNull();
+    expect(why({ 'call-began': t - 600_000, 'set-playing-off': t - 900_000, 'call-ended': t })).toBeNull(); // 통화 전에 사람이 멈춘 창
+    expect(why({ 'call-began': t - 60_000, 'call-ended': t - 30_000, 'set-playing-off': t - 10_000, 'interrupt-ended': t - 100 })).toBeNull(); // 통화가 끝난 뒤 사람이 멈춘 창 — 옛 통화가 뒤의 ▶를 막지 않는다
+    const inCall = { 'call-began': t - 30_000, 'interrupt-began': t - 29_900 };
+    expect(why(inCall)).toBeNull();
+    expect(why(inCall, false)).toBe('interrupted'); // ‖ 규칙은 그대로
   });
 
   test('PiP REQ-12 · 기본 버림 목록의 이름은 모두 네이티브 신호 표에 있다(오타면 그 신호가 조용히 판정에서 빠진다)', () => {

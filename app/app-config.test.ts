@@ -539,6 +539,18 @@ describe('PiP (설계 2026-12-20)', () => {
     expect(`${src}${readFileSync(join(dir, 'index.ts'), 'utf8')}`.match(/onRestore|\bhold\b|stopping|asyncAfter/g)).toBeNull();
   });
 
+  test('PiP REQ-25 · 전화는 처음 본 통화에 한 번만 call-began — 받았는지로 가르지 않고, 이미 하던 통화는 벨로 세지 않는다', () => {
+    const src = swiftSrc();
+    // 이미 하던 통화를 먼저 적고 델리게이트를 건다
+    expect(src).toMatch(/knownCalls = Set\(calls\.calls\.map\(\\\.uuid\)\)[^\n]*\n\s*calls\.setDelegate\(self, queue: \.main\)/);
+    expect(src).toContain(`      if ended {
+        signal("call-ended")
+      } else if knownCalls.insert(id).inserted {
+        signal("call-began", `);
+    expect(src).toContain('calls.setDelegate(nil, queue: nil)'); // 다시 실릴 때 옛 델리게이트가 남지 않게
+    expect(readFileSync(join(dir, 'ios/Pip.podspec'), 'utf8')).toMatch(/s\.frameworks\s*=.*'CallKit'/);
+  });
+
   test('PiP REQ-28 · 창 그림의 색은 앱 밝은 팔레트와 같다', () => {
     const { palette } = require('./src/theme/tokens') as typeof import('./src/theme/tokens');
     const src = readFileSync(join(dir, 'ios/PipRenderer.swift'), 'utf8');

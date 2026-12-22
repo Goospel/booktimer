@@ -1,7 +1,7 @@
 import ExpoModulesCore
 
 // PiP 창(설계 2026-12-20 §5.3). 네이티브는 측정을 모르고 판정하지 않는다 — 그리기 · 1초 시계 · 시스템 연결만 하고,
-// 누름(onToggle) · 시스템 신호(onState)를 시각과 함께 올린다. 판정은 JS(app/src/lib/pip.ts · pipSync.ts).
+// 누름(onToggle) · 시스템 신호(onState — 전화 포함)를 시각과 함께 올린다. 판정은 JS(app/src/lib/pip.ts · pipSync.ts).
 
 /// JS NativeFrame과 같은 필드
 struct PipFrame: Record {
