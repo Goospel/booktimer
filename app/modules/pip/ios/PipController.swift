@@ -166,6 +166,7 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     // back = RN 루트 뒤(안 보인다) · 아니면 맨 앞 왼쪽 위 — 어느 쪽이 자동 시작되는지는 U-598이 쟀다(back = 뜬다)
     if settings.back { window.insertSubview(view, at: 0) } else { window.addSubview(view) }
 
+    display = layer // 컨트롤러보다 먼저 — 만드는 순간 시간 범위를 물어도 끝이 있는 답을 준다(REQ-29)
     let controller = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: self))
     controller.delegate = self
     controller.requiresLinearPlayback = settings.linear
@@ -181,7 +182,6 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     ]
     listen()
     source = view
-    display = layer
     pip = controller
   }
 
@@ -411,11 +411,12 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
   }
 
   // 시스템 막대 = 오늘 읽은 시간 / 목표(REQ-29). 길이 span짜리 영상의 그 비율 자리에 서 있는 것처럼 시작을 뒤로 물린다.
-  // 진짜 초(길이 = 목표)로 주면 목표를 채울 때 재생 위치가 끝에 닿아 iOS가 다 본 것으로 볼 수 있다 — 이 자는 99%에서도 27시간이 남아 앱이 잠들어도 안 닿는다. 목표 없음 · 공부 = 빈 막대
+  // 진짜 초(길이 = 목표)로 주면 목표를 채울 때 재생 위치가 끝에 닿아 iOS가 다 본 것으로 볼 수 있다 — 이 자는 99%에서도 27시간이 남아 앱이 잠들어도 안 닿는다. 목표 없음 · 공부 · 아직 판이 없음 = 빈 막대
   func pictureInPictureControllerTimeRangeForPlayback(_ pictureInPictureController: AVPictureInPictureController) -> CMTimeRange {
     // live=1(되돌리기) · tb=0 — 끝이 없으면 iOS가 「실시간」 배지를 그린다. 음의 무한 시작은 CPU 과다 보고가 있어 쓰지 않는다
-    guard !settings.live, let f = frame, let tb = display?.controlTimebase else { return CMTimeRange(start: .zero, duration: .positiveInfinity) }
-    let ratio: Double = f.goalSeconds > 0 ? Double(f.seconds(at: Self.nowMs())) / f.goalSeconds : 0
+    guard !settings.live, let tb = display?.controlTimebase else { return CMTimeRange(start: .zero, duration: .positiveInfinity) }
+    var ratio = 0.0
+    if let f = frame, f.goalSeconds > 0 { ratio = Double(f.seconds(at: Self.nowMs())) / f.goalSeconds }
     let done = min(0.99, max(1e-6, ratio)) // 바닥 = 10초 — 범위는 지금 시각을 담아야 한다. 시작이 지금과 정확히 겹치면 iOS가 먼저 읽은 시각이 밖으로 나간다
     return CMTimeRange(
       start: CMTimebaseGetTime(tb) - CMTime(seconds: done * Self.span, preferredTimescale: 1),

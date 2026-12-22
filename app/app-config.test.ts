@@ -562,7 +562,13 @@ describe('PiP (설계 2026-12-20)', () => {
   test('PiP REQ-29 · 시간 범위는 끝이 있고(live=1 · tb=0만 예외) 목표를 채워도 끝까지 하루 넘게 남는다 — 앱이 잠들어도 재생 위치가 끝에 닿지 않는다', () => {
     const src = swiftSrc();
     expect(src).toContain('@Field var live: Bool = false');
-    expect(src).toContain('guard !settings.live, let f = frame, let tb = display?.controlTimebase else { return CMTimeRange(start: .zero, duration: .positiveInfinity) }');
+    expect(src).toContain('guard !settings.live, let tb = display?.controlTimebase else { return CMTimeRange(start: .zero, duration: .positiveInfinity) }');
+    // 창 컨트롤러를 만드는 순간 물어도 끝이 있다 — 재생 시계를 먼저 걸어 두고, 아직 판이 없으면 빈 막대로 답한다
+    expect(src).toMatch(/ display = layer[^\n]*\n\s*let controller = AVPictureInPictureController\(/);
+    expect(src).toContain('var ratio = 0.0');
+    // 막대 = 오늘 ÷ 목표 — 시작을 그 비율만큼 뒤로 물리고 길이는 자 하나다
+    expect(src).toContain('if let f = frame, f.goalSeconds > 0 { ratio = Double(f.seconds(at: Self.nowMs())) / f.goalSeconds }');
+    expect(src).toMatch(/start: CMTimebaseGetTime\(tb\) - CMTime\(seconds: done \* Self\.span, preferredTimescale: 1\),\n\s*duration: CMTime\(seconds: Self\.span, preferredTimescale: 1\)\)/);
     const span = Number(/static let span = (\S+)/.exec(src)?.[1]);
     const [, full, floor] = (/let done = min\((0\.\d+), max\((\S+), ratio\)\)/.exec(src) ?? []).map(Number);
     expect(span * (1 - full)).toBeGreaterThan(24 * 3600);
