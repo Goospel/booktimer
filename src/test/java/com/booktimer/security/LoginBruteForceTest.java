@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.net.URI;
 import java.util.List;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -111,6 +112,30 @@ class LoginBruteForceTest {
                         .with(csrf())
                         .with(fromIp("198.51.100.20")))
                 .andExpect(authenticated().withUsername(LOGIN_ID));
+    }
+
+    @Test
+    @DisplayName("로그인 시도 제한은 로그인으로 처리되는 모든 요청에 똑같이 적용된다")
+    void lockout_coversEveryLoginRequest() throws Exception {
+        URI loginUri = URI.create("/%6Cogin");
+        // 양성 대조군 — 잠기지 않은 IP에서는 이 요청이 실제로 로그인된다.
+        mvc.perform(post(loginUri)
+                        .param("username", LOGIN_ID)
+                        .param("password", PASSWORD)
+                        .with(csrf())
+                        .with(fromIp("203.0.113.60")))
+                .andExpect(authenticated().withUsername(LOGIN_ID));
+
+        for (int i = 0; i < LoginAttemptService.MAX_ATTEMPTS; i++) {
+            attemptLogin("203.0.113.61", "WRONG");
+        }
+        mvc.perform(post(loginUri)
+                        .param("username", LOGIN_ID)
+                        .param("password", PASSWORD)
+                        .with(csrf())
+                        .with(fromIp("203.0.113.61")))
+                .andExpect(unauthenticated())
+                .andExpect(redirectedUrl("/login?error"));
     }
 
     @Test
