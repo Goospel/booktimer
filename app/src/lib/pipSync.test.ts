@@ -175,6 +175,27 @@ test('PiP REQ-01 · syncPip은 처음 한 번만 configure(네이티브 설정�
   expect(resync).toHaveBeenCalledTimes(1); // 두 번 맞췄어도 타이머는 하나
 });
 
+test('PiP REQ-01 · 앱을 나가는 순간(resign) 흐르는 창을 한 번 다시 그린다 — 앞에 있는 동안 안 그린 옛 시간이 창에 먼저 보이지 않게', () => {
+  mockNative = fakeNative();
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T, noop);
+  mockNative.update.mockClear();
+  m.notePipState({ state: 'active', at: T + 1000 });
+  expect(mockNative.update).not.toHaveBeenCalled();
+  m.notePipState({ state: 'resign', at: T + 300_000 });
+  expect(mockNative.update).toHaveBeenCalledTimes(1);
+  expect(mockNative.update).toHaveBeenCalledWith(expect.objectContaining({ running: true, originMs: T - 60_000 }));
+});
+
+test('PiP REQ-01 · 재는 중이 아니면 나가도 창을 다시 그리지 않는다', () => {
+  mockNative = fakeNative();
+  const m = fresh();
+  m.syncPip(dash(), T, noop);
+  mockNative.update.mockClear();
+  m.notePipState({ state: 'resign', at: T + 1000 });
+  expect(mockNative.update).not.toHaveBeenCalled();
+});
+
 test('PiP REQ-09 · reassertPipAudio는 흐르는 창일 때만 네이티브를 부른다', () => {
   const m = fresh();
   m.reassertPipAudio();

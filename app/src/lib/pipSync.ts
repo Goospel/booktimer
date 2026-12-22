@@ -90,6 +90,7 @@ export function reassertPipAudio(): void {
 export function notePipState(e: { state: string; at: number }): void {
   if (!(PIP_SIGNALS as readonly string[]).includes(e.state)) return;
   marks[e.state as PipSignal] = e.at;
+  if (e.state === 'resign' && last?.running) push(); // 앱이 앞에 있는 동안엔 초를 안 그린다 — 뜨는 창에 옛 시간이 먼저 보이지 않게
   if (!painted || !pipDropReason(painted.at, marks, policy, painted.frame.running)) return;
   painted = null; // 시스템이 부른 누름이었다(✕ · 알람 · 통화 끝) — 판정 끝을 기다리지 않고 참값으로(REQ-22)
   push();
