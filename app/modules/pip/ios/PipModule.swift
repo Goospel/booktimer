@@ -24,7 +24,7 @@ struct PipOptions: Record {
   @Field var mix: Bool = true
   @Field var silent: Bool = false
   @Field var linear: Bool = true
-  @Field var live: Bool = true
+  @Field var live: Bool = false
   @Field var tb: Bool = true
   @Field var prohibit: Bool = false
 }

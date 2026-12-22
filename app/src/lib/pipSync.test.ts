@@ -68,7 +68,7 @@ const readingFrame = (start = T - 60_000): PipFrame => ({
   bookId: 7,
   bookTitle: '데미안',
   title: '데미안',
-  footer: '읽는 중 · 오늘',
+  footer: '읽는 중',
   goalLabel: '',
   running: true,
   baseSeconds: 600,
@@ -155,12 +155,12 @@ test('PiP REQ-01 · syncPip은 처음 한 번만 configure(네이티브 설정�
   const start = T - 60_000;
   m.syncPip(dash({ reading: start }), T, resync);
   m.syncPip(dash({ reading: start }), T, resync);
-  expect(mockNative!.configure.mock.calls).toEqual([[{ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false }]]);
+  expect(mockNative!.configure.mock.calls).toEqual([[{ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: false, tb: true, prohibit: false }]]);
   const midnight = new Date(2026, 11, 22).getTime();
   expect(mockNative!.update).toHaveBeenLastCalledWith({
     mode: 'reading',
     title: '데미안',
-    footer: '읽는 중 · 오늘',
+    footer: '읽는 중',
     goalLabel: '목표 1시간',
     running: true,
     baseSeconds: 600,
@@ -402,7 +402,7 @@ test('PiP REQ-20 · ‖를 누르면 판정(1.5초)을 기다리지 않고 멈�
   const { wait, release } = gated();
   const job = m.handlePipToggle({ playing: false, at: T }, { sync: async () => syncFromStore(m, T + 1600), now: now0, wait, run: (a, f, at) => m.runPipToggle(a, f, at, deps()) });
   await tick();
-  expect(lastSent()).toEqual(expect.objectContaining({ footer: '멈춤 · 오늘', running: false, baseSeconds: 600 + 60, originMs: T, capMs: T }));
+  expect(lastSent()).toEqual(expect.objectContaining({ footer: '멈춤', running: false, baseSeconds: 600 + 60, originMs: T, capMs: T }));
   expect([m.lastPipFrame()!.running, measureStore.get()!.ledger.done.length]).toEqual([true, 0]);
   release();
   expect(await job).toBe('stop ok');
@@ -470,7 +470,7 @@ test('PiP REQ-22 · 기다리는 동안 시스템 정지 신호(전화)가 오�
   await tick();
   expect(lastSent()!.running).toBe(false); // 양성 대조 — 그 전까지는 누른 그림
   m.notePipState({ state: 'interrupt-began', at: T + 200 });
-  expect(lastSent()).toEqual(expect.objectContaining({ footer: '읽는 중 · 오늘', running: true, originMs: start }));
+  expect(lastSent()).toEqual(expect.objectContaining({ footer: '읽는 중', running: true, originMs: start }));
   release();
   expect(await job).toBe('stop drop interrupt-began');
   expect(measureStore.get()!.ledger).toEqual(ledger);
@@ -516,7 +516,7 @@ test('PiP REQ-20 · ‖ 뒤 0.7초 넘어 ▶면 곧바로 흐르는 그림 — 
   clockNow = at2;
   const second = m.handlePipToggle({ playing: true, at: at2 }, o);
   await tick();
-  expect(lastSent()).toEqual(expect.objectContaining({ footer: '읽는 중 · 오늘', running: true, baseSeconds: 660, originMs: at2 }));
+  expect(lastSent()).toEqual(expect.objectContaining({ footer: '읽는 중', running: true, baseSeconds: 660, originMs: at2 }));
   clockNow = T + 1500;
   const from = sent().length;
   free.splice(0).forEach((f) => f()); // 앞 ‖의 판정이 끝난다

@@ -44,7 +44,7 @@ struct PipSettings {
   var mix = true
   var silent = false
   var linear = true
-  var live = true
+  var live = false
   var tb = true
   var prohibit = false
 
@@ -70,6 +70,8 @@ enum PipSupport {
 @MainActor
 final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate {
   static let shared = PipController()
+  /// 시스템 막대의 길이(초) — 실제 시간이 아니라 비율의 자다(REQ-29)
+  private static let span = 1e7
 
   private weak var module: PipModule?
   private var settings = PipSettings()
@@ -107,9 +109,9 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     let wasRunning = frame?.running ?? false
     frame = f
     draw(force: true)
+    if let tb = display?.controlTimebase { CMTimebaseSetRate(tb, rate: f.running ? 1 : 0) }
     pip.invalidatePlaybackState()
     pip.canStartPictureInPictureAutomaticallyFromInline = f.running
-    if let tb = display?.controlTimebase { CMTimebaseSetRate(tb, rate: f.running ? 1 : 0) }
     // 꺼짐 → 켜짐으로 넘어갈 때만 잡는다 — 매 판 잡으면 말로 쓰기가 쥔 세션을 빼앗는다
     if f.running && !wasRunning { holdAudio() }
     if !f.running && !pip.isPictureInPictureActive { releaseAudio() }
@@ -150,7 +152,8 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
       var tb: CMTimebase?
       CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &tb)
       if let tb {
-        CMTimebaseSetTime(tb, time: CMClockGetTime(CMClockGetHostTimeClock()))
+        // span만큼 앞 — 켠 지 얼마 안 된 기기에서도 시간 범위의 시작이 0 아래로 내려가지 않는다. 표본은 곧바로 보이는 것(DisplayImmediately)이라 이 시계를 안 본다
+        CMTimebaseSetTime(tb, time: CMClockGetTime(CMClockGetHostTimeClock()) + CMTime(seconds: Self.span, preferredTimescale: 1))
         CMTimebaseSetRate(tb, rate: 0)
         layer.controlTimebase = tb
       }
@@ -333,7 +336,9 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
       stopTick()
       return
     }
+    let minute = shownSecond / 60
     draw(force: false)
+    if shownSecond / 60 != minute { pip?.invalidatePlaybackState() } // 시스템 막대를 옮긴다 — 시간 범위는 다시 물을 때만 바뀐다(REQ-29)
     if f.running && Self.nowMs() < f.capMs { startTick() } else { stopTick() } // cap에 닿으면 마지막으로 그리고 멈춤
   }
 
@@ -387,11 +392,16 @@ final class PipController: NSObject, AVPictureInPictureControllerDelegate, AVPic
     module?.sendEvent("onToggle", ["playing": playing, "at": Self.nowMs()])
   }
 
+  // 시스템 막대 = 오늘 읽은 시간 / 목표(REQ-29). 길이 span짜리 영상의 그 비율 자리에 서 있는 것처럼 시작을 뒤로 물린다.
+  // 진짜 초(길이 = 목표)로 주면 목표를 채울 때 재생 위치가 끝에 닿아 iOS가 다 본 것으로 볼 수 있다 — 이 자는 99%에서도 27시간이 남아 앱이 잠들어도 안 닿는다. 목표 없음 · 공부 = 빈 막대
   func pictureInPictureControllerTimeRangeForPlayback(_ pictureInPictureController: AVPictureInPictureController) -> CMTimeRange {
-    // 음의 무한 시작은 CPU 과다 보고가 있어 쓰지 않는다
-    settings.live
-      ? CMTimeRange(start: .zero, duration: .positiveInfinity)
-      : CMTimeRange(start: .zero, duration: CMTime(seconds: 24 * 60 * 60, preferredTimescale: 1))
+    // live=1(되돌리기) · tb=0 — 끝이 없으면 iOS가 「실시간」 배지를 그린다. 음의 무한 시작은 CPU 과다 보고가 있어 쓰지 않는다
+    guard !settings.live, let f = frame, let tb = display?.controlTimebase else { return CMTimeRange(start: .zero, duration: .positiveInfinity) }
+    let ratio: Double = f.goalSeconds > 0 ? Double(f.seconds(at: Self.nowMs())) / f.goalSeconds : 0
+    let done = min(0.99, max(1e-6, ratio)) // 바닥 = 10초 — 범위는 지금 시각을 담아야 한다. 시작이 지금과 정확히 겹치면 iOS가 먼저 읽은 시각이 밖으로 나간다
+    return CMTimeRange(
+      start: CMTimebaseGetTime(tb) - CMTime(seconds: done * Self.span, preferredTimescale: 1),
+      duration: CMTime(seconds: Self.span, preferredTimescale: 1))
   }
 
   func pictureInPictureControllerIsPlaybackPaused(_ pictureInPictureController: AVPictureInPictureController) -> Bool {

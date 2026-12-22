@@ -485,7 +485,7 @@ describe('PiP (설계 2026-12-20)', () => {
       'didBecomeActiveNotification',
       'protectedDataWillBecomeUnavailableNotification',
       'invalidatePlaybackState()',
-      'scaleBy(x: 1, y: -1)', // Quartz 원점은 왼쪽 아래 — 빠지면 글이 뒤집힌다(설계 §5.3 검토 #14)
+      'scaleBy(x: 6, y: -6)', // Quartz 원점은 왼쪽 아래 — 빠지면 글이 뒤집힌다(설계 §5.3 검토 #14) · 6배 = 188pt 판을 1128px로
       // 리뷰 #1524 — 앱이 잠들었다 깨어날 때의 began(짝 ended 없음)은 신호로 올리지 않는다
       'reason == AVAudioSession.InterruptionReason.appWasSuspended.rawValue',
       // 잠글 때마다 prohibit-asked가 다시 찍히게 — 나갈 때 되돌린다(U-605 증거)
@@ -494,9 +494,6 @@ describe('PiP (설계 2026-12-20)', () => {
       'allSatisfy(\\.isFinite)',
       // 설계 2026-12-20 — 목표 글은 JS가 조립해 넘긴다 · 설계 2026-12-22 — ‖면 누른 초에서 초침을 세운다
       '@Field var goalLabel: String',
-      'fillEllipse(in: CGRect(x: 72, y: 283, width: 28, height: 28))',
-      'red: 0xF1 / 255, green: 0x83 / 255, blue: 0x36 / 255', // signal — 재는 중 램프에만
-      'baseline: 664',
       'if !playing { stopTick() }',
       'if pip.isPictureInPictureActive { startTick() }', // JS가 판을 보낼 때마다 다시 돌린다 — 버린 ‖에 세운 초침이 여기서 되살아난다
     ]) {
@@ -540,6 +537,29 @@ describe('PiP (설계 2026-12-20)', () => {
     expect(after(src, 'restore', 'completionHandler(true)')).toBe(true);
     // 확대 단추를 가르던 장치가 남아 있지 않다 — 닫기를 미루거나 건너뛰면 창이 앱 위에 남는다
     expect(`${src}${readFileSync(join(dir, 'index.ts'), 'utf8')}`.match(/onRestore|\bhold\b|stopping|asyncAfter/g)).toBeNull();
+  });
+
+  test('PiP REQ-28 · 창 그림의 색은 앱 밝은 팔레트와 같다', () => {
+    const { palette } = require('./src/theme/tokens') as typeof import('./src/theme/tokens');
+    const src = readFileSync(join(dir, 'ios/PipRenderer.swift'), 'utf8');
+    const drawn = [...src.matchAll(/private let (\w+) = UIColor\(red: 0x(..) \/ 255, green: 0x(..) \/ 255, blue: 0x(..) \/ 255, alpha: 1\)/g)].map(([, name, r, g, b]) => [name, `#${r}${g}${b}`]);
+    expect(drawn.map(([name]) => name)).toEqual(['bg', 'ink', 'text2', 'mark', 'signal', 'lampOff']);
+    for (const [name, hex] of drawn) expect([name, hex]).toEqual([name, palette.light[name as 'bg']]);
+  });
+
+  test('PiP REQ-29 · 시간 범위는 끝이 있고(live=1 · tb=0만 예외) 목표를 채워도 끝까지 하루 넘게 남는다 — 앱이 잠들어도 재생 위치가 끝에 닿지 않는다', () => {
+    const src = swiftSrc();
+    expect(src).toContain('@Field var live: Bool = false');
+    expect(src).toContain('guard !settings.live, let f = frame, let tb = display?.controlTimebase else { return CMTimeRange(start: .zero, duration: .positiveInfinity) }');
+    const span = Number(/static let span = (\S+)/.exec(src)?.[1]);
+    const [, full, floor] = (/let done = min\((0\.\d+), max\((\S+), ratio\)\)/.exec(src) ?? []).map(Number);
+    expect(span * (1 - full)).toBeGreaterThan(24 * 3600);
+    expect(span * floor).toBeGreaterThanOrEqual(1); // 목표 없음 · 공부도 지금 시각이 범위의 시작과 겹치지 않는다(범위는 지금을 담아야 한다)
+    // 재생 시계를 그 길이만큼 앞에 둔다 — 켠 지 얼마 안 된 기기에서도 범위의 시작이 0 아래로 내려가지 않는다
+    expect(src).toContain('CMTimebaseSetTime(tb, time: CMClockGetTime(CMClockGetHostTimeClock()) + CMTime(seconds: Self.span, preferredTimescale: 1))');
+    // 막대는 다시 물을 때만 움직인다 — 창이 떠 있는 동안 1분마다. 위치는 재생 시계에서 나오니 속도를 먼저 맞추고 묻게 한다
+    expect(src).toContain('if shownSecond / 60 != minute { pip?.invalidatePlaybackState() }');
+    expect(src).toMatch(/CMTimebaseSetRate\(tb, rate: f\.running \? 1 : 0\) \}\n\s*pip\.invalidatePlaybackState\(\)/);
   });
 
   test('PiP REQ-16 · 사설 API controlsStyle이 ios/ 소스에 없다 — 심은 줄은 잡힌다', () => {

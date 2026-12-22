@@ -2,22 +2,20 @@ import CoreMedia
 import CoreVideo
 import UIKit
 
-// 창 그림 → CMSampleBuffer(설계 2026-12-20 §5.3 그림 · 창 시안 12-21 사양 — 메인 세션 확정).
-// 시스템 단추가 덮는 위 띠 · 가운데는 비우고, 시계는 아래 띠(자리 · 크기 고정), 상태 · 제목은 가운데 원 왼쪽, 목표 글은 오른쪽,
-// 폭 전체 목표 막대는 아래 끝. 글 조립은 JS 몫(footer · goalLabel) — 여기는 그리기만. 이모지 0.
+// 창 그림 → CMSampleBuffer(설계 2026-12-22 전화 · 확대 · 그림 §5). 정사각 188pt 판을 6배(1128px)로 그린다 — 아래 좌표는 모두 188pt 기준이다.
+// 시계는 시스템 단추(왼쪽 위 ✕ · 오른쪽 위 확대 · 가운데 ■)가 떠도 안 가려지는 띠에, 나머지는 그 아래 가운데로 모은다.
+// 글 조립은 JS 몫(footer · goalLabel) — 여기는 그리기만. 분마다 바뀌는 「오늘 N분」만 여기서 만든다(JS는 초마다 돌지 않는다). 이모지 0.
 final class PipRenderer {
-  private let width = 1280
-  private let height = 720
+  private let side = 1128
   private var pool: CVPixelBufferPool?
 
-  // palette.dark(app/src/theme/tokens.ts)
-  private let bg = UIColor(red: 0x0E / 255, green: 0x0F / 255, blue: 0x10 / 255, alpha: 1)
-  private let ink = UIColor(red: 0xEC / 255, green: 0xEB / 255, blue: 0xE6 / 255, alpha: 1)
-  private let text2 = UIColor(red: 0xA3 / 255, green: 0xA0 / 255, blue: 0x99 / 255, alpha: 1)
-  private let line = UIColor(red: 0x2A / 255, green: 0x2C / 255, blue: 0x2F / 255, alpha: 1)
-  private let mark = UIColor(red: 0x6F / 255, green: 0x6C / 255, blue: 0x66 / 255, alpha: 1)
-  private let signal = UIColor(red: 0xF1 / 255, green: 0x83 / 255, blue: 0x36 / 255, alpha: 1)
-  private let lampOff = UIColor(red: 0x8A / 255, green: 0x87 / 255, blue: 0x7F / 255, alpha: 1)
+  // palette.light(app/src/theme/tokens.ts) — 다크 모드에서도 고정
+  private let bg = UIColor(red: 0xE7 / 255, green: 0xE9 / 255, blue: 0xEB / 255, alpha: 1)
+  private let ink = UIColor(red: 0x11 / 255, green: 0x13 / 255, blue: 0x15 / 255, alpha: 1)
+  private let text2 = UIColor(red: 0x56 / 255, green: 0x5B / 255, blue: 0x61 / 255, alpha: 1)
+  private let mark = UIColor(red: 0x7A / 255, green: 0x7F / 255, blue: 0x85 / 255, alpha: 1)
+  private let signal = UIColor(red: 0xC2 / 255, green: 0x56 / 255, blue: 0x00 / 255, alpha: 1)
+  private let lampOff = UIColor(red: 0x8C / 255, green: 0x91 / 255, blue: 0x96 / 255, alpha: 1)
 
   func render(_ f: PipValues, seconds: Int) -> CMSampleBuffer? {
     guard let pixel = makePixelBuffer() else { return nil }
@@ -25,8 +23,8 @@ final class PipRenderer {
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
           let ctx = CGContext(
             data: CVPixelBufferGetBaseAddress(pixel),
-            width: width,
-            height: height,
+            width: side,
+            height: side,
             bitsPerComponent: 8,
             bytesPerRow: CVPixelBufferGetBytesPerRow(pixel),
             space: space,
@@ -36,8 +34,8 @@ final class PipRenderer {
       return nil
     }
     // Quartz 원점은 왼쪽 아래 — UIKit 그리기(NSAttributedString.draw)는 왼쪽 위를 가정한다. 뒤집지 않으면 글이 거꾸로 선다
-    ctx.translateBy(x: 0, y: CGFloat(height))
-    ctx.scaleBy(x: 1, y: -1)
+    ctx.translateBy(x: 0, y: CGFloat(side))
+    ctx.scaleBy(x: 6, y: -6)
     UIGraphicsPushContext(ctx)
     paint(f, seconds: seconds, ctx: ctx)
     UIGraphicsPopContext()
@@ -45,40 +43,46 @@ final class PipRenderer {
     return sample(pixel)
   }
 
-  /// 좌표는 1280×720 기준 px · 왼쪽 위 원점(위에서 뒤집어 둠). y는 기준선 — 사양 §4
+  /// 왼쪽 위 원점(위에서 뒤집어 둠) · 좌우 13~175 · y는 기준선 — 자리 표는 설계 §5
   private func paint(_ f: PipValues, seconds: Int, ctx: CGContext) {
     ctx.setFillColor(bg.cgColor)
-    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    let sans = Self.font("IBMPlexSansKR-Medm", 58, .medium)
-    // 램프(재는 중에만 주황) + 상태
-    ctx.setFillColor((f.running ? signal : lampOff).cgColor)
-    ctx.fillEllipse(in: CGRect(x: 72, y: 283, width: 28, height: 28))
-    drawLine(f.footer, font: sans, color: text2, x: 120, baseline: 318, maxRight: 480)
-    // 제목 · 목표(같은 기준선) — 비면 그리지 않고 다른 요소는 안 움직인다
-    if !f.title.isEmpty { drawLine(f.title, font: Self.font("IBMPlexSansKR-Medm", 64, .medium), color: ink, x: 72, baseline: 420, maxRight: 480) }
-    if !f.goalLabel.isEmpty { drawLine(f.goalLabel, font: sans, color: text2, x: 1208 - 600, baseline: 420, maxRight: 1208, alignRight: true) }
-    // 시계 — 상태와 무관하게 자리 · 크기 고정, 멈추면 mark
-    drawLine(Self.clock(seconds), font: Self.font("IBMPlexMono-Medm", 243, .medium, mono: true), color: f.running ? ink : mark,
-             x: 60, baseline: 664, maxRight: 1208, kern: -6)
-    // 막대 — 폭 전체 · 아래 끝(영상 진행 막대 자리)
-    if f.goalSeconds > 0 {
-      ctx.setFillColor(line.cgColor)
-      ctx.fill(CGRect(x: 0, y: 700, width: 1280, height: 20))
-      let ratio = min(1, CGFloat(seconds) / CGFloat(f.goalSeconds))
-      ctx.setFillColor((f.running ? ink : mark).cgColor)
-      ctx.fill(CGRect(x: 0, y: 700, width: 1280 * ratio, height: 20))
+    ctx.fill(CGRect(x: 0, y: 0, width: 188, height: 188))
+    // 시계 — 1시간부터는 자리가 늘어 32pt(폭 134 · 10시간부터 154). 고정폭이라 초마다 흔들리지 않는다. 멈추면 mark
+    drawLine(Self.clock(seconds), Self.font("IBMPlexMono-Medm", seconds < 3600 ? 36 : 32, .medium, mono: true), f.running ? ink : mark, baseline: 58)
+    if !f.title.isEmpty { drawLine(f.title, Self.sans(15), ink, baseline: 85) }
+    // 상태 = 점(6) + 틈(5) + 글을 한 묶음으로 가운데 — 그래서 글은 5.5 오른쪽. 제목이 없으면(공부) 제목 자리로 올린다
+    let y: CGFloat = f.title.isEmpty ? 85 : 106
+    let half = (f.footer as NSString).size(withAttributes: [.font: Self.sans(12)]).width / 2
+    ctx.setFillColor((f.running ? signal : lampOff).cgColor) // 주황은 재는 중에만
+    ctx.fillEllipse(in: CGRect(x: 88.5 - half, y: y - 7.3, width: 6, height: 6))
+    drawLine(f.footer, Self.sans(12), text2, baseline: y, shift: 5.5)
+    guard f.mode == "reading" else { return }
+    let today = "오늘 \(Self.duration(seconds))"
+    guard f.goalSeconds > 0 else {
+      drawLine(today, Self.sans(11), text2, baseline: 154)
+      return
     }
+    // 목표 눈금 — 7pt마다 1pt 눈금 24개 위에 읽은 만큼 채운다
+    ctx.setFillColor(mark.cgColor)
+    for k in 0..<24 { ctx.fill(CGRect(x: 13 + 7 * k, y: 128, width: 1, height: 10)) }
+    ctx.setFillColor(ink.cgColor)
+    let ratio: CGFloat = min(1, CGFloat(seconds) / CGFloat(f.goalSeconds))
+    ctx.fill(CGRect(x: 13, y: 128, width: 162 * ratio, height: 10))
+    drawLine(today, Self.sans(11), text2, baseline: 154, align: .left)
+    drawLine(f.goalLabel, Self.sans(11), text2, baseline: 154, align: .right)
   }
 
   /// 한 줄 · 꼬리 말줄임. draw(with:)는 줄 상자 윗변에 그리므로 기준선 − ascender(런타임 값)
-  private func drawLine(_ text: String, font: UIFont, color: UIColor, x: CGFloat, baseline: CGFloat, maxRight: CGFloat, alignRight: Bool = false, kern: CGFloat = 0) {
+  private func drawLine(_ text: String, _ font: UIFont, _ color: UIColor, baseline: CGFloat, align: NSTextAlignment = .center, shift: CGFloat = 0) {
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = .byTruncatingTail
-    style.alignment = alignRight ? .right : .left
-    let rect = CGRect(x: x, y: baseline - font.ascender, width: maxRight - x, height: font.lineHeight)
-    NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style, .kern: kern])
+    style.alignment = align
+    let rect = CGRect(x: 13 + shift, y: baseline - font.ascender, width: 162, height: font.lineHeight)
+    NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
       .draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
   }
+
+  private static func sans(_ size: CGFloat) -> UIFont { font("IBMPlexSansKR-Medm", size, .medium) }
 
   /// 앱 글꼴(expo-font가 싣는 Plex) — 못 읽으면 시스템 글꼴(숫자 고정폭)
   private static func font(_ name: String, _ size: CGFloat, _ weight: UIFont.Weight, mono: Bool = false) -> UIFont {
@@ -94,12 +98,18 @@ final class PipRenderer {
     return h > 0 ? String(format: "%d:%02d:%02d", h, m, s % 60) : String(format: "%d:%02d", m, s % 60)
   }
 
+  /// durationLabel(app/src/lib/format.ts)과 같은 규칙 — 분 아래 버림
+  private static func duration(_ seconds: Int) -> String {
+    let m = max(0, seconds) / 60
+    return m < 60 ? "\(m)분" : m % 60 == 0 ? "\(m / 60)시간" : "\(m / 60)시간 \(m % 60)분"
+  }
+
   private func makePixelBuffer() -> CVPixelBuffer? {
     if pool == nil {
       let attrs: [String: Any] = [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: width,
-        kCVPixelBufferHeightKey as String: height,
+        kCVPixelBufferWidthKey as String: side,
+        kCVPixelBufferHeightKey as String: side,
         kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
         kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
       ]

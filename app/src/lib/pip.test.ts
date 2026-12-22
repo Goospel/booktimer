@@ -145,7 +145,7 @@ describe('경계 · 오류', () => {
 
   test('PiP REQ-15 · 실험 설정은 개발에서만 읽고 모르는 키 · 깨진 값 · 표에 없는 신호는 버리며 size · alpha · defer · pre는 범위로 자른다', () => {
     const base = pipOptions(undefined, true);
-    expect(base.native).toEqual({ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false });
+    expect(base.native).toEqual({ back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: false, tb: true, prohibit: false });
     expect(base.policy).toEqual(PIP_POLICY);
     // 운영(개발 아님)은 값이 있어도 기본값
     expect(pipOptions('back=0,silent=1,defer=3000', false)).toEqual(base);
@@ -153,6 +153,7 @@ describe('경계 · 오류', () => {
     expect(o.native).toEqual({ ...base.native, back: false, size: 200, alpha: 0, silent: true, tb: false });
     expect(o.policy).toEqual({ deferMs: 15000, preMs: 0, intMs: 3_600_000, cancel: ['will-stop', 'restore'] });
     expect(pipOptions('int=5000', true).policy.intMs).toBe(5000);
+    expect(pipOptions('live=1', true).native).toEqual({ ...base.native, live: true }); // 끝 없는 시간 범위로 되돌리기(REQ-29)
     expect(pipOptions('size=abc,alpha=,defer=1e3', true)).toEqual(base);
     expect(pipOptions('cancel=', true).policy.cancel).toEqual([]); // 일부러 비움 = 아무것도 버리지 않는다
     expect(pipOptions('cancel=nope', true).policy.cancel).toEqual(PIP_POLICY.cancel); // 전부 모르는 이름이면 깨진 값
@@ -160,7 +161,7 @@ describe('경계 · 오류', () => {
 });
 
 describe('성공', () => {
-  test('PiP REQ-03 · 독서 측정 중이면 base = 끝난 몫 · origin = max(시작, 오늘 0시) · cap = min(시작 + 6시간, 자정) · 「읽는 중 · 오늘」 + 「목표 1시간」(시안 12-21 — 상태 글과 목표 글을 나눈다)', () => {
+  test('PiP REQ-03 · 독서 측정 중이면 base = 끝난 몫 · origin = max(시작, 오늘 0시) · cap = min(시작 + 6시간, 자정) · 「읽는 중」 + 「목표 1시간」(시안 12-21 — 상태 글과 목표 글을 나눈다)', () => {
     const start = at(21);
     const f = pipFrame(dash({ reading: iso(start), read: 600, goal: 3600 }), NOW, null)!;
     expect(f).toEqual({
@@ -168,7 +169,7 @@ describe('성공', () => {
       bookId: 7,
       bookTitle: '데미안',
       title: '데미안',
-      footer: '읽는 중 · 오늘',
+      footer: '읽는 중',
       goalLabel: '목표 1시간',
       running: true,
       baseSeconds: 600,
@@ -181,24 +182,24 @@ describe('성공', () => {
     expect([y.originMs, y.capMs]).toEqual([todayStart, todayStart - 30 * 60 * 1000 + SESSION_CAP_MS]);
   });
 
-  test('PiP REQ-03 · 목표 없음이면 goal 0 · 「읽는 중 · 오늘」', () => {
+  test('PiP REQ-03 · 목표 없음이면 goal 0 · 「읽는 중」', () => {
     const f = pipFrame(dash({ reading: iso(at(21)), title: null }), NOW, null)!;
-    expect([f.goalSeconds, f.footer, f.goalLabel, f.title, f.bookId, f.bookTitle]).toEqual([0, '읽는 중 · 오늘', '', '', null, null]);
+    expect([f.goalSeconds, f.footer, f.goalLabel, f.title, f.bookId, f.bookTitle]).toEqual([0, '읽는 중', '', '', null, null]);
   });
 
-  test('PiP REQ-03 · 목표를 채웠으면(창 시계 ≥ 목표 — 정각 포함) 「목표 30분 채움」 · 1초 모자라면 「목표 30분」', () => {
+  test('PiP REQ-03 · 목표를 채웠으면(창 시계 ≥ 목표 — 정각 포함) 「목표 채움」(긴 목표도 「오늘 1시간 24분」 옆에 들어가게) · 1초 모자라면 「목표 30분」', () => {
     const start = at(21);
     // 지금(21:30) 창 시계 = 600 + 1800 = 2400초
-    expect(pipFrame(dash({ reading: iso(start), read: 600, goal: 2400 }), NOW, null)!.goalLabel).toBe('목표 40분 채움');
+    expect(pipFrame(dash({ reading: iso(start), read: 600, goal: 2400 }), NOW, null)!.goalLabel).toBe('목표 채움');
     expect(pipFrame(dash({ reading: iso(start), read: 600, goal: 2401 }), NOW, null)!.goalLabel).toBe('목표 40분');
-    expect(pipFrame(dash({ reading: iso(start), read: 3600, goal: 1800 }), NOW, null)!.goalLabel).toBe('목표 30분 채움');
+    expect(pipFrame(dash({ reading: iso(start), read: 3600, goal: 1800 }), NOW, null)!.goalLabel).toBe('목표 채움');
   });
 
   test('PiP REQ-14 · 흐르는 창은 목표를 채우는 그 순간에도 다시 맞춘다(「채움」으로 바꾸게) · 이미 채웠거나 목표 없으면 상한 기준 그대로', () => {
     const f = pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), NOW, null)!;
     const goalAt = at(21) + (3600 - 600) * 1000; // 21:50
     expect(pipResyncAt(f, NOW)).toBe(goalAt);
-    expect(pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), goalAt, null)!.goalLabel).toBe('목표 1시간 채움');
+    expect(pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), goalAt, null)!.goalLabel).toBe('목표 채움');
     expect(pipResyncAt(f, goalAt)).toBe(midnight + 1000); // 채운 뒤엔 상한
     expect(pipResyncAt(pipFrame(dash({ reading: iso(at(21)), read: 600 }), NOW, null)!, NOW)).toBe(midnight + 1000);
     // 상한보다 늦게 채울 목표면 상한이 먼저
@@ -246,7 +247,7 @@ describe('성공', () => {
     const r = pipFrame(dash({ reading: iso(at(21)), goal: 3600 }), NOW, null)!;
     expect(pipFrame(dash({ read: 1800, goal: 3600 }), NOW + 1000, r)).toEqual({
       ...r,
-      footer: '멈춤 · 오늘',
+      footer: '멈춤',
       goalLabel: '목표 1시간',
       running: false,
       baseSeconds: 1800,
@@ -254,8 +255,8 @@ describe('성공', () => {
       capMs: NOW + 1000,
     });
     const noGoal = pipFrame(dash({ read: 60 }), NOW, { ...r, goalSeconds: 0 })!;
-    expect([noGoal.footer, noGoal.goalLabel]).toEqual(['멈춤 · 오늘', '']);
-    expect(pipFrame(dash({ read: 3600, goal: 3600 }), NOW, r)!.goalLabel).toBe('목표 1시간 채움'); // 멈춘 창도 오늘 몫으로 가른다
+    expect([noGoal.footer, noGoal.goalLabel]).toEqual(['멈춤', '']);
+    expect(pipFrame(dash({ read: 3600, goal: 3600 }), NOW, r)!.goalLabel).toBe('목표 채움'); // 멈춘 창도 오늘 몫으로 가른다
     const s = pipFrame(dash({ study: iso(at(21)) }), NOW, null)!;
     const sStop = pipFrame(dash(), at(21, 25), s)!;
     expect(sStop).toEqual({ ...s, footer: '멈춤', running: false, baseSeconds: 25 * 60, originMs: at(21, 25), capMs: at(21, 25) });
@@ -270,7 +271,7 @@ describe('성공', () => {
   test('PiP REQ-20 · 누른 그림: ‖ = 멈춤 글 · 누른 시각에 굳은 시계(상한 넘으면 상한) · ▶ = 흐르는 글 · 독서는 오늘 합계부터(상한 = 6시간과 자정 중 이른 쪽) · 공부는 0부터', () => {
     const r = pipFrame(dash({ reading: iso(at(21)), read: 600, goal: 3600 }), NOW, null)!;
     const rOff = pipPressed(r, false, NOW + 400);
-    expect(rOff).toEqual({ ...r, footer: '멈춤 · 오늘', running: false, baseSeconds: 600 + 1800, originMs: NOW + 400, capMs: NOW + 400 });
+    expect(rOff).toEqual({ ...r, footer: '멈춤', running: false, baseSeconds: 600 + 1800, originMs: NOW + 400, capMs: NOW + 400 });
     expect(pipPressed(rOff, true, NOW + 9000)).toEqual({ ...r, baseSeconds: 2400, originMs: NOW + 9000, capMs: midnight }); // 21:30 + 6시간 > 자정
     const s = pipFrame(dash({ study: iso(at(10)) }), at(12), null)!;
     const sOff = pipPressed(s, false, at(20)); // 6시간 상한을 넘긴 공부

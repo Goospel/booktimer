@@ -16,9 +16,9 @@ export interface PipFrame {
   bookTitle: string | null;
   /** 창 첫 줄 — 독서 = 책 제목(없으면 ''), 공부 = 늘 ''(결정 5 — 시간만) */
   title: string;
-  /** 상태 글 — 「읽는 중 · 오늘」 · 「멈춤 · 오늘」 · 「공부 중」 · 「멈춤」 */
+  /** 상태 글 — 「읽는 중」 · 「공부 중」 · 「멈춤」 */
   footer: string;
-  /** 오른쪽 목표 글 — 「목표 30분」 · 채웠으면 「목표 30분 채움」 · 목표 없음 · 공부면 ''(시안 12-21 §6) */
+  /** 오른쪽 아래 목표 글 — 「목표 30분」 · 채웠으면 「목표 채움」 · 목표 없음 · 공부면 '' */
   goalLabel: string;
   running: boolean;
   /** 시계 = base + max(0, floor((min(t, cap) − origin) / 1000)) */
@@ -51,12 +51,12 @@ export const PIP_CLOSE_MS = 100;
 export const PIP_PAINT_MS = 50;
 // 잠정 기본값 — 스파이크(U-598 · U-599 · U-602 · U-605 · U-640 · U-641) 뒤 확정한다(설계 §7 게이트). intMs 2분도 잠정(U-605)
 export const PIP_POLICY: PipPolicy = { deferMs: 1500, preMs: 1000, intMs: 120_000, cancel: ['will-stop', 'stopped', 'suspended-on', 'protected-off', 'interrupt-began'] };
-// 잠정 기본값 — 스파이크(U-598 · U-599 · U-603 · U-605 · U-606) 뒤 확정한다.
-export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: true, tb: true, prohibit: false };
+// 잠정 기본값 — 스파이크(U-598 · U-599 · U-603 · U-605 · U-606) 뒤 확정한다. live=1이면 시간 범위가 끝이 없어 iOS가 「실시간」 배지를 그린다(REQ-29 — 되돌리기용)
+export const PIP_NATIVE_DEFAULTS: NativeOptions = { back: true, size: 40, alpha: 1, mix: true, silent: false, linear: true, live: false, tb: true, prohibit: false };
 
 /** 상태 글 — 확정 판(pipFrame)과 누른 그림(pipPressed)이 같은 글을 쓴다 */
 const FOOTER: Record<MeasureMode, { on: string; off: string }> = {
-  reading: { on: '읽는 중 · 오늘', off: '멈춤 · 오늘' },
+  reading: { on: '읽는 중', off: '멈춤' },
   study: { on: '공부 중', off: '멈춤' },
 };
 
@@ -70,7 +70,7 @@ function startOf(open: boolean | undefined, startedAt: string | null | undefined
 /** 지금 창 값 — 독서가 먼저(widgetPayload와 같은 순서). 아무것도 안 재면 앞 창을 「멈춤」으로 잇고, 앞 창도 없으면 null */
 export function pipFrame(d: Dashboard, now: number, last: PipFrame | null): PipFrame | null {
   const midnight = nextMidnightOf(now);
-  const goalLabel = (goal: number, seconds: number) => (goal > 0 ? `목표 ${durationLabel(goal)}${seconds >= goal ? ' 채움' : ''}` : '');
+  const goalLabel = (goal: number, seconds: number) => (goal <= 0 ? '' : seconds >= goal ? '목표 채움' : `목표 ${durationLabel(goal)}`);
   const reading = startOf(d.hasActiveSession, d.activeStartedAt);
   if (reading !== null) {
     const goal = d.todayGoalSeconds;
