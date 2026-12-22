@@ -16,6 +16,14 @@
 # ⚠️ 「Dependabot 알림 0건」이 「취약점 0건」은 아니다. 2026-08-21 실측: 알림이 0건인 시점에
 #    새로 넣은 디렉터리의 로컬 audit은 high 1건을 잡았다(미니앱 — 2026-12 폴더 삭제로 항목 제거).
 #    새 디렉터리를 추가한 직후에는 로컬 `npm audit`으로 교차 확인한다.
+#
+# ⚠️ 서버(Gradle)는 GitHub이 파일을 스스로 읽지 못한다 — 2026-12-22까지 의존성 그래프에 0개라 서버 쪽 보안 알림은
+#    올 수가 없었다(아래 gradle 항목은 버전 업데이트 전용이라 이 공백을 못 메운다). 그 뒤로는
+#    dependency-submission.yml이 Gradle 파일이 바뀐 main push마다 전이 의존성까지 제출한다.
+#    확인 — 0이면 서버 쪽 알림이 다시 눈먼 것이다:
+#      gh api repos/Goospel/booktimer/dependency-graph/sbom --jq '[.sbom.packages[].externalRefs[]? | select(.referenceLocator | startswith("pkg:maven"))] | length'
+#    서버 알림은 대개 전이 의존성이라 보안 PR이 안 열린다 — Spring Boot를 올리거나 gradle.properties로 버전을 덮는다.
+#
 # gap#4(CI 보안 게이트): 내 코드 정적분석은 CodeQL(.github/workflows/codeql.yml)이 담당.
 #
 # 정책 (2026-08-21) — 「소음을 줄이고 진짜 신호만 남긴다」:

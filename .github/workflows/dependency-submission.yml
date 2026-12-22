@@ -1,0 +1,49 @@
+name: Dependency Submission
+
+# 서버(Gradle) 의존성을 전이까지 GitHub 의존성 그래프에 올린다 — Dependabot 보안 알림의 원료다.
+# GitHub은 Gradle 파일을 스스로 읽지 못해, 이게 없던 2026-12-22까지 그래프에 서버 패키지가 0개였다.
+# ⚠️ 워크플로 이름 · 잡 id를 바꾸지 않는다 — 둘이 스냅샷의 열쇠라, 바꾸면 옛 그래프가 남아 새것과 합쳐진다.
+# ⚠️ 필수 검사로 지정하지 않는다 — PR에서는 돌지 않아 모든 PR이 영영 기다린다.
+# ⚠️ 초록 런은 증거가 아니다(올릴 파일이 없어도 성공한다) — 확인 명령은 .github/dependabot.yml 머리 주석.
+on:
+  push:
+    branches: [main]
+    # 해석 결과를 바꾸는 파일만. 스냅샷은 다음 제출까지 유효하고, 새 취약점은 GitHub이 저장된 그래프에 대조한다.
+    paths:
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'   # 아직 없다 — BOM 버전 덮어쓰기(tomcat.version 등)를 두는 자리
+      - 'gradle/**'
+      - '.github/workflows/dependency-submission.yml'
+  workflow_dispatch: {}
+
+permissions: {}
+
+# 옛 커밋의 제출이 나중에 끝나 최신 그래프를 덮지 않게 한다.
+concurrency:
+  group: dependency-submission
+  cancel-in-progress: true
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # 스냅샷 제출 API가 요구한다 — 이 잡에만
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      # 불변 릴리스라 태그를 옮길 수 없다. SHA로 고정하면 이 액션의 보안 알림이 오지 않는다.
+      - uses: gradle/actions/dependency-submission@v6.5.0
+        with:
+          cache-disabled: true   # 상용 라이선스 캐시 부품을 부르지 않는다
+          # detached… = 의존성 관리 플러그인이 읽는 BOM · 부모 POM(코드 아님) · productionRuntime… = 전부 「직접」으로 찍히게 만든다
+          dependency-graph-exclude-configurations: 'detachedConfiguration.*|productionRuntimeClasspath'
+        env:
+          # 서버가 싣는 것 = runtime, 시험 · 빌드 도구 = development. 없으면 GitHub이 전부 runtime으로 본다(액션 입력엔 없다).
+          DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: runtimeClasspath
