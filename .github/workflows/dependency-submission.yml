@@ -7,7 +7,7 @@ name: Dependency Submission
 # ⚠️ 초록 런은 증거가 아니다(올릴 파일이 없어도 성공한다) — 확인 명령은 .github/dependabot.yml 머리 주석.
 on:
   push:
-    branches: [main]
+    branches: [main, chore/gradle-dependency-submission]
     # 해석 결과를 바꾸는 파일만. 스냅샷은 다음 제출까지 유효하고, 새 취약점은 GitHub이 저장된 그래프에 대조한다.
     paths:
       - 'build.gradle'
