@@ -183,7 +183,7 @@ powershell -File .claude/scripts/remove-worktree.ps1 ../BookTimer-<task>   # 또
     ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
   ```
   ⚠️ **bootRun 정리는 8080 반납까지다 — `./gradlew --stop`을 붙이지 않는다.** `--stop`은 이 머신의 **모든** gradle 데몬을 멈춰 다른 세션이 돌리던 빌드까지 죽인다(T-235·T-078 4회차). 포트로 앱을 죽이면 데몬은 idle로 돌아가고, idle 데몬은 빌드 락을 쥐지 않으며 3시간 뒤 스스로 내려간다.
-- **bootRun docker-compose 컨테이너** — 컨테이너를 만드는 건 `bootRun`이다(테스트는 H2). 워크트리마다 따로 쌓이니 **8080 반납 때 함께 내린다**: `bash .claude/scripts/docker-cleanup.sh`(기본 Exited만 — 멀티세션 안전, `--all`이면 Up 포함·주의). `SessionEnd` 훅이 기본 모드를 자동 호출하므로 일상 누적은 방치해도 청소된다.
+- **bootRun docker-compose 컨테이너** — 컨테이너를 만드는 건 `bootRun`이다(테스트는 H2). 워크트리마다 따로 쌓이니 **8080 반납 때 그 워크트리 루트에서 `docker compose down -v`**(DB를 이어 쓸 거면 그대로 둔다). `SessionEnd` 훅이 부르는 `bash .claude/scripts/docker-cleanup.sh` 기본 모드는 **작업 폴더가 사라진** Exited만 DB 데이터째 지운다(`--all`은 Up과 폴더가 남은 것까지 데이터째·주의).
 - **gradle 데몬·빌드 락** — 두 세션이 동시에 `./gradlew`를 돌리면 **무한 hang** 가능 → 한 세션에서만 빌드/커밋. hang 대처는 「🧪 TDD → ⚠️ 커밋이 무한 hang 하면」 절(T-078).
 - **"File modified since read" 가드는 버그가 아니라 덮어쓰기 직전 보호** — 재읽기 → 그쪽 변경 보존 → 내 것만 재적용이 정답
 
@@ -332,7 +332,7 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
 - **책생글 앱 화면 확인 = 개발 앱 「책생글 개발」 + Metro**: PR 워크트리의 `app/`에서(`npm --prefix app ci` 먼저 — 정션 금지) 사용자 터미널 탭에 Git Bash `APP_VARIANT=development EXPO_PUBLIC_DUMMY_BLOG=1 npx expo start --dev-client --port 8082 --scheme booktimer-dev`(PowerShell은 `$env:APP_VARIANT='development'; $env:EXPO_PUBLIC_DUMMY_BLOG='1'; npx expo start --dev-client --port 8082 --scheme booktimer-dev` — 그 탭은 Metro 전용, 게시 · 지문 검사는 다른 탭). npm 스크립트로 만들지 않는다 — `package.json` scripts는 production 지문에 해시된다.
   **개발 앱의 서버 = PC 시험 서버(2026-12-14~)**: 개발 앱은 Metro를 띄운 PC의 `http://<Metro IP>:8080`만 부른다 — 운영 주소는 앱이 거부한다(`app/src/api/baseUrl.ts`). ⚠️ **Metro를 켜거나 기기 확인을 하기 전에 `app-device-check` 스킬(`.claude/skills/app-device-check/SKILL.md`)을 연다** — 먼저 켤 서버 세 단계 · 로컬 DB 조회 · Metro·서버 로그 통과 기준이 거기 있다.
   시험 계정은 그 서버에 애플 · 구글 · 카카오로 로그인하면 생긴다(빈 계정 · 운영과 무관). AI 질문 · 책 검색은 레포 밖 `~/.booktimer/local.properties`가 있어야 된다. 키는 사용자가 넣고, Claude는 값을 읽지 않고 `grep -oE '^[a-z][a-z.-]*=' ~/.booktimer/local.properties`로 이름만 본다.
-  로컬 데이터는 손으로 지우지 않는다 — 세션 정리 훅이 꺼진 컨테이너째 지운다(여러 날 이어 보는 시험은 서버를 켜 둔다). 바로 비우려면 서버를 끄고 그 워크트리 루트에서 `docker compose down -v`.
+  로컬 데이터는 서버를 꺼도 워크트리 폴더가 있는 동안 남는다 — 워크트리를 지우면 다음 세션이 끝날 때 함께 지워진다. 바로 비우려면 서버를 끄고 그 워크트리 루트에서 `docker compose down -v`.
   `--scheme booktimer-dev`는 빼지 않는다 — 없으면 QR 스킴이 `exp+chaeksaenggeul`이 되는데 TestFlight 앱도 그 스킴을 가져 카메라 QR이 어느 앱을 열지 정해지지 않는다.
   개발 앱이 깔린 기기에서는 내 Metro QR 말고는 앱을 여는 링크·QR을 (스킴과 무관하게 — 「책생글 개발」 · `exp+chaeksaenggeul` · `booktimer-dev` · 구글 역순 스킴 · 카카오 스킴 모두) 열지 않는다 — 개발 클라이언트는 등록된 어느 스킴으로든 `__expo_*` 매개변수가 붙은 링크 하나로 남의 JS를 확인 없이 싣고(expo-dev-menu `ExpoLauncherURL.swift` — 스킴 검사 없음), 그 JS는 기기에 저장된 로그인 토큰 · 초안을 읽을 수 있다(문서 규칙 — 자동 검사 없음 · PR-L 설계 D2).
   예외: 앱이 스스로 그린 위젯 단추(`app/src/lib/widgetIntent.ts`의 `WIDGET_URL` — 위젯 파일엔 주소 글 0을 `widgetIntent.test.ts` 가드가 잠근다) · Live Activity를 눌렀을 때 여는 주소(`app/src/lib/surfaces.ts`) — 둘 다 소스 상수 · `__expo` 없음 — 는 눌러도 된다(위젯 확장 설계 D8).

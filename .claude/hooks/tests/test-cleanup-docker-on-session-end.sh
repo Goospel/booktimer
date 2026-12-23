@@ -6,6 +6,9 @@
 #   2) fail-open — a failing cleanup script must NOT make the hook non-zero
 #      (SessionEnd must never disrupt teardown).
 #   3) tolerant — a missing cleanup script must not crash the hook.
+#   4) REQ-10 — the script really runs under the PATH a Claude session gives hooks:
+#      there `bash` is WSL's (or absent), and WSL cannot open C:/ paths. Running with
+#      this Git Bash shell's own PATH kept the test green while the hook did nothing.
 #
 # The hook resolves the cleanup script from $PSScriptRoot by default; tests
 # inject a stub via env BOOKTIMER_CLEANUP_SCRIPT (Unix path; bash runs it).
@@ -16,9 +19,11 @@ TMPS=()
 cleanup() { for d in "${TMPS[@]}"; do rm -rf "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 
+# No Git Bash on it. System32 holds WSL's bash.exe when WSL is installed.
+SESSION_PATH="/c/Windows/System32:/c/Windows/System32/WindowsPowerShell/v1.0"
 run_hook() {  # $1 = BOOKTIMER_CLEANUP_SCRIPT value
     printf '{"hook_event_name":"SessionEnd","reason":"clear"}' \
-      | BOOKTIMER_CLEANUP_SCRIPT="$1" powershell.exe -NoProfile -File "$HOOK" 2>&1
+      | PATH="$SESSION_PATH" BOOKTIMER_CLEANUP_SCRIPT="$1" powershell.exe -NoProfile -File "$HOOK" 2>&1
 }
 
 # ── Case 1: default mode — stub records its args; assert exit 0 + no --all ──
@@ -38,10 +43,10 @@ if [ -f "$ARGFILE" ]; then
     if echo "$args" | grep -q -- '--all'; then
         echo "FAIL: cleanup invoked with --all (unsafe): '$args'"; FAILED=1
     else
-        echo "PASS: cleanup invoked in default mode (no --all): '$args'"
+        echo "PASS: REQ-10 · PATH에 Git Bash가 없어도 정리 스크립트가 불린다 (--all 없음): '$args'"
     fi
 else
-    echo "FAIL: cleanup stub was not invoked"; FAILED=1
+    echo "FAIL: REQ-10 · PATH에 Git Bash가 없어도 정리 스크립트가 불린다 — 불리지 않았다"; FAILED=1
 fi
 
 # ── Case 2: cleanup script fails (exit 1) — hook must still exit 0 (fail-open) ──
