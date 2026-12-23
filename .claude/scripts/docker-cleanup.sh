@@ -10,6 +10,7 @@
 #   대상으로 삼는다. 다른 프로젝트(hoseo/twitter 등)는 working_dir 경로가 달라 절대 안 건드린다.
 #   기본 모드는 그중 작업 폴더가 사라진 것만 지운다 — 폴더가 있으면 꺼져 있어도 열린 작업의 DB다.
 #   지울 때는 이름 없는 볼륨(DB 데이터)까지 지워 되돌릴 수 없다.
+#   폴더를 옮기거나 이름을 바꾸면 라벨엔 옛 경로가 남아 「사라짐」으로 보인다 — 쓰던 DB면 옮기기 전에 챙긴다.
 #
 # 사용:
 #   bash .claude/scripts/docker-cleanup.sh            # 기본: 작업 폴더가 사라진 Exited(멈춘)만 제거
@@ -52,7 +53,7 @@ command -v docker >/dev/null 2>&1 || { echo "docker 명령을 찾을 수 없습�
 TARGETS_EXITED=()   # "id|names"
 TARGETS_RUNNING=()  # "id|names"
 PROTECTED=0         # BookTimer 소속이 아니라 건드리지 않는 컨테이너 수(가시성용)
-KEPT=0              # 멈췄지만 작업 폴더가 남아 있어 기본 모드가 보존하는 수
+KEPT=0              # 멈췄지만 작업 폴더가 남아 있거나 확인할 수 없어 기본 모드가 보존하는 수
 
 while IFS='|' read -r id state names wdir; do
   [ -z "$id" ] && continue
@@ -62,7 +63,8 @@ while IFS='|' read -r id state names wdir; do
   esac
   if [ "$state" = "running" ]; then
     TARGETS_RUNNING+=("$id|$names")
-  elif [ "$ALL" = 0 ] && [ -d "$wdir" ]; then
+  # 드라이브(C:\)부터 안 보이면 사라진 게 아니라 확인할 수 없는 것이다 — 남긴다(빠진 외장 드라이브 · WSL 경로 라벨).
+  elif [ "$ALL" = 0 ] && { [ -d "$wdir" ] || [ ! -d "${wdir:0:3}" ]; }; then
     KEPT=$((KEPT + 1))
   else
     TARGETS_EXITED+=("$id|$names")
@@ -84,7 +86,7 @@ if [ "$ALL" = 1 ]; then
 elif [ "${#TARGETS_RUNNING[@]}" -gt 0 ]; then
   note "Up ${#TARGETS_RUNNING[@]}개는 기본 모드에서 보존(다른 세션 보호). 전부 지우려면 --all."
 fi
-[ "$KEPT" -gt 0 ] && note "작업 폴더가 남아 있는 멈춘 ${KEPT}개는 보존. 지우려면 그 폴더에서 docker compose down -v."
+[ "$KEPT" -gt 0 ] && note "작업 폴더가 남아 있거나 확인할 수 없는 멈춘 ${KEPT}개는 보존. 지우려면 그 폴더에서 docker compose down -v."
 
 # ── 삭제 실행 ───────────────────────────────────────────────────────────────────
 if [ "$DRYRUN" = 1 ]; then

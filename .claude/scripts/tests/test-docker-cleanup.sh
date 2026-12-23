@@ -19,6 +19,8 @@ row() { printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$(cygpath -w "$TMP/$4")"; }
   row a5 exited  lookalike NotHootnoteApp
   row a6 running new-up    gone/Hootnote
   row a7 exited  live-wt   Hootnote/.claude/worktrees/live
+  # 드라이브가 안 보이는 경로 — 없어진 것이 아니라 확인할 수 없는 것이다(빠진 외장 드라이브 · WSL에서 띄운 것).
+  printf '%s\n' 'a8|exited|no-drive|?:\Hootnote\w' 'a9|exited|wsl-path|/mnt/c/Hootnote/w'
 } > "$TMP/ps"
 cat > "$TMP/stub/docker" <<EOF
 #!/usr/bin/env bash
@@ -42,7 +44,9 @@ check "다른 프로젝트는 보호" "$(removed a4 && echo 1 || echo 0)"
 check "경로 조각이 Hootnote로 시작하지 않으면 보호" "$(removed a5 && echo 1 || echo 0)"
 check "기본 모드는 실행 중(Up)을 안 지운다" "$(removed a6 && echo 1 || echo 0)"
 check "멈췄어도 작업 폴더가 남아 있으면 안 지운다" "$(removed a7 && echo 1 || echo 0)"
-check "폴더가 남아 있어 보존한 수를 알린다" "$(printf '%s' "$out" | grep -qF '작업 폴더가 남아 있는 멈춘 1개는 보존'; echo $?)"
+check "드라이브가 안 보이면 안 지운다" "$(removed a8 && echo 1 || echo 0)"
+check "WSL 경로 라벨이면 안 지운다" "$(removed a9 && echo 1 || echo 0)"
+check "보존한 수를 알린다" "$(printf '%s' "$out" | grep -qF '작업 폴더가 남아 있거나 확인할 수 없는 멈춘 3개는 보존'; echo $?)"
 check "보호 2개로 센다" "$(printf '%s' "$out" | grep -qF '보호(타 프로젝트) 2개'; echo $?)"
 
 # -v 없이 지우면 MySQL의 이름 없는 볼륨(하나에 약 0.2GB)이 주인 없이 남는다.

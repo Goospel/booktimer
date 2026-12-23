@@ -49,6 +49,16 @@ else
     echo "FAIL: REQ-10 · PATH에 Git Bash가 없어도 정리 스크립트가 불린다 — 불리지 않았다"; FAILED=1
 fi
 
+# ── Case 1b: 경로를 주입하지 않아도 훅 옆의 진짜 docker-cleanup.sh에 닿는다 — 가짜 docker만 부른다 ──
+D="$(mktemp -d)"; TMPS+=("$D")
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/calls"\n' "$D" > "$D/docker"; chmod +x "$D/docker"
+SESSION_PATH="$D:$SESSION_PATH" run_hook "" >/dev/null
+if grep -q '^ps ' "$D/calls" 2>/dev/null; then
+    echo "PASS: 기본 경로의 정리 스크립트가 docker ps까지 간다"
+else
+    echo "FAIL: 기본 경로의 정리 스크립트가 불리지 않았다"; FAILED=1
+fi
+
 # ── Case 2: cleanup script fails (exit 1) — hook must still exit 0 (fail-open) ──
 D2=$(mktemp -d); TMPS+=("$D2")
 STUB2="$D2/fail.sh"
