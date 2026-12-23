@@ -98,8 +98,8 @@ const ledgerStep = (f: (l: Ledger) => Ledger) => (s: MeasureState) => {
   return l === s.ledger ? s : { ...s, ledger: l };
 };
 
-/** 대시보드 읽기 — 화면 · 설정이 모두 여기를 지난다. 가게가 안 열렸으면(또는 그사이 닫혔으면) 아무것도 안 한다. 실패는 던진다. */
-export async function loadDashboard(): Promise<void> {
+/** 대시보드 읽기 — 화면 · 설정이 모두 여기를 지난다. 가게가 안 열렸으면(또는 그사이 닫혔으면) 아무것도 안 한다. 실패는 던진다. quiet면 실패해도 확인 안 된 값으로 두지 않는다(PiP 창의 못 멈춘 ‖). */
+export async function loadDashboard(quiet = false): Promise<void> {
   const uid = state?.userId;
   if (uid === undefined) return;
   await flushMeasures().catch(() => undefined); // 대기 마감을 먼저 — 이 응답이 그것을 반영하게
@@ -110,7 +110,7 @@ export async function loadDashboard(): Promise<void> {
     got = await todayDashboard(reading.dashboard); // REQ-348 — 다른 길로 읽지 않는다(상한 30초)
   } catch (e) {
     // 확인 안 된 값(REQ-378) — 메모리만(칸에 쓰지 않는다). 더 늦게 보낸 요청이 이미 성공했으면 base.seq가 커서 확인이 지워지지 않는다
-    await measureStore.update((s) => (s.failedSeq >= mine ? s : { ...s, failedSeq: mine }), uid).catch(() => undefined);
+    if (!quiet) await measureStore.update((s) => (s.failedSeq >= mine ? s : { ...s, failedSeq: mine }), uid).catch(() => undefined);
     throw e;
   }
   try {

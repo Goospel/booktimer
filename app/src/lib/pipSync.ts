@@ -1,7 +1,7 @@
 // PiP 창 상태 · 네이티브 호출 · 창 단추 누름 처리(설계 2026-12-20 §5.4). 판정은 pip.ts 순수 함수, 측정은 기존 startMeasure · stopMeasure(기기 원장).
 // surfaceSync를 import하지 않는다 — 순환을 피해 sync · resync를 받는다. TOKEN_PATHS 밖이라 개발 로그에 값을 실어도 된다.
 import { type NativeFrame, native } from '../../modules/pip';
-import { reading, study } from '../api/client';
+import { ApiError, reading, study } from '../api/client';
 import type { Dashboard } from '../api/types';
 import { capActive, type MeasureMode } from './measureLedger';
 import { TOGGLE_GAP_MS, repeatGate } from './measureShortcut';
@@ -92,6 +92,7 @@ export function notePipState(e: { state: string; at: number }): void {
   if (!(PIP_SIGNALS as readonly string[]).includes(e.state)) return;
   marks[e.state as PipSignal] = e.at;
   if (e.state === 'resign' && last?.running) push(); // 앱이 앞에 있는 동안엔 초를 안 그린다 — 뜨는 창에 옛 시간이 먼저 보이지 않게
+  if (e.state === 'foreground') reassertPipAudio(); // 뒤에 있는 동안 iOS가 끈 소리 세션 — 다음에 나가도 창이 뜨게(REQ-09). 말로 쓰기는 뒤로 갈 때 끝나 있다
   if (!painted || !pipDropReason(painted.at, marks, policy, painted.frame.running)) return;
   painted = null; // 시스템이 부른 누름이었다(✕ · 알람 · 통화 끝) — 판정 끝을 기다리지 않고 참값으로(REQ-22)
   push();
@@ -99,7 +100,8 @@ export function notePipState(e: { state: string; at: number }): void {
 
 export interface PipToggleDeps {
   store: MeasureDeps['store'];
-  load: () => Promise<unknown>;
+  /** quiet = 실패해도 「확인 안 된 값」으로 표시하지 않는다 */
+  load: (quiet?: boolean) => Promise<unknown>;
   serverStop: Record<MeasureMode, () => Promise<unknown>>;
 }
 
@@ -162,8 +164,16 @@ const defaultDeps = (): PipToggleDeps => ({ store: measureStore, load: loadDashb
 
 /** ‖ = 그 모드 측정 정지 · ▶ = 앞 창의 모드 · 책으로 새 측정. 둘 다 누른 시각으로 기록한다 */
 export async function runPipToggle(act: 'start' | 'stop', f: PipFrame, at: number, deps: PipToggleDeps = defaultDeps()): Promise<{ error?: string; info?: string }> {
-  const base = { store: deps.store, load: deps.load, now: () => at };
-  if (act === 'stop') return stopMeasure({ ...base, serverStop: deps.serverStop[f.mode] }, f.mode);
+  const base = { store: deps.store, load: () => deps.load(), now: () => at };
+  if (act === 'stop') {
+    let failed = false;
+    const serverStop = () => deps.serverStop[f.mode]().catch((e) => {
+      failed = !(e instanceof ApiError && e.status === 409); // 409 = 이미 끝났다
+      throw e;
+    });
+    // 못 멈춘 뒤의 다시 읽기는 조용히 — 그 실패가 서버 측정을 내리면(REQ-378) 창이 「멈춤」으로 속인다
+    return stopMeasure({ ...base, load: () => deps.load(failed), serverStop }, f.mode);
+  }
   // 보이는 대시보드로 독서 · 공부 어느 쪽이든 재는 중이면 막는다(startFromBook과 같은 셈)
   const s = deps.store.get();
   if (!s) return {};

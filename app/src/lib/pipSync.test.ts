@@ -739,3 +739,57 @@ test('PiP REQ-20 · 끼어들기 중에 누른 ▶도 판정(1.5초)을 기다�
   release();
   await job;
 });
+
+// ── PR 1524 검토(2026-12-23) ──
+test('PiP REQ-05 · 웹에서 시작한 측정의 ‖ — 서버가 못 받았으면 창은 계속 흐르고, 멈췄으면(응답을 잃어도 다시 읽으면) 「멈춤」이다 · 모드마다 제 서버 정지를 부른다', async () => {
+  jest.spyOn(Date, 'now').mockReturnValue(T);
+  const offline = async () => Promise.reject(new TypeError('Network request failed'));
+  const reply = (status: number, body: unknown = '') => async () => ({ status, ok: status < 400, headers: new Headers(), text: async () => (body === '' ? '' : JSON.stringify(body)) });
+  const web = { reading: dash({ reading: T - 60_000 }), study: dash({ study: T - 60_000 }) };
+  for (const [name, mode, stop, read, running] of [
+    ['오프라인', 'reading', offline, offline, true],
+    ['서버 오류', 'study', reply(503), reply(503), true],
+    ['응답만 잃음', 'reading', offline, reply(200, dash()), false],
+    ['성공', 'study', reply(200), reply(200, dash()), false],
+    ['성공 · 다시 읽기 실패', 'reading', reply(200), offline, false],
+    ['이미 끝남(409) · 다시 읽기 실패', 'study', reply(409), offline, false],
+  ] as const) {
+    let m!: PipSync;
+    let sync!: typeof import('./measureSync');
+    jest.isolateModules(() => {
+      m = require('./pipSync');
+      sync = require('./measureSync'); // 같은 격리판 — runPipToggle의 기본 deps(진짜 가게 · 읽기 · 서버 정지)가 쓰는 것
+    });
+    made.push(m);
+    const kv = memoryKV();
+    kv.map.set('timer:1:state', JSON.stringify({ ledger: { active: null, done: [] }, base: { d: web[mode], at: T - 1000, sentAt: T - 1300, seq: 1 } }));
+    await sync.measureStore.open(kv, 1);
+    const calls: string[] = [];
+    jest.spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
+      calls.push(url.replace(/^https?:\/\/[^/]+/, ''));
+      return url.endsWith('/stop') ? stop() : read();
+    }) as never);
+    const paint = async () => {
+      const s = sync.measureStore.get()!;
+      m.syncPip(effectiveDashboard(s.base!, s.ledger, T, sync.confirmedOf(s)).d, T, noop);
+    };
+    await paint();
+    expect([name, m.lastPipFrame()!.running]).toEqual([name, true]); // 양성 대조 — 누르기 전엔 흐른다
+    const r = await m.handlePipToggle({ playing: false, at: T }, { sync: paint, now: now0, wait: instant });
+    expect([name, m.lastPipFrame()!.running, r === 'stop ok']).toEqual([name, running, /^(성공|이미)/.test(name)]);
+    expect([name, calls[0], calls.length]).toEqual([name, mode === 'study' ? '/api/study/stop' : '/api/sessions/stop', 2]); // 정지 하나 · 다시 읽기 하나
+    await sync.measureStore.close();
+  }
+});
+
+test('PiP REQ-09 · 앱이 뒤에서 앞으로 오면(foreground) 흐르는 창의 소리 세션을 다시 잡는다 — 멈춘 창 · 다른 신호는 부르지 않는다', () => {
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T, noop);
+  for (const state of ['resign', 'background', 'active']) m.notePipState({ state, at: T + 1000 });
+  expect(mockNative!.reassertAudio).not.toHaveBeenCalled(); // 제어 센터(resign · active)는 말로 쓰기가 쥔 세션을 빼앗지 않는다
+  m.notePipState({ state: 'foreground', at: T + 2000 });
+  expect(mockNative!.reassertAudio).toHaveBeenCalledTimes(1);
+  m.syncPip(dash(), T, noop); // 멈춘 창
+  m.notePipState({ state: 'foreground', at: T + 3000 });
+  expect(mockNative!.reassertAudio).toHaveBeenCalledTimes(1);
+});

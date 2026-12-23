@@ -474,9 +474,8 @@ describe('PiP (설계 2026-12-20)', () => {
       'AsyncFunction("configure")',
       'AsyncFunction("update")',
       'AsyncFunction("reassertAudio")',
-      '}.runOnQueue(.main)',
       'OnDestroy',
-      'canStartPictureInPictureAutomaticallyFromInline',
+      'pip.canStartPictureInPictureAutomaticallyFromInline = f.running',
       'restoreUserInterfaceForPictureInPictureStop',
       'pictureInPictureControllerShouldProhibitBackgroundAudioPlayback',
       'isPictureInPictureSuspended',
@@ -499,6 +498,8 @@ describe('PiP (설계 2026-12-20)', () => {
     ]) {
       expect([lit, src.includes(lit)]).toEqual([lit, true]);
     }
+    // 비동기 함수마다 하나씩 — 하나라도 빠지면 그 함수의 assumeIsolated가 앱을 죽인다
+    expect(src.match(/\}\.runOnQueue\(\.main\)/g)).toHaveLength(src.match(/AsyncFunction\(/g)!.length);
     const ts = readFileSync(join(dir, 'index.ts'), 'utf8');
     for (const lit of ["requireOptionalNativeModule<NativePip>('Pip')", "'onToggle'", "'onState'"]) {
       expect([lit, ts.includes(lit)]).toEqual([lit, true]);

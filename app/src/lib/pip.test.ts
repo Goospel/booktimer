@@ -79,7 +79,7 @@ describe('경계 · 오류', () => {
   test('PiP REQ-12 · 누른 시각 앞 1초 ~ 뒤 1.5초 안에 취소 신호가 찍혔으면 그 신호 이름(양 끝 포함) · 창 밖이면 null', () => {
     const t = NOW;
     expect(pipDropReason(t, { 'will-stop': t - 1000 }, PIP_POLICY)).toBe('will-stop');
-    expect(pipDropReason(t, { 'protected-off': t + 1500 }, PIP_POLICY)).toBe('protected-off');
+    expect(pipDropReason(t, { 'suspended-on': t + 1500 }, PIP_POLICY)).toBe('suspended-on');
     expect(pipDropReason(t, { 'will-stop': t - 1001 }, PIP_POLICY)).toBeNull();
     expect(pipDropReason(t, { stopped: t + 1501 }, PIP_POLICY)).toBeNull();
     // 취소 목록에 없는 신호는 창 안이어도 받는다
@@ -93,6 +93,9 @@ describe('경계 · 오류', () => {
     expect(pipDropReason(t, { 'will-stop': t + 1 }, PIP_POLICY)).toBe('will-stop'); // 2026-12-22 실측 F
     expect(pipDropReason(t, { stopped: t + 100 }, PIP_POLICY)).toBe('stopped');
     expect(pipDropReason(t, { 'will-stop': t + 152, stopped: t + 987 }, PIP_POLICY)).toBeNull();
+    // 잠금도 같다 — ‖ 뒤 되도록 빨리 잠그면 1.538초(2026-12-23 실측). 잠금이 스스로 멈춤을 부른 적은 없다(아이폰 옆 단추 · 흐르는 창 네 번)
+    expect(pipDropReason(t, { 'protected-off': t + 600 }, PIP_POLICY)).toBeNull();
+    for (const d of [-1000, 100]) expect(pipDropReason(t, { 'protected-off': t + d }, PIP_POLICY)).toBe('protected-off');
     // 다른 취소 신호는 그대로 1.5초
     expect(pipDropReason(t, { 'will-stop': t + 101, 'interrupt-began': t + 1500 }, PIP_POLICY)).toBe('interrupt-began');
   });

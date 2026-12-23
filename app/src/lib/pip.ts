@@ -47,7 +47,7 @@ export interface PipPolicy {
 }
 /** 이보다 늦게 도착한 누름은 버린다(잠든 JS가 늦게 받은 ‖가 앱을 연 시각으로 정지하지 않게 — REQ-13) */
 export const PIP_STALE_MS = 10_000;
-/** 창 닫힘(will-stop · stopped)이 누른 뒤 이 안에 왔으면 ✕ · 시스템이 함께 부른 멈춤으로 본다. 이보다 뒤면 사람이 ‖ 다음에 닫은 것이다(REQ-23). 실측(2026-12-22): ✕가 부른 멈춤은 0~1ms(세 번), 사람이 ■ 뒤 되도록 빨리 ✕를 누르면 152 · 155ms */
+/** 창 닫힘(will-stop · stopped) · 잠금(protected-off)이 누른 뒤 이 안에 왔으면 ✕ · 시스템이 함께 부른 멈춤으로 본다. 이보다 뒤면 사람이 ‖ 다음에 닫거나 잠근 것이다(REQ-23). 실측(2026-12-22): ✕가 부른 멈춤은 0~1ms(세 번), 사람이 ■ 뒤 되도록 빨리 ✕를 누르면 152 · 155ms · (2026-12-23) ‖ 뒤 되도록 빨리 잠그면 1538ms, 흐르는 창을 아이폰 옆 단추로 잠근 네 번엔 멈춤이 안 왔다 */
 export const PIP_CLOSE_MS = 100;
 /** 누른 그림을 그리기 전에 기다리는 시간 — ✕가 부른 누름은 이 안에 will-stop이 와서 그리지 않는다(REQ-22) */
 export const PIP_PAINT_MS = 50;
@@ -166,7 +166,7 @@ export function pipShown(at: number, marks: PipMarks, p: PipPolicy): boolean {
 }
 
 /**
- * 시스템이 부른 누름인가 — 끼어들기 중의 ‖이거나 누른 시각 앞 preMs ~ 뒤 deferMs(창 닫힘은 PIP_CLOSE_MS)에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것).
+ * 시스템이 부른 누름인가 — 끼어들기 중의 ‖이거나 누른 시각 앞 preMs ~ 뒤 deferMs(창 닫힘 · 잠금은 PIP_CLOSE_MS)에 취소 신호가 찍혔으면 그 이유, 아니면 null(사람이 누른 것).
  * 끼어들기 중 = began ≤ at이고, 그 뒤 at까지 ended도 앱이 앞에 온 신호(foreground · active · started)도 ▶(set-playing-on — 다시 튼 창이면 끝난 것이다)도 없고, at − began ≤ intMs.
  * iOS는 began마다 ended를 보장하지 않는다 — 짝 없는 began 하나가 그 뒤 누름을 모두 버리지 않게 끝을 둔다(PR 1524 리뷰)
  */
@@ -191,7 +191,7 @@ export function pipDropReason(at: number, marks: PipMarks, p: PipPolicy, playing
       if (!over) return 'interrupted';
     }
   }
-  for (const s of p.cancel) if (near(s, s === 'will-stop' || s === 'stopped' ? PIP_CLOSE_MS : p.deferMs)) return s;
+  for (const s of p.cancel) if (near(s, s === 'will-stop' || s === 'stopped' || s === 'protected-off' ? PIP_CLOSE_MS : p.deferMs)) return s;
   return null;
 }
 

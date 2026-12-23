@@ -64,7 +64,7 @@ async function apply(plan: Parameters<typeof scheduleDiff>[1]) {
 /** 대시보드를 읽을 때마다(surfaces) · 설정의 켜기 · 시각 바꾸기 때. d가 null이면 오늘 채움을 모르니 오늘 것도 건다(다음 읽기가 고친다). */
 export function syncReminders(d: Dashboard | null, now?: Date): Promise<void> {
   return serial(async () => {
-    const [setting, perm, token] = await Promise.all([reminderStore.get(), permission(), session.token()]);
+    const [setting, perm, token] = await Promise.all([reminderStore.get(), permission(), session.token().catch(() => '')]); // 던짐 = 잠긴 폰 — 로그인은 돼 있다(surfaces와 같다)
     await apply(planNotifications({ setting, permitted: perm.status === 'granted', signedIn: token !== null, now: (now ?? new Date()).getTime(), dash: d }));
   });
 }

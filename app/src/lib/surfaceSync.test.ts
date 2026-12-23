@@ -214,10 +214,25 @@ test('PiP REQ-01 · 한 판마다 syncPip을 같은 대시보드 · 같은 시�
 
 test('PiP REQ-01 · syncSurfaces가 던져도 syncPip은 불린다(먼저 부른다)', async () => {
   const pip = (syncPip as jest.Mock).mockClear();
-  token.mockRejectedValue(new Error('locked')); // 잠긴 기기 — 키체인 읽기가 던진다
+  token.mockImplementation(() => { throw new Error('native'); }); // 판을 통째로 깨뜨린다
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   await setBase(baseOf(dash(5 * 60)));
   await syncSurfacesNow();
   expect(timeline).toHaveBeenCalledTimes(0); // 그 판의 위젯은 빠졌다
   expect(pip).toHaveBeenCalledTimes(1);
+});
+
+test('PiP REQ-25 · 잠긴 폰(키체인 읽기가 던진다)에서 멈춰도 그 판에 Live Activity를 끝내고 알림을 맞춘다', async () => {
+  const d = { ...dash(10 * 60), readingBooks: [], wantToReadBooks: [] } as unknown as Dashboard;
+  await setBase(baseOf(d));
+  const startedAt = Date.now() - 1000;
+  await measureStore.update((s) => ({ ...s, ledger: begin(s.ledger, { mode: 'reading', at: startedAt, bookId: null, bookTitle: '데미안' }) }), 1);
+  await syncSurfacesNow();
+  expect(mockInstances).toHaveLength(1);
+  token.mockRejectedValue(new Error('locked'));
+  reminders.mockClear();
+  await measureStore.update((s) => ({ ...s, ledger: end(s.ledger, Date.now()) }), 1);
+  await syncSurfacesNow();
+  expect(mockInstances).toHaveLength(0);
+  expect(reminders.mock.calls.at(-1)![0]).toMatchObject({ hasActiveSession: false });
 });
