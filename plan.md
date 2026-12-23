@@ -4685,6 +4685,34 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 
 ## 🧹 기술 부채 / 후속 정리
 
+### ⏸ 열린 의존성 경고 정리 — 21건 · 13묶음 (2026-12-23 조회)
+- **왜 지금 안 하나**: 2026-12-23에는 목록만 올리기로 했다 — 실제로 올리는 일은 따로 정한다. 재개: 사용자가 착수를 정할 때. 그 사이 목록이 바뀌므로 시작 전에 다시 조회한다 — `gh api "repos/Goospel/booktimer/dependabot/alerts?state=open&per_page=100"`
+- **이미 열린 PR이 있는 것 — 6묶음 · 9건** (PR의 잠금 파일로 대조)
+
+| 무엇을 → 어느 버전 | 매니페스트 (npm) | 건수 | 열린 PR | 올릴 때 볼 것 |
+|---|---|---|---|---|
+| `semver` 6.3.1 → 6.3.2 · 7.8.5 → 7.8.6 | `app/package-lock.json` | 2 | #1527 | 주 버전 그대로 |
+| `terser` 5.51.2 → 5.51.3 이상 | `app/package-lock.json` | 1 | #1434 (5.51.4) | 주 버전 그대로 |
+| `ws` 7.5.13 → 7.5.14 · 8.22.0 → 8.23.0 이상 | `app/package-lock.json` | 2 | #1432 (7.5.14 · 8.23.1) | 주 버전 그대로. #1414도 일부를 올리지만 8.22.0이 한 벌 남는다 |
+| `zod` 3.25.76 → 4.6.6 이상 | `app/package-lock.json` | 1 | #1414 | 주 버전 3 → 4지만, #1414는 `@expo/cli`를 58.1.22로 올려 `zod`를 잠금 파일에서 없앤다. CI 빨강 — `app-config.test.ts` REQ-168(핵심 네이티브 패키지는 한 벌씩). 위쪽 ⏸ 「RN이 레거시 로그 전달을 걷어 낼 예정」의 재개 조건도 이 버전이다 |
+| `@vitest/mocker` 4.1.11 → 4.1.12 | `frontend/package-lock.json` | 2 | #1330 · #1534 | 주 버전 그대로. #1534는 14개를 함께 올리는 묶음이고 CI 빨강 — 섬 번들을 다시 만들어 커밋해야 한다. 경고만 닫으려면 #1330 |
+| `brace-expansion` 5.0.9 → 5.0.12 | `frontend/package-lock.json` | 1 | #1280 | 주 버전 그대로 |
+
+- **열린 PR이 없는 것 — 7묶음 · 12건** (모두 간접 의존성. 2026-12-23 최신판 기준으로 상위 패키지가 옛 범위를 요구해, 상위의 새 판을 기다리거나 버전을 덮어써야 한다)
+
+| 무엇을 → 어느 버전 | 매니페스트 | 건수 | 올릴 때 볼 것 |
+|---|---|---|---|
+| `css-what` 6.2.2 → 8.1.0 | `app/package-lock.json` (npm) | 3 | 주 버전 6 → 8. 상위 `css-select` ^5.1.0은 `react-native-svg` 최신판(15.16.2)도 그대로다 |
+| `glob` 10.5.0 · 13.0.6 → 14.0.6 | `app/package-lock.json` (npm) | 2 | 주 버전이 바뀐다. 13.0.7로는 한 건이 남는다. `minimatch`와 함께 올린다 |
+| `minimatch` 9.0.9 · 10.2.6 → 11.0.8 | `app/package-lock.json` (npm) | 2 | 주 버전이 바뀐다. 11.0.1로는 한 건이 남는다 |
+| `plist` 3.1.1 → 5.0.1 | `app/package-lock.json` (npm) | 1 | 주 버전 3 → 5. 상위 `simple-plist` 최신판(1.3.1)이 ^3.0.5를 요구한다 — 덮어쓰면 iOS 프로젝트 생성을 다시 확인 |
+| `glob` 13.0.6 → 14.0.6 | `frontend/package-lock.json` (npm) | 1 | 주 버전 13 → 14. 상위 `js-beautify` 최신판(2.0.3)이 ^13.0.6을 요구한다 |
+| `minimatch` 10.2.6 → 11.0.8 | `frontend/package-lock.json` (npm) | 2 | 주 버전 10 → 11. 11.0.1로는 한 건이 남는다. 상위는 `glob` · `editorconfig` |
+| `commons-lang3` 3.16.0 → 3.18.0 | `settings.gradle` (Gradle) | 1 | 주 버전 그대로. Spring Boot Gradle 플러그인이 `commons-compress` 1.27.1을 거쳐 끌어온다 — Boot 4.2.1도 같은 버전이라 Boot를 올려도 닫히지 않는다 |
+
+- **경고와 짝이 없는 dependabot PR**: #1538(Spring Boot 4.2.1 · Gradle 9.9.4) — 바로 아래 「Boot 4.2」 ⏸에서 정한다
+- **순서 제안**: ① 주 버전이 그대로고 CI가 초록인 #1527 · #1434 · #1432 · #1330 · #1280 → ② #1414 → ③ PR이 없는 것. 여덟 PR 모두 main보다 뒤처져 있어 머지 전에 최신화하고 CI를 다시 본다. `app/` 쪽은 CI의 앱 지문 검사도 보고, 열린 #1525도 `app/package-lock.json`을 바꾸니 순서를 맞춘다. `frontend/` · Gradle 쪽은 머지가 곧 운영 배포다
+
 ### ✅ Spring Boot 4.1.1 → 4.1.4 — 서버 의존성 보안 패치 반영 (2026-12-22)
 - ✅ `build.gradle` 한 줄 — Tomcat 11.0.30 · Jackson 2.21.9 / 3.1.9 · Spring Framework 7.0.12 · Spring Security 7.1.4 · MySQL 드라이버 26.10.0이 BOM으로 따라온다. 해석된 런타임 라이브러리 155개에 GitHub 권고 0건
 - ✅ 운영과 같은 MySQL 8.4에서 4.1.1과 4.1.4를 함께 띄워 확인 — 로그인 세션이 양방향으로 이어지고(배포 중 겹침 · 되돌리기), 화면 · API 46개 주소의 응답 코드가 같다
