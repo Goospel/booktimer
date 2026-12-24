@@ -3,7 +3,7 @@
 // 1행(표지 M · 제목 · 저자 ↔ 측정 키 — 측정 전 · 측정 중 같은 자리 · 같은 크기, 라벨 · 램프만 바뀐다) / 그 아래만 교대 —
 // 측정 전 「오늘 공부 …」 + 멈춘 테이프(오늘 누적) · 측정 중 하우징이 아래 시스템 층 위 16까지 차고 시계 묶음(「공부 중」 · 큰 시계 · 오늘 공부)이 가운데 · 테이프 바닥.
 // 측정 중엔 공부 서재가 빠진다. iPad 1144 이상이면 측정 전 두 칸 [하우징 640 | 공부 서재] · 측정 중 하우징이 가운데로 옮겨 간다(판 스프링).
-// 하루 목표 · 연속 · 회당 시간 · 회독은 없다(사용자 결정 — 다이얼 · 목표 눈금 0). 공부 책에는 글쓰기 · 여백 진입을 두지 않는다(v1 §4.1). 진입 직후 덮는 것 0.
+// 하루 목표 · 연속 · 회당 시간 · 회독은 없다(사용자 결정 — 다이얼 · 목표 눈금 0). 공부 책에는 글쓰기 · 여백 진입을 두지 않는다(v1 §4.1) — 공부 필기(1행 「필기」)만 둔다(2026-12-21). 진입 직후 덮는 것 0.
 // 한 return — 측정 중 이른 return은 키를 다른 틀에서 다시 만든다(T-256 · REQ-463 가드).
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -20,6 +20,7 @@ import { ALREADY_STOPPED, BUSY_ELSEWHERE, READING_NOW, startMeasure, stopMeasure
 import { measureStore } from '../lib/measureSync';
 import { transitionFor } from '../lib/motion';
 import { studyLayout } from '../lib/studyLayout';
+import { studyNoteHref } from '../lib/studyNoteRoute';
 import { defaultStudyBook, removeStudyBook, studyMeta } from '../lib/studyShelf';
 import { studyToday } from '../lib/studyTimer';
 import { useMeasureDashboard } from '../lib/useMeasureDashboard';
@@ -197,6 +198,8 @@ export function Study() {
                         {rowBook.author}
                       </Txt>
                     ) : null}
+                    {/* 공부 필기(2026-12-21) — 측정 전 · 중 같은 자리. 채움(ink) 아님 · 램프 없음(측정 키가 하나뿐이게 — REQ-450 · 463) */}
+                    {rowBook ? <Button kind="outline" icon="square.and.pencil" label="필기" onPress={() => router.push(studyNoteHref(rowBook.id))} /> : null}
                     <MeasureKey measuring={measuring} busy={busy} label="공부 시작" onPress={() => void (measuring ? stop() : book && start(book.id, book.title))} />
                   </View>
                 </View>

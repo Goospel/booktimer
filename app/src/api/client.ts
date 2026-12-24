@@ -30,6 +30,8 @@ import type {
   Step,
   StudyAddRequest,
   StudyBook,
+  StudyNoteList,
+  StudyNoteView,
   StudyShelfResponse,
 } from './types';
 
@@ -311,4 +313,15 @@ export const study = {
   add: (body: StudyAddRequest) => request<StudyBook>('/api/study/books', { body }),
   /** 필기가 있으면 409 평문(서버 문구 그대로 보인다 — REQ-99) */
   remove: (id: number) => request<unknown>(`/api/study/books/${id}/delete`, { method: 'POST' }),
+};
+
+// ── 공부 필기(2026-12-21) — 웹 필기와 같은 장 · 같은 문(Bearer가 붙은 /api/**). 갱신은 imageAware를 늘 싣는다(사진 노드를 지키는 편집기) ──
+export const studyNotes = {
+  list: (bookId: number) => request<StudyNoteList>(`/api/study/notes?bookId=${bookId}`),
+  get: (id: number) => request<StudyNoteView>(`/api/study/notes/${id}`, { timeoutMs: NOTE_TIMEOUT_MS }),
+  create: (b: { bookId: number; title: string; body: string }) => request<StudyNoteView>('/api/study/notes', { body: b }),
+  update: (id: number, b: { title: string; body: string; revision: number; imageAware: true }) =>
+    request<StudyNoteView>(`/api/study/notes/${id}`, { body: b }),
+  /** 본문을 다 비운 장 — 판을 실어 지운다(다른 기기가 고쳤으면 409) */
+  remove: (id: number, revision: number) => request<unknown>(`/api/study/notes/${id}/delete`, { body: { revision } }),
 };

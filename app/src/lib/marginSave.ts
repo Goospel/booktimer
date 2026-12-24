@@ -136,7 +136,7 @@ export async function keepConflict(
  * 기존 쪽지 읽기(REQ-392 · P3 · P7) — 연결 실패(10초 상한 포함)만 null(이 기기 칸으로 연다).
  * 404(다른 곳에서 지움)면 칸을 버리고 던진다(J97 — 「돌아가기」). 그 밖(5xx · 401)은 칸을 두고 던진다(지금 그대로 — 「다시 불러오기」).
  */
-export async function readNote(get: () => Promise<MarginView>, drop: () => Promise<unknown>): Promise<MarginView | null> {
+export async function readNote<T = MarginView>(get: () => Promise<T>, drop: () => Promise<unknown>): Promise<T | null> {
   try {
     return await get();
   } catch (e) {

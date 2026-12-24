@@ -225,6 +225,17 @@ describe('REQ-229 · 기기 칸 접두어 셋(J80)', () => {
     expect([...kv.map.keys()].sort()).toEqual(['booktimer.other', 'draft:10:7', 'margin:2:70']);
   });
 
+  test('필기 REQ-10 · note: 칸도 pendingAll이 세고 clearAll이 지운다', async () => {
+    const kv = memoryKV();
+    kv.map.set('note:1:70', dirty);
+    kv.map.set('note:1:new:abc', dirty);
+    kv.map.set('note:1:71', clean);
+    kv.map.set('note:2:70', dirty); // 다른 사람 칸
+    expect(await pendingAll(kv, 1)).toBe(2);
+    await clearAll(kv, 1);
+    expect([...kv.map.keys()]).toEqual(['note:2:70']);
+  });
+
   // 타이머 오프라인 T0 — 측정 칸(timer:{uid}:state — 마지막 대시보드 · T2부터 원장)도 로그아웃 · 탈퇴에서 지운다(설계 §6.9)
   test('REQ-364 · clearAll은 timer 칸(캐시 · 원장)도 지운다 · 다른 사용자 칸 · 글 수 세기는 그대로', async () => {
     const kv = memoryKV();

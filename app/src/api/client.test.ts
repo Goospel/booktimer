@@ -7,7 +7,7 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(async (k: string) => void mockStore.delete(k)),
 }));
 
-import { account, ApiError, appleSignIn, blog, failText, idTokenSignIn, library, margins, NetworkError, reading, request, session, study, UnauthorizedError, writing } from './client';
+import { account, ApiError, appleSignIn, blog, failText, idTokenSignIn, library, margins, NetworkError, reading, request, session, study, studyNotes, UnauthorizedError, writing } from './client';
 
 const fetchMock = jest.fn();
 global.fetch = fetchMock as unknown as typeof fetch;
@@ -203,6 +203,23 @@ test('M1 · 쪽지 API 경로 · 메서드는 서버 AppMarginApiController와 �
     ['/api/app/margins/70', 'PUT', { quote: null, text: '고친 쪽지', revision: 0, exported: true }],
     ['/api/app/margins/70', 'DELETE', undefined],
     ['/api/app/margins/70/ai', 'POST', { step: 'ASK', revision: 1, focus: null }],
+  ]);
+});
+
+test('필기 REQ-06 · 필기 API 경로 · 메서드 · 몸은 서버 StudyNoteApiController와 같다', async () => {
+  fetchMock.mockResolvedValue(reply(200, '{}'));
+  await studyNotes.list(3);
+  await studyNotes.get(70);
+  await studyNotes.create({ bookId: 3, title: '', body: '첫 필기' });
+  await studyNotes.update(70, { title: '제목', body: '고친 필기', revision: 2, imageAware: true });
+  await studyNotes.remove(70, 4);
+  const sent = fetchMock.mock.calls.map(([url, init]) => [url.replace('https://booktimer.app', ''), init.method, init.body && JSON.parse(init.body)]);
+  expect(sent).toEqual([
+    ['/api/study/notes?bookId=3', 'GET', undefined],
+    ['/api/study/notes/70', 'GET', undefined],
+    ['/api/study/notes', 'POST', { bookId: 3, title: '', body: '첫 필기' }],
+    ['/api/study/notes/70', 'POST', { title: '제목', body: '고친 필기', revision: 2, imageAware: true }],
+    ['/api/study/notes/70/delete', 'POST', { revision: 4 }],
   ]);
 });
 

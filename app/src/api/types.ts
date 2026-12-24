@@ -100,6 +100,29 @@ export interface FinishResult {
   trimmedSeconds: number;
 }
 
+/** `StudyNoteApiController.NoteRow` — 목록 행(본문 없음 · updatedAt 내림차순). */
+export interface StudyNoteRow {
+  id: number;
+  title: string | null;
+  chars: number;
+  preview: string;
+  updatedAt: string;
+}
+
+export interface StudyNoteList {
+  notes: StudyNoteRow[];
+}
+
+/** `StudyNoteApiController.NoteResponse` — 본문은 마크다운(웹 필기와 같은 장). */
+export interface StudyNoteView {
+  id: number;
+  bookId: number;
+  title: string | null;
+  body: string;
+  revision: number;
+  updatedAt: string;
+}
+
 /** `StudyBookApiController.StudyShelfResponse` 중 앱이 읽는 것만 — 담기 화면의 「담음」 판정용. */
 export interface StudyShelfResponse {
   books: StudyBook[];
