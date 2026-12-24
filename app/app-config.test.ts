@@ -97,9 +97,9 @@ test('REQ-103 · iPad를 지원하고 전체 화면을 강제하지 않으며 iP
   expect(c.orientation).toBe('portrait');
 });
 
-test('REQ-188 · REQ-192 · REQ-634 · version은 1.3.4이고 지문 잠금 파일의 version과 같다', () => {
-  expect(configWith(undefined).version).toBe('1.3.4');
-  expect(require('./fingerprint.lock.json').version).toBe('1.3.4');
+test('REQ-188 · REQ-192 · REQ-634 · PiP REQ-16 · version은 1.3.5이고 지문 잠금 파일의 version과 같다', () => {
+  expect(configWith(undefined).version).toBe('1.3.5');
+  expect(require('./fingerprint.lock.json').version).toBe('1.3.5');
 });
 
 // ── 여백 말로 쓰기 1단계 네이티브(U1b · 1.3.1) ──
@@ -442,4 +442,165 @@ test('REQ-161 · eas.json — development 프로필만 APP_VARIANT=development, 
   for (const [name, p] of Object.entries(build)) {
     if (name !== 'development' && name !== 'production') expect([name, p.env?.APP_VARIANT]).toEqual([name, undefined]);
   }
+});
+
+// ── PiP 창(설계 2026-12-20 §5.3 · §5.7) — 네이티브 모듈 pip. Swift는 이 PC에서 컴파일하지 못한다(EAS 빌드 · 기기가 잰다) ──
+describe('PiP (설계 2026-12-20)', () => {
+  const dir = join(__dirname, 'modules/pip');
+  const SWIFT = ['ios/PipModule.swift', 'ios/PipController.swift', 'ios/PipRenderer.swift'];
+  const swiftSrc = () => SWIFT.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  /** Swift 소스에 따옴표째 없는 신호 이름 — 이름이 갈리면 JS 판정(pipDropReason)이 조용히 0이 된다 */
+  const missingSignals = (names: readonly string[], src: string) => names.filter((n) => !src.includes(`"${n}"`));
+  /** 사설 API — KVC controlsStyle(심사 2.5.1). 주석도 본다(남긴 흔적도 잡는다) */
+  const privateApi = (src: string) => (src.match(/controlsStyle/g) ?? []).length;
+
+  test('PiP REQ-16 · 두 변형 모두 ios.infoPlist.UIBackgroundModes가 정확히 [\'audio\']다', () => {
+    for (const v of [undefined, 'development']) {
+      expect([v ?? 'production', configWith(v).ios?.infoPlist?.UIBackgroundModes]).toEqual([v ?? 'production', ['audio']]);
+    }
+  });
+
+  test('PiP REQ-16 · pip 모듈 이름 · 설정 · podspec · JS 표면이 같고 ios/ 줄끝이 LF다', () => {
+    expect(JSON.parse(readFileSync(join(dir, 'expo-module.config.json'), 'utf8'))).toEqual({
+      platforms: ['apple'],
+      apple: { modules: ['PipModule'] },
+    });
+    const src = swiftSrc();
+    for (const lit of [
+      'public final class PipModule: Module',
+      'Name("Pip")',
+      'Events("onToggle", "onState")',
+      'Function("isSupported")',
+      'AsyncFunction("configure")',
+      'AsyncFunction("update")',
+      'AsyncFunction("reassertAudio")',
+      'OnDestroy',
+      'pip.canStartPictureInPictureAutomaticallyFromInline = f.running',
+      'restoreUserInterfaceForPictureInPictureStop',
+      'pictureInPictureControllerShouldProhibitBackgroundAudioPlayback',
+      'isPictureInPictureSuspended',
+      '.mixWithOthers',
+      'interruptionNotification',
+      'didBecomeActiveNotification',
+      'protectedDataWillBecomeUnavailableNotification',
+      'invalidatePlaybackState()',
+      'scaleBy(x: 6, y: -6)', // Quartz 원점은 왼쪽 아래 — 빠지면 글이 뒤집힌다(설계 §5.3 검토 #14) · 6배 = 188pt 판을 1128px로
+      // 리뷰 #1524 — 앱이 잠들었다 깨어날 때의 began(짝 ended 없음)은 신호로 올리지 않는다
+      'reason == AVAudioSession.InterruptionReason.appWasSuspended.rawValue',
+      // 잠글 때마다 prohibit-asked가 다시 찍히게 — 나갈 때 되돌린다(U-605 증거)
+      'self.prohibitAsked = false',
+      // 신뢰 경계 — NaN · 무한대가 Int(Double)에서 앱을 죽이지 않게
+      'allSatisfy(\\.isFinite)',
+      // 설계 2026-12-20 — 목표 글은 JS가 조립해 넘긴다 · 설계 2026-12-22 — ‖면 누른 초에서 초침을 세운다
+      '@Field var goalLabel: String',
+      'if !playing { stopTick() }',
+      'if pip.isPictureInPictureActive { startTick() }', // JS가 판을 보낼 때마다 다시 돌린다 — 버린 ‖에 세운 초침이 여기서 되살아난다
+    ]) {
+      expect([lit, src.includes(lit)]).toEqual([lit, true]);
+    }
+    // 비동기 함수마다 하나씩 — 하나라도 빠지면 그 함수의 assumeIsolated가 앱을 죽인다
+    expect(src.match(/\}\.runOnQueue\(\.main\)/g)).toHaveLength(src.match(/AsyncFunction\(/g)!.length);
+    const ts = readFileSync(join(dir, 'index.ts'), 'utf8');
+    for (const lit of ["requireOptionalNativeModule<NativePip>('Pip')", "'onToggle'", "'onState'"]) {
+      expect([lit, ts.includes(lit)]).toEqual([lit, true]);
+    }
+    const pod = readFileSync(join(dir, 'ios/Pip.podspec'), 'utf8');
+    expect(pod).toMatch(/s\.name\s*=\s*'Pip'/);
+    expect(pod).toMatch(/s\.platforms\s*=\s*\{ :ios => '17\.0' \}/);
+    expect(pod).toMatch(/s\.swift_version\s*=\s*'5\.9'/);
+    // ios/ 폴더는 지문 dir 원천(바이트째) — CR 바이트가 있으면 Windows 로컬 지문이 CI와 갈린다
+    for (const f of [...SWIFT, 'ios/Pip.podspec']) expect([f, readFileSync(join(dir, f)).includes(0x0d)]).toEqual([f, false]);
+  });
+
+  test('PiP REQ-16 · 신호 이름 표(PIP_SIGNALS)의 글자가 모두 Swift 소스에 따옴표째 있다 — 빠진 이름은 잡힌다', () => {
+    const { PIP_SIGNALS } = require('./src/lib/pip') as typeof import('./src/lib/pip');
+    const src = swiftSrc();
+    expect(missingSignals(PIP_SIGNALS, src)).toEqual([]);
+    // 양성 대조 — 표에 없는 이름은 같은 검사기가 잡는다
+    expect(missingSignals([...PIP_SIGNALS, 'no-such-signal'], src)).toEqual(['no-such-signal']);
+  });
+
+  /** 우리가 창을 닫는 자리 수 · 그중 바로 앞줄에 stop-call 신호가 있는 자리 수 — 로그에서 「우리가 닫음」과 「iOS · 사람이 닫음」을 가르는 증거 */
+  const closes = (src: string) => [(src.match(/\.stopPictureInPicture\(\)/g) ?? []).length, (src.match(/signal\("stop-call"\)\n\s*pip\.stopPictureInPicture\(\)/g) ?? []).length];
+
+  test('PiP REQ-27 · 우리가 창을 닫는 자리는 하나이고 stop-call 신호가 바로 앞선다 — 신호 없는 둘째 자리는 잡힌다', () => {
+    expect(closes(swiftSrc())).toEqual([1, 1]);
+    expect(closes(`${swiftSrc()}\n    pip.stopPictureInPicture()`)).toEqual([2, 1]); // 양성 대조
+  });
+
+  /** 그 신호 바로 다음 줄이 이 코드인가 */
+  const after = (src: string, state: string, line: string) => src.split('\n').some((l, i, all) => l.trim() === `signal("${state}")` && (all[i + 1] ?? '').trim().startsWith(line));
+
+  test('PiP REQ-27 · 앱이 앞에 오면 창을 곧바로 닫는다 — 창이 다 떴을 때 이미 앱 앞이면 그때 닫는다 · 돌아가기는 화면을 옮기지 않는다', () => {
+    const src = swiftSrc();
+    expect(after(src, 'active', 'closeNow()')).toBe(true);
+    expect(src).toContain('if UIApplication.shared.applicationState == .active { Self.onMain { [weak self] in self?.closeNow() } }');
+    expect(after(src, 'restore', 'completionHandler(true)')).toBe(true);
+    // 확대 단추를 가르던 장치가 남아 있지 않다 — 닫기를 미루거나 건너뛰면 창이 앱 위에 남는다
+    expect(`${src}${readFileSync(join(dir, 'index.ts'), 'utf8')}`.match(/onRestore|\bhold\b|stopping|asyncAfter/g)).toBeNull();
+  });
+
+  test('PiP REQ-25 · 전화는 처음 본 통화에 한 번만 call-began — 받았는지로 가르지 않고, 이미 하던 통화는 벨로 세지 않는다', () => {
+    const src = swiftSrc();
+    // 이미 하던 통화를 먼저 적고 델리게이트를 건다
+    expect(src).toMatch(/knownCalls = Set\(calls\.calls\.map\(\\\.uuid\)\)[^\n]*\n\s*calls\.setDelegate\(self, queue: \.main\)/);
+    expect(src).toContain(`      if ended {
+        signal("call-ended")
+      } else if knownCalls.insert(id).inserted {
+        signal("call-began", `);
+    expect(src).toContain('calls.setDelegate(nil, queue: nil)'); // 다시 실릴 때 옛 델리게이트가 남지 않게
+    expect(readFileSync(join(dir, 'ios/Pip.podspec'), 'utf8')).toMatch(/s\.frameworks\s*=.*'CallKit'/);
+  });
+
+  test('PiP REQ-28 · 창 그림의 색은 앱 밝은 팔레트와 같다', () => {
+    const { palette } = require('./src/theme/tokens') as typeof import('./src/theme/tokens');
+    const src = readFileSync(join(dir, 'ios/PipRenderer.swift'), 'utf8');
+    const drawn = [...src.matchAll(/private let (\w+) = UIColor\(red: 0x(..) \/ 255, green: 0x(..) \/ 255, blue: 0x(..) \/ 255, alpha: 1\)/g)].map(([, name, r, g, b]) => [name, `#${r}${g}${b}`]);
+    expect(drawn.map(([name]) => name)).toEqual(['bg', 'ink', 'text2', 'mark', 'signal', 'lampOff']);
+    for (const [name, hex] of drawn) expect([name, hex]).toEqual([name, palette.light[name as 'bg']]);
+  });
+
+  test('PiP REQ-29 · 시간 범위는 끝이 있고(live=1 · tb=0만 예외) 목표를 채워도 끝까지 하루 넘게 남는다 — 앱이 잠들어도 재생 위치가 끝에 닿지 않는다', () => {
+    const src = swiftSrc();
+    expect(src).toContain('@Field var live: Bool = false');
+    expect(src).toContain('guard !settings.live, let tb = display?.controlTimebase else { return CMTimeRange(start: .zero, duration: .positiveInfinity) }');
+    // 창 컨트롤러를 만드는 순간 물어도 끝이 있다 — 재생 시계를 먼저 걸어 두고, 아직 판이 없으면 빈 막대로 답한다
+    expect(src).toMatch(/ display = layer[^\n]*\n\s*let controller = AVPictureInPictureController\(/);
+    expect(src).toContain('var ratio = 0.0');
+    // 막대 = 오늘 ÷ 목표 — 시작을 그 비율만큼 뒤로 물리고 길이는 자 하나다
+    expect(src).toContain('if let f = frame, f.goalSeconds > 0 { ratio = Double(f.seconds(at: Self.nowMs())) / f.goalSeconds }');
+    expect(src).toMatch(/start: CMTimebaseGetTime\(tb\) - CMTime\(seconds: done \* Self\.span, preferredTimescale: 1\),\n\s*duration: CMTime\(seconds: Self\.span, preferredTimescale: 1\)\)/);
+    const span = Number(/static let span = (\S+)/.exec(src)?.[1]);
+    const [, full, floor] = (/let done = min\((0\.\d+), max\((\S+), ratio\)\)/.exec(src) ?? []).map(Number);
+    expect(span * (1 - full)).toBeGreaterThan(24 * 3600);
+    expect(span * floor).toBeGreaterThanOrEqual(1); // 목표 없음 · 공부도 지금 시각이 범위의 시작과 겹치지 않는다(범위는 지금을 담아야 한다)
+    // 재생 시계를 그 길이만큼 앞에 둔다 — 켠 지 얼마 안 된 기기에서도 범위의 시작이 0 아래로 내려가지 않는다
+    expect(src).toContain('CMTimebaseSetTime(tb, time: CMClockGetTime(CMClockGetHostTimeClock()) + CMTime(seconds: Self.span, preferredTimescale: 1))');
+    // 막대는 다시 물을 때만 움직인다 — 창이 떠 있는 동안 1분마다. 위치는 재생 시계에서 나오니 속도를 먼저 맞추고 묻게 한다
+    expect(src).toContain('if shownSecond / 60 != minute { pip?.invalidatePlaybackState() }');
+    expect(src).toMatch(/CMTimebaseSetRate\(tb, rate: f\.running \? 1 : 0\) \}\n\s*pip\.invalidatePlaybackState\(\)/);
+  });
+
+  test('PiP REQ-30 · 큰 시계는 이번 측정(startMs), 「오늘 N분」 · 눈금 막대는 오늘 합계로 그린다 — JS가 보내는 창 값 이름은 모두 Swift @Field에 있다(빠지면 조용히 기본값이 된다)', () => {
+    const src = swiftSrc();
+    for (const lit of [
+      'max(0, Int(((min(t, capMs) - startMs) / 1000).rounded(.down)))',
+      'renderer.render(f, clock: s, today: f.seconds(at: now))',
+      'drawLine(Self.clock(clock), ',
+      '"오늘 \\(Self.duration(today))"',
+      'CGFloat(today) / CGFloat(f.goalSeconds)',
+      'let elapsed = Self.nowMs() - f.startMs', // 초침은 큰 시계의 초 경계에 — 어제 시작한 측정은 오늘 0시와 초가 어긋난다
+    ]) {
+      expect([lit, src.includes(lit)]).toEqual([lit, true]);
+    }
+    const names = (block: string | undefined, re: RegExp) => [...(block ?? '').matchAll(re)].map((m) => m[1]).sort();
+    const js = names(/interface NativeFrame \{([\s\S]*?)\n\}/.exec(readFileSync(join(dir, 'index.ts'), 'utf8'))?.[1], /^ {2}(\w+):/gm);
+    expect(js).toContain('startMs');
+    expect(names(/struct PipFrame: Record \{([\s\S]*?)\n\}/.exec(src)?.[1], /@Field var (\w+):/g)).toEqual(js);
+  });
+
+  test('PiP REQ-16 · 사설 API controlsStyle이 ios/ 소스에 없다 — 심은 줄은 잡힌다', () => {
+    expect(privateApi(swiftSrc())).toBe(0);
+    expect(privateApi('controller.setValue(1, forKey: "controlsStyle")')).toBe(1); // 양성 대조
+  });
 });

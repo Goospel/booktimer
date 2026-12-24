@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 
 import { confirmedOf, measureStore } from './measureSync';
 import { syncReminders } from './notify';
+import { syncPip } from './pipSync';
 import { syncSurfaces } from './surfaces';
 import { effectiveDashboard } from './visibleDashboard';
 
@@ -25,6 +26,8 @@ export function syncSurfacesNow(): Promise<void> {
       // 원장을 얹은 보이는 값(T2) — 오프라인 시작 · 정지도 LA · 위젯 · 알림이 따른다. 확인 안 된 값이면 웹 시작 측정은 내려간다(REQ-378)
       const d = effectiveDashboard(s.base, s.ledger, t, confirmedOf(s)).d;
       if (Platform.OS !== 'ios') return syncReminders(d, new Date(t)); // syncSurfaces는 iOS 밖에서 알림 전에 돌아온다 — 알림은 어느 기기든 맞춘다
+      // PiP 창을 먼저 — syncSurfaces가 던져도 창은 맞춰진다(PiP 설계 2026-12-20 §5.4)
+      syncPip(d, t, () => void syncSurfacesNow());
       await syncSurfaces(d, new Date(t));
     })
     .catch((e) => console.warn('surfaces', e));
