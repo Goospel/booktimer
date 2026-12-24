@@ -1,6 +1,8 @@
 package com.booktimer.web;
 
 import com.booktimer.common.LogCause;
+import com.booktimer.security.SessionAccountMismatchException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -100,6 +102,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<String> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
         log.debug("업로드 용량 초과 — 413으로 응답: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body("사진은 3MB 이하로 올려 주세요");
+    }
+
+    /** 세션이 로그인할 때의 계정과 맞지 않아 끊겼다 — 화면은 로그인으로, {@code /api/**}는 빈 401. */
+    @ExceptionHandler(SessionAccountMismatchException.class)
+    public String handleSessionAccountMismatch(HttpServletRequest request, HttpServletResponse response) {
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/")) {
+            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+            return null;
+        }
+        return "redirect:/login";
     }
 
     /**
