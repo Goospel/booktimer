@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <!-- 폼 제출은 이 화면에서 끝나고, 구글로는 새 이동으로 간다(리다이렉트로 이으면 CSP form-action이 막는다). -->
+    <meta http-equiv="refresh" th:attr="content='0;url=' + @{/oauth2/authorization/google(fresh=1)}">
+    <th:block th:replace="~{fragments/theme-head :: boot}"></th:block>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>구글로 이어가기 — BookTimer</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body class="auth-page">
+<div class="auth-shell">
+    <header class="auth-brand">
+        <svg class="auth-brand-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="3.4" height="16" rx="1"/><rect x="9.3" y="4" width="3.4" height="16" rx="1"/><path d="M15 5.4l3.3-.7 2.4 15.4-3.3.7z"/></svg>
+        <span class="auth-brand-name">BookTimer</span>
+    </header>
+    <p class="auth-greeting">구글로 이어가는 중이에요</p>
+    <section class="auth-card">
+        <p class="auth-hint">자동으로 넘어가지 않으면 아래를 눌러 주세요.</p>
+        <a class="auth-btn-google" th:href="@{/oauth2/authorization/google(fresh=1)}">구글로 이어가기</a>
+    </section>
+</div>
+</body>
+</html>

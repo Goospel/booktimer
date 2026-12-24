@@ -75,9 +75,9 @@ class GoogleSubPinningIntegrationTest {
         assertThat(created.getAuthProvider()).isEqualTo(AuthProvider.GOOGLE);
         assertThat(googleSubOf(created.getId())).isEqualTo("sub-new-1");
 
-        // 정책 ①(미검증 LOCAL 폐기)로 새로 만든 계정도 고정된다.
+        // 정책 ①(확인받은 미검증 LOCAL 폐기)로 새로 만든 계정도 고정된다.
         User squatter = userRepository.saveAndFlush(User.of("squat@booktimer.com", "hash", "선점자", "Asia/Seoul", Role.USER));
-        User replaced = provisioningService.provision("sub-new-2", "squat@booktimer.com", null, "진짜주인", true);
+        User replaced = provisioningService.provision("sub-new-2", "squat@booktimer.com", null, "진짜주인", true, true);
 
         assertThat(replaced.getId()).isNotEqualTo(squatter.getId());
         assertThat(userRepository.findById(squatter.getId())).isEmpty();

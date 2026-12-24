@@ -1,6 +1,7 @@
 package com.booktimer.security;
 
 import com.booktimer.user.OAuthUserProvisioningService;
+import com.booktimer.user.UnverifiedLocalAccountException;
 import com.booktimer.user.User;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -30,9 +31,11 @@ import java.util.List;
 public class BookTimerOidcUserService extends OidcUserService {
 
     private final OAuthUserProvisioningService provisioningService;
+    private final GoogleFreshStart freshStart;
 
-    public BookTimerOidcUserService(OAuthUserProvisioningService provisioningService) {
+    public BookTimerOidcUserService(OAuthUserProvisioningService provisioningService, GoogleFreshStart freshStart) {
         this.provisioningService = provisioningService;
+        this.freshStart = freshStart;
     }
 
     @Override
@@ -50,8 +53,15 @@ public class BookTimerOidcUserService extends OidcUserService {
         // 검증된 이메일만 신뢰 — provision이 email_verified!=true면 거부(자동 계정 연결 탈취 방어).
         // sub · hd는 Spring이 이미 검증한 ID 토큰에서 — 구글 신원 고정(REQ-115 · 116)의 재료다. 고정된 계정에 다른 구글
         // 계정이 오면 provision이 google_account_mismatch 인증 예외를 던지고, oauth2Login이 /login?error로 보낸다.
-        User user = provisioningService.provision(oidcUser.getSubject(), email,
-                oidcUser.getIdToken().getClaimAsString("hd"), oidcUser.getFullName(), oidcUser.getEmailVerified());
+        User user;
+        try {
+            user = provisioningService.provision(oidcUser.getSubject(), email,
+                    oidcUser.getIdToken().getClaimAsString("hd"), oidcUser.getFullName(), oidcUser.getEmailVerified(),
+                    freshStart.consumeConfirmed(oidcUser.getSubject()));
+        } catch (UnverifiedLocalAccountException e) {
+            freshStart.hold(oidcUser.getSubject(), e.getLoginId()); // 로그인 화면이 두 길을 보인다(LoginController)
+            throw e;
+        }
 
         List<GrantedAuthority> authorities =
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));

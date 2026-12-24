@@ -6431,6 +6431,15 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
       앱 토큰과 안 쓴 연결 코드도 함께 지운다. 변경은 연결된 Apple을 그대로 두고 해제할 곳을 알리며, 재설정은 Apple 연결도 푼다.
       완료 문구가 앱 재로그인과 Apple 연결 상태를 알린다. 현재 비밀번호가 틀리거나 링크가 무효면 아무것도 바꾸지 않는다.
       경쟁사 대조: ① 북트랙 C96(로그인 수단): 다른 방식 ② 차별 — 안전 수리 ③ 따라가는 근거 — 해당 없음
+- [x] **웹 구글 로그인 확인 단계와 이메일 인증 정리** (완료 ✅ 2026-12-24) — 웹 구글 로그인이 같은 이메일의 미인증 이메일 가입
+      계정을 만나면 멈추고 로그인 화면에서 묻는다: 「내 계정이 맞아요」(아이디로 로그인 → 이메일 인증 → 다음부터 구글로도 열림) /
+      「새로 시작」(그 계정과 기록을 지우고 구글로 새로 가입 — 누르면 확인 창으로 한 번 더
+      묻는다). 확인은 화면의 단추로만 생기고 멈춘 그 구글 계정에 10분 안에 한 번만 통하며, 보통 구글 단추로 나가면 거둔다
+      (`security/GoogleFreshStart` — 세션). 구글 로그인 실패는 비밀번호 로그인 제한에 세지 않는다. 이메일 인증은 그 계정에 로그인한 사람이 마친다 —
+      메일의 링크를 로그인 없이 열면 로그인을 거쳐 돌아오고, 다른 계정이면 링크를 쓰지 않고 알린다. 재설정 메일에 아이디를 적는다.
+      앱 가입 · 토스를 연결한 계정 · 인증된 계정은 그대로. 「새로 시작」은 중간 화면(200)을 거쳐 구글로 간다 — CSP `form-action 'self'`가
+      폼 제출에 이어지는 바깥 리다이렉트를 막기 때문이다(guards.md `GoogleFreshStartTest`). DB 변경 없음.
+      경쟁사 대조: ① 북트랙 C96(로그인 수단): 다른 방식 ② 차별 — 안전 수리 ③ 따라가는 근거 — 해당 없음
 - [x] **구매 리다이렉트 오픈 리다이렉트 차단** (완료 ✅ 2026-08-15) — `book.purchase_link`는 `POST /api/books`가
       검증 없이 저장하는 사용자 입력인데 `"redirect:" + link`로 그대로 나갔다. 공개 책 경로(`/u/{loginId}/books/{id}/buy`)는
       **소유자가 아닌 사람이 클릭**하므로, 공격자가 자기 책을 공개해 두면 우리 도메인을 거쳐 임의 사이트에 착지시킬 수 있었다.
@@ -6575,9 +6584,9 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - [x] **발송 포트 토대 (PR-A)** — `com.booktimer.email`: `EmailSender` 포트 + `SmtpEmailSender`(prod·JavaMailSender)/`LoggingEmailSender`(기본·로그만) 어댑터 + `booktimer.email.enabled` 토글(기본 OFF). 인프라 준비 전 코드 선개발·테스트, 준비되면 토글만 켬(`ReadingPersonalityNarrator` 포트 + Gemini `isEnabled` 게이트와 동형). (PR #293)
 - [x] **발송 수단 = SES SMTP 확정·점등** — 프로덕션 액세스 신청 + SMTP 자격증명 발급(SSM SecureString) + `task-definition.json` 주입(`BOOKTIMER_EMAIL_ENABLED=true` → `SmtpEmailSender` 활성, transactional 실발송 ON). 딜리버러빌리티 위해 `.click`→`.app` 이전 선행(N-036 · #310/#311). (PR #312) **+ mail 헬스체크 부활(E단계)**: 첫 가동 안전을 위해 `management.health.mail.enabled=false`로 막아뒀던 헬스체크를 실발송 검증 후 제거해 되살림 — mail DOWN이 진짜 SMTP 장애 신호로 작동(#295 핫픽스의 정상화). (PR #313)
 - [x] **발신 도메인 인증 (DKIM·SPF·DMARC)** — `booktimer.app` Easy DKIM 검증 완료(SES가 Route53에 CNAME×3 자동 게시·확인, PR #312). **딜리버러빌리티 보강(PR #317)**: 사용자 지정 MAIL FROM(`mail.booktimer.app`) + SPF(`v=spf1 include:amazonses.com ~all`)·DMARC(`_dmarc` `p=none`) 게시로 DKIM 단독 정렬→**SPF·DKIM 이중 정렬**. Gmail·호서대(`vision.hoseo.edu`=Google Workspace) 실발송 검증 — `Authentication-Results` 셋 다 `pass`(spf `smtp.mailfrom=…@mail.booktimer.app`·dkim `header.i=@booktimer.app`·dmarc)·`Return-Path:<…@mail.booktimer.app>`·받은편지함 안착. 코드 0(SES 콘솔·Route53). (PR #312/#317)
-- [x] **가입 이메일 인증 (PR-B)** — `EmailToken`(SHA-256 해시저장·일회용·24h 만료) + `EmailTokenService.issue/consume`(Clock) + 인증 링크 메일(`/verify-email`) + `User.emailVerified`(V31 컬럼·기존 true 백필). **pre-hijacking 차단**: 미검증 LOCAL 선점 계정을 OAuth provision에서 폐기 후 신규(flush로 uk_users_email 순서 강제). 미검증 정책=허용+OAuth 자동연결만 게이트(thesis 마찰 최소). → N-053 정방향 갭 닫음. (PR #294) **+ 하드닝(PR #296)**: GET은 확인 페이지만·POST에서 토큰 소비(메일 링크 프리페치가 토큰 소진 못 하게) + SMTP 발송 비동기화(`EmailDispatcher` @Async — 블로킹·DB커넥션 점유·열거 타이밍 사이드채널 제거). 차후: SHA-256 공용 util(잔여).
+- [x] **가입 이메일 인증 (PR-B)** — `EmailToken`(SHA-256 해시저장·일회용·24h 만료) + `EmailTokenService.issue/consume`(Clock) + 인증 링크 메일(`/verify-email`) + `User.emailVerified`(V31 컬럼·기존 true 백필). **pre-hijacking 차단**: 미검증 LOCAL 계정을 OAuth provision에서 폐기 후 신규(flush로 uk_users_email 순서 강제 — 웹은 먼저 묻고, 확인을 받았을 때만 폐기한다). 미검증 정책=허용+OAuth 자동연결만 게이트(thesis 마찰 최소). → N-053 정방향 갭 닫음. (PR #294) **+ 하드닝(PR #296)**: GET은 확인 페이지만·POST에서 토큰 소비(메일 링크 프리페치가 토큰 소진 못 하게 · 둘 다 로그인이 필요하고 링크의 계정 = 로그인한 계정일 때만 소비) + SMTP 발송 비동기화(`EmailDispatcher` @Async — 블로킹·DB커넥션 점유·열거 타이밍 사이드채널 제거). 차후: SHA-256 공용 util(잔여).
 - [x] **열거 통지 (PR-D)** — 가입 시 이메일 중복이면 `SignupNotificationService.notifyExistingAccount(email)`가 그 이메일의 **실소유자**에게 "이미 계정 있음" 통지 메일(LOCAL=로그인/비번 재설정, 소셜=Google 로그인). 응답은 여전히 동일(`redirect:/login?registered`)·계정 미생성 — 통지는 시도자가 아니라 주인에게만 가 열거 아님(부재면 무발송). 발송 격리(`EmailDispatcher` @Async). → N-052 "조용히 수락+통지"의 정석 완성. (PR #301)
-- [x] **비밀번호 재설정 (PR-C)** — `PASSWORD_RESET` 토큰(1h·SHA-256·일회용, PR-B 토큰 인프라 재사용) + 재설정 링크 메일 + 폼. `requestReset(email)`은 계정 존재/부재/소셜 무관 동일 응답(열거완화 N-052), LOCAL 계정에만 발송. `GET /password/reset`은 토큰 미소비(프리페치 안전, #296 패턴), `POST`에서만 소비해 `changePassword`. `/password/**` permitAll + 로그인 "비밀번호를 잊으셨나요?" 링크. (PR #297)
+- [x] **비밀번호 재설정 (PR-C)** — `PASSWORD_RESET` 토큰(1h·SHA-256·일회용, PR-B 토큰 인프라 재사용) + 재설정 링크 메일(아이디도 적는다) + 폼. `requestReset(email)`은 계정 존재/부재/소셜 무관 동일 응답(열거완화 N-052), LOCAL 계정에만 발송. `GET /password/reset`은 토큰 미소비(프리페치 안전, #296 패턴), `POST`에서만 소비해 `changePassword`. `/password/**` permitAll + 로그인 "비밀번호를 잊으셨나요?" 링크. (PR #297)
 - [x] **미검증 인증 배너 (정책 ③)** — `emailVerified=false`면 대시보드·설정 화면에 인증 유도 배너(인증 메일 재발송 버튼 → `POST /verify-email/resend`)를 띄운다. 미검증이어도 로그인·사용은 막지 않고 권유만 한다(thesis 마찰 최소). 설정 화면은 재발송 결과(`verifyResendResult`)도 안내. 기존 가입자는 V31 백필(true)이라 안 뜸. 입구 디자인 마감(#287~#291) 후 진행(파일 충돌 회피). → 이메일 인프라 **1단계 코드 완료**. (PR #304)
 
 **2단계 — 재참여 넛지 (정보통신망법 제50조 광고성 규제 동반 · 1단계 위에 얹음):**

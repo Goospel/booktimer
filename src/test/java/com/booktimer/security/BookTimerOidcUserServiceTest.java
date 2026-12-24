@@ -14,12 +14,14 @@ import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,26 +37,26 @@ class BookTimerOidcUserServiceTest {
     private OAuthUserProvisioningService provisioningService;
 
     private BookTimerOidcUserService adapter() {
-        return new BookTimerOidcUserService(provisioningService);
+        return new BookTimerOidcUserService(provisioningService, new GoogleFreshStart(Clock.systemUTC()));
     }
 
     @Test
     @DisplayName("REQ-116 · 어댑터는 ID 토큰의 sub와 이메일과 hd로 provision을 부른다")
     void passesSubEmailAndHd() {
-        when(provisioningService.provision(any(), any(), any(), any(), any())).thenReturn(stored("a@corp.example", "corpuser"));
+        when(provisioningService.provision(any(), any(), any(), any(), any(), anyBoolean())).thenReturn(stored("a@corp.example", "corpuser"));
 
         adapter().toPrincipal(oidcUser("sub-1", "a@corp.example", "corp.example"));
         adapter().toPrincipal(oidcUser("sub-2", "b@gmail.com", null));
 
-        verify(provisioningService).provision("sub-1", "a@corp.example", "corp.example", "구글 이름", true);
-        verify(provisioningService).provision("sub-2", "b@gmail.com", null, "구글 이름", true);
+        verify(provisioningService).provision("sub-1", "a@corp.example", "corp.example", "구글 이름", true, false);
+        verify(provisioningService).provision("sub-2", "b@gmail.com", null, "구글 이름", true, false);
     }
 
     @Test
     @DisplayName("REQ-116 · 온보딩 전 principal은 구글 이메일이 아니라 저장된 이메일이다")
     void principalIsLoginIdOrStoredEmail() {
         // sub로 찾은 계정은 구글 쪽 이메일이 바뀌었을 수 있다 — 세션 해석·축출은 저장된 이메일로 찾는다.
-        when(provisioningService.provision(any(), any(), any(), any(), any()))
+        when(provisioningService.provision(any(), any(), any(), any(), any(), anyBoolean()))
                 .thenReturn(stored("stored@booktimer.com", null))
                 .thenReturn(stored("stored@booktimer.com", "handle_1"));
 
@@ -68,7 +70,7 @@ class BookTimerOidcUserServiceTest {
     @Test
     @DisplayName("REQ-116 · 불일치는 google_account_mismatch 인증 실패로 나간다")
     void mismatchPropagatesAsAuthenticationFailure() {
-        when(provisioningService.provision(any(), any(), any(), any(), any()))
+        when(provisioningService.provision(any(), any(), any(), any(), any(), anyBoolean()))
                 .thenThrow(new OAuth2AuthenticationException("google_account_mismatch"));
 
         assertThatThrownBy(() -> adapter().toPrincipal(oidcUser("sub-x", "owner@gmail.com", null)))

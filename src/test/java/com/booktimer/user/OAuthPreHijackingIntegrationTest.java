@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * pre-hijacking 차단 통합 테스트 (실제 빈 + H2) — 미검증 LOCAL 선점 계정이 OAuth로 안전하게 대체되는지.
@@ -33,16 +34,33 @@ class OAuthPreHijackingIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Test
-    @DisplayName("미검증 LOCAL 선점 계정은 폐기되고, 같은 이메일이 OAuth 계정으로 대체된다 (FK·유니크 위반 없이)")
+    @DisplayName("REQ-04 · 확인이 없으면 계정과 기록이 그대로다")
+    void withoutConfirmation_accountAndRecordsStay() {
+        String email = "held@booktimer.com";
+        User local = userRepository.saveAndFlush(localUnverified(email));
+        bookRepository.saveAndFlush(
+                Book.register(local, "읽던 책", null, null, null, null, null, BookStatus.READING));
+
+        assertThatThrownBy(() -> provisioningService.provision("google-sub-1", email, null, "구글이름", true))
+                .isInstanceOf(UnverifiedLocalAccountException.class);
+
+        assertThat(userRepository.findByEmail(email)).get().extracting(User::getId).isEqualTo(local.getId());
+        assertThat(bookRepository.countByUser(local)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("REQ-04 · 확인이 있으면 미검증 LOCAL 계정이 폐기되고, 같은 이메일이 OAuth 계정으로 대체된다 (FK·유니크 위반 없이)")
     void unverifiedLocalSquatter_isReplacedByOAuth() {
         String email = "victim@booktimer.com";
         // 공격자가 피해자 이메일로 선점한 미검증 LOCAL 계정(가입 직후 — login_id 보유, 미검증)
         User squatter = userRepository.saveAndFlush(
                 localUnverified(email));
         Long squatterId = squatter.getId();
+        bookRepository.saveAndFlush(
+                Book.register(squatter, "읽던 책", null, null, null, null, null, BookStatus.READING));
 
         // 피해자가 Google로 로그인 → provider가 이메일 소유 보증(verified=true)
-        User result = provisioningService.provision("google-sub-1", email, null, "진짜주인", true);
+        User result = provisioningService.provision("google-sub-1", email, null, "진짜주인", true, true);
 
         // 새 계정은 OAuth(비밀번호 없음), 같은 이메일은 정확히 하나만 — 선점 계정은 사라짐
         assertThat(result.getAuthProvider()).isEqualTo(AuthProvider.GOOGLE);
