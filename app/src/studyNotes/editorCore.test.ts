@@ -136,6 +136,13 @@ test('필기 REQ-11 · append: 빈 문단만 여럿인 새 장(엔터 · 웹뷰 
   const kids: string[] = [];
   k.e.state.doc.forEach((n) => kids.push(n.textContent));
   expect(kids).toEqual(['', '글', '말']);
+  const tail = open('글'); // [글, 빈] — 글을 쓰고 엔터를 친 흔한 꼴(마지막 자식만 보는 변이를 잡는다)
+  tail.e.commands.focus('end');
+  tail.e.commands.splitBlock();
+  expect(tail.e.state.doc.childCount).toBe(2);
+  appendParagraph(tail.e, '말');
+  expect(tail.e.state.doc.firstChild!.textContent).toBe('글');
+  expect(tail.e.state.doc.lastChild!.textContent).toBe('말');
   const hr = open('---');
   appendParagraph(hr.e, '말');
   expect([hr.e.state.doc.childCount, hr.e.state.doc.firstChild!.type.name]).toEqual([2, 'horizontalRule']);
