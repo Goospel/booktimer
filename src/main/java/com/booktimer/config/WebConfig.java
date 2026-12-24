@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.session.config.SessionRepositoryCustomizer;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.session.jdbc.MySqlJdbcIndexedSessionRepositoryCustomizer;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.web.filter.ForwardedHeaderFilter;
@@ -59,6 +60,15 @@ public class WebConfig {
     @Bean
     public SessionRepositoryCustomizer<JdbcIndexedSessionRepository> sessionTimeoutCustomizer() {
         return repository -> repository.setDefaultMaxInactiveInterval(ANONYMOUS_SESSION_TIMEOUT);
+    }
+
+    /**
+     * 겹친 요청이 같은 세션 속성을 처음 적어도 나중 저장이 덮어쓴다. 기본 문장은 맨 INSERT라 진 쪽 요청이
+     * {@code DuplicateKeyException}으로 500이 된다(계정 번호 — {@code CurrentUserService#resolve}).
+     */
+    @Bean
+    public SessionRepositoryCustomizer<JdbcIndexedSessionRepository> sessionAttributeUpsertCustomizer() {
+        return new MySqlJdbcIndexedSessionRepositoryCustomizer();
     }
 
     @Bean
