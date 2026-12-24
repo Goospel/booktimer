@@ -20,8 +20,8 @@ import java.security.Principal;
 /**
  * 가입 이메일 인증 화면/처리(이메일 인프라 1단계 PR-B).
  *
- * <p>{@code GET /verify-email?token=}은 공개(메일 링크는 비로그인 상태로 열릴 수 있음) — 토큰을 소비해 결과
- * 페이지를 보여준다. {@code POST /verify-email/resend}는 로그인 사용자가 인증 메일을 다시 받는다.
+ * <p>모두 로그인이 필요하다. 메일의 링크({@code GET /verify-email?token=})를 로그인 없이 열면 로그인 화면을 거쳐 돌아온다.
+ * {@code GET}은 확인 화면만, {@code POST}가 확정이다. {@code POST /verify-email/resend}는 인증 메일을 다시 받는다.
  */
 @Controller
 public class EmailVerificationController {
@@ -41,7 +41,7 @@ public class EmailVerificationController {
     }
 
     /**
-     * 인증 링크 진입(공개) — <b>토큰을 소비하지 않고</b> 확인 페이지(버튼 폼)만 렌더한다.
+     * 인증 링크 진입 — <b>토큰을 소비하지 않고</b> 확인 페이지(버튼 폼)만 렌더한다.
      *
      * <p>일회용 토큰 소비를 GET이 아니라 POST({@link #confirm})로 미룬 이유: 메일 클라이언트의 링크 프리페치
      * (Outlook SafeLinks·백신·메신저 언펄링)는 GET을 자동으로 날린다 — GET에서 소비하면 사용자가 클릭하기도 전에
@@ -54,11 +54,11 @@ public class EmailVerificationController {
         return "verify-email-confirm";
     }
 
-    /** 인증 확정(공개·CSRF 보호) — 버튼 클릭 시에만 토큰을 소비해 검증하고 결과 페이지를 렌더한다. */
+    /** 인증 확정(CSRF 보호) — 버튼 클릭 시에만, 링크의 계정으로 로그인했을 때만 토큰을 소비하고 결과 페이지를 렌더한다. */
     @PostMapping("/verify-email")
-    public String confirm(@RequestParam(name = "token", required = false) String token, Model model) {
-        boolean verified = emailVerificationService.verify(token);
-        model.addAttribute("verified", verified);
+    public String confirm(@RequestParam(name = "token", required = false) String token, Principal principal, Model model) {
+        model.addAttribute("result",
+                emailVerificationService.verify(token, currentUserService.resolve(principal).getId()));
         return "verify-email-result";
     }
 

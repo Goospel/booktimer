@@ -16,20 +16,29 @@
         <h1>BookTimer</h1>
     </header>
 
-    <section class="card">
-        <div th:if="${verified}">
+    <section class="card" th:switch="${result.name()}">
+        <div th:case="'VERIFIED'">
             <div class="entry-hero">
                 <h2>이메일 인증 완료</h2>
                 <p>이메일 인증이 완료됐어요. 이제 모든 기능을 안심하고 쓰실 수 있어요.</p>
             </div>
-            <a class="btn-primary" th:href="@{/}" style="display:block">시작하기</a>
+            <a class="btn btn-primary dash-btn-link" th:href="@{/}">시작하기</a>
         </div>
-        <div th:unless="${verified}">
+        <div th:case="'OTHER_ACCOUNT'">
+            <div class="entry-hero">
+                <h2>다른 계정으로 로그인돼 있어요</h2>
+                <p>이 인증 링크는 지금 로그인한 계정의 것이 아니에요. 로그아웃한 뒤 이 링크를 받은 계정의 아이디로 로그인하고, 메일의 링크를 다시 눌러 주세요. 링크는 아직 쓸 수 있어요.</p>
+            </div>
+            <form th:action="@{/logout}" method="post">
+                <button type="submit" class="btn-primary" style="display:block">로그아웃</button>
+            </form>
+        </div>
+        <div th:case="*">
             <div class="entry-hero">
                 <h2>인증 링크가 만료됐어요</h2>
-                <p>이 인증 링크는 만료됐거나 이미 사용됐어요. 로그인 후 설정에서 인증 메일을 다시 받을 수 있어요.</p>
+                <p>이 인증 링크는 만료됐거나 이미 사용됐어요. 설정에서 인증 메일을 다시 받을 수 있어요.</p>
             </div>
-            <a class="btn-primary" th:href="@{/login}" style="display:block">로그인하러 가기</a>
+            <a class="btn btn-primary dash-btn-link" th:href="@{/settings}">설정으로 가기</a>
         </div>
     </section>
 </div>

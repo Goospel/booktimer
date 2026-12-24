@@ -145,7 +145,26 @@ class OAuthUserProvisioningServiceTest {
     }
 
     @Test
-    @DisplayName("pre-hijacking: 같은 이메일의 미검증 LOCAL 계정이 있으면 폐기하고 OAuth 신규로 만든다")
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("REQ-04 · 확인이 없으면(5칸) 미검증 LOCAL 계정을 지우지 않고 멈추며 계정 번호만 로그에 남긴다")
+    void provision_unverifiedLocalAccount_withoutConfirmation_isHeld(CapturedOutput output) {
+        User unverifiedLocal = User.of("held@booktimer.com", "hash", "독서가", "Asia/Seoul", Role.USER);
+        unverifiedLocal.assignLoginId("held_reader");
+        ReflectionTestUtils.setField(unverifiedLocal, "id", 77L);
+        when(userRepository.findByEmail("held@booktimer.com")).thenReturn(Optional.of(unverifiedLocal));
+
+        assertThatThrownBy(() -> service.provision("sub-HELD-1", "held@booktimer.com", null, "구글이름", true))
+                .isInstanceOfSatisfying(UnverifiedLocalAccountException.class,
+                        e -> assertThat(e.getLoginId()).isEqualTo("held_reader"));
+
+        verify(accountService, never()).purgeUnverifiedLocalAccount(any());
+        verify(registrationService, never()).registerOAuth(any(), any(), any(), any(), any());
+        assertThat(output).contains("google login held userId=77");
+        assertThat(output).doesNotContain("sub-HELD-1", "held@booktimer.com", "held_reader");
+    }
+
+    @Test
+    @DisplayName("REQ-04 · 확인이 있으면(6칸 true) 같은 이메일의 미검증 LOCAL 계정을 폐기하고 OAuth 신규로 만든다")
     void provision_unverifiedLocalAccount_isPurgedAndReprovisioned() {
         // 공격자가 피해자 이메일로 미검증 로컬 계정을 선점한 상황 — provider가 소유를 보증한 OAuth가 진짜 주인.
         User unverifiedLocal = User.of("victim@booktimer.com", "hash", "선점자", "Asia/Seoul", Role.USER);
@@ -156,7 +175,7 @@ class OAuthUserProvisioningServiceTest {
                 eq("Asia/Seoul"), eq(AuthProvider.GOOGLE), any())).thenReturn(created);
 
         reloads(created); // 고정 뒤 다시 읽기(clear 뒤라 새 인스턴스) — 같은 행
-        User result = service.provision("google-sub-1", "victim@booktimer.com", null, "진짜주인", true);
+        User result = service.provision("google-sub-1", "victim@booktimer.com", null, "진짜주인", true, true);
 
         assertThat(result).isSameAs(created); // 새 OAuth 계정
         verify(accountService).purgeUnverifiedLocalAccount(unverifiedLocal); // 선점 계정 폐기

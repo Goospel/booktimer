@@ -100,13 +100,14 @@ public class PasswordResetService {
 
     /** 재설정 메일 HTML 본문(간단한 문자열 빌더 — 별도 템플릿 엔진 배선 없이). */
     private static String buildBody(User user, String link) {
+        String loginId = user.getLoginId() == null ? "" : "<p>아이디: " + escape(user.getLoginId()) + "</p>\n";
         return """
                 <p>%s님, 안녕하세요.</p>
                 <p>BookTimer 비밀번호 재설정 요청을 받았습니다. 아래 버튼을 눌러 새 비밀번호를 설정해 주세요.</p>
-                <p><a href="%s">비밀번호 재설정하기</a></p>
+                %s<p><a href="%s">비밀번호 재설정하기</a></p>
                 <p>링크가 열리지 않으면 다음 주소를 붙여넣어 주세요:<br>%s</p>
                 <p>이 링크는 1시간 동안 유효합니다. 본인이 요청하지 않았다면 이 메일을 무시하셔도 됩니다 — 비밀번호는 바뀌지 않습니다.</p>
-                """.formatted(escape(user.getNickname()), link, link);
+                """.formatted(escape(user.getNickname()), loginId, link, link);
     }
 
     /** 닉네임 등 사용자 입력이 HTML 본문에 들어가므로 최소한의 이스케이프(XSS 방지). */

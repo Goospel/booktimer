@@ -2,6 +2,7 @@ package com.booktimer.security;
 
 import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.event.AbstractAuthenticationFailureEvent;
+import org.springframework.security.authentication.event.AuthenticationFailureProviderNotFoundEvent;
 import org.springframework.security.authentication.event.AuthenticationSuccessEvent;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
@@ -26,6 +27,9 @@ public class LoginAttemptEventListener {
 
     @EventListener
     public void onFailure(AbstractAuthenticationFailureEvent event) {
+        if (event instanceof AuthenticationFailureProviderNotFoundEvent) {
+            return; // 구글 로그인이 실패하면 부모 매니저가 함께 내는 이벤트 — 비밀번호를 견준 시도가 아니다
+        }
         clientIp(event.getAuthentication()).ifPresent(
                 ip -> loginAttemptService.recordFailure(ip, event.getAuthentication().getName()));
     }

@@ -3163,6 +3163,27 @@ body.has-rails { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
 .auth-page .auth-alert-logout { background: var(--sage-soft); color: var(--text); }
 .auth-page .auth-alert-logout svg { color: var(--accent); }  /* 로그아웃 아이콘 = 잉크(accent) */
 
+/* 구글 로그인이 멈췄을 때의 안내 판 — 두 길과 아래 로그인 칸을 가는 선으로 가른다.
+   지우는 단추의 글자(14px)는 아래 로그인 단추(16px 검정 알약)보다 작게 둔다. */
+.auth-page .auth-held { padding: 8px 0 26px; border-bottom: 1px solid var(--border); }
+.auth-page .auth-held h2 {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    font-size: 20px;
+    line-height: 1.45;
+    margin: 0 0 8px;
+    word-break: keep-all;
+}
+.auth-page .auth-held h3 {
+    font-size: 15px;
+    font-weight: 500;
+    margin: 18px 0 6px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    word-break: keep-all;
+}
+.auth-page .auth-held .btn-danger { font-size: 14px; }
+
 /* 하단 링크 — 중앙정렬 세로 스택 */
 .auth-page .auth-links {
     display: flex;

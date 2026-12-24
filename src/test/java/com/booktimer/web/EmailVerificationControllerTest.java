@@ -2,6 +2,7 @@ package com.booktimer.web;
 
 import com.booktimer.email.EmailTokenService;
 import com.booktimer.email.EmailTokenType;
+import com.booktimer.email.EmailVerificationService.VerificationResult;
 import com.booktimer.user.Role;
 import com.booktimer.user.User;
 import com.booktimer.user.UserRepository;
@@ -33,8 +34,8 @@ import static org.mockito.Mockito.when;
 /**
  * 가입 이메일 인증 컨트롤러 통합 테스트 (MockMvc + 실제 빈·H2).
  *
- * <p>인증 링크(GET /verify-email)는 비로그인으로 열려야 하고(공개), 유효 토큰이면 사용자가 검증 완료로
- * 바뀌며, 무효/만료 토큰이면 안내 페이지를 보여주되 아무 것도 검증하지 않는다.
+ * <p>링크의 계정으로 로그인한 채 유효 토큰을 확정하면 검증 완료로 바뀌고, 무효/만료 토큰이면 안내 페이지를 보여주되
+ * 아무 것도 검증하지 않는다. 로그인을 거쳐 돌아오기 · 다른 계정은 {@link EmailVerificationLoginTest}.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -72,12 +73,12 @@ class EmailVerificationControllerTest {
     }
 
     @Test
-    @DisplayName("GET /verify-email: 비로그인도 열리는 확인 페이지를 보여주되 토큰을 소비하지 않는다(프리페치 안전)")
+    @DisplayName("GET /verify-email: 확인 페이지를 보여주되 토큰을 소비하지 않는다(프리페치 안전)")
     void get_showsConfirmPage_withoutConsuming() throws Exception {
         User user = persistUser("verify@booktimer.com", "verifyme");
         String raw = tokenService.issue(user, EmailTokenType.VERIFICATION);
 
-        mockMvc.perform(get("/verify-email").param("token", raw))
+        mockMvc.perform(get("/verify-email").param("token", raw).with(user("verifyme")))
                 .andExpect(status().isOk())
                 .andExpect(view().name("verify-email-confirm"))
                 .andExpect(model().attribute("token", raw));
@@ -93,37 +94,37 @@ class EmailVerificationControllerTest {
         User user = persistUser("postverify@booktimer.com", "postverify");
         String raw = tokenService.issue(user, EmailTokenType.VERIFICATION);
 
-        mockMvc.perform(post("/verify-email").param("token", raw).with(csrf()))
+        mockMvc.perform(post("/verify-email").param("token", raw).with(user("postverify")).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("verify-email-result"))
-                .andExpect(model().attribute("verified", true));
+                .andExpect(model().attribute("result", VerificationResult.VERIFIED));
 
         assertThat(userRepository.findByEmail("postverify@booktimer.com").orElseThrow().isEmailVerified()).isTrue();
     }
 
     @Test
-    @DisplayName("POST /verify-email: 무효 토큰이면 verified=false 안내 페이지, 검증되지 않는다")
+    @DisplayName("POST /verify-email: 무효 토큰이면 INVALID 안내 페이지, 검증되지 않는다")
     void post_invalidToken_showsFailure() throws Exception {
         User user = persistUser("noverify@booktimer.com", "noverify");
 
-        mockMvc.perform(post("/verify-email").param("token", "bogus-token").with(csrf()))
+        mockMvc.perform(post("/verify-email").param("token", "bogus-token").with(user("noverify")).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("verify-email-result"))
-                .andExpect(model().attribute("verified", false));
+                .andExpect(model().attribute("result", VerificationResult.INVALID));
 
         assertThat(userRepository.findByEmail("noverify@booktimer.com").orElseThrow().isEmailVerified()).isFalse();
     }
 
     @Test
-    @DisplayName("POST /verify-email: 토큰은 일회용 — 두 번째 POST는 verified=false")
+    @DisplayName("POST /verify-email: 토큰은 일회용 — 두 번째 POST는 INVALID")
     void post_tokenIsSingleUse() throws Exception {
         User user = persistUser("once@booktimer.com", "onceuser");
         String raw = tokenService.issue(user, EmailTokenType.VERIFICATION);
 
-        mockMvc.perform(post("/verify-email").param("token", raw).with(csrf()))
-                .andExpect(model().attribute("verified", true));
-        mockMvc.perform(post("/verify-email").param("token", raw).with(csrf()))
-                .andExpect(model().attribute("verified", false)); // 재사용 거부
+        mockMvc.perform(post("/verify-email").param("token", raw).with(user("onceuser")).with(csrf()))
+                .andExpect(model().attribute("result", VerificationResult.VERIFIED));
+        mockMvc.perform(post("/verify-email").param("token", raw).with(user("onceuser")).with(csrf()))
+                .andExpect(model().attribute("result", VerificationResult.INVALID)); // 재사용 거부
     }
 
     @Test
@@ -133,12 +134,12 @@ class EmailVerificationControllerTest {
         String raw = tokenService.issue(user, EmailTokenType.VERIFICATION);
 
         // 메일 클라이언트 프리페치 시뮬레이션 — GET 2회
-        mockMvc.perform(get("/verify-email").param("token", raw)).andExpect(status().isOk());
-        mockMvc.perform(get("/verify-email").param("token", raw)).andExpect(status().isOk());
+        mockMvc.perform(get("/verify-email").param("token", raw).with(user("prefetchu"))).andExpect(status().isOk());
+        mockMvc.perform(get("/verify-email").param("token", raw).with(user("prefetchu"))).andExpect(status().isOk());
 
         // 사람이 버튼을 눌러 POST하면 여전히 검증 성공
-        mockMvc.perform(post("/verify-email").param("token", raw).with(csrf()))
-                .andExpect(model().attribute("verified", true));
+        mockMvc.perform(post("/verify-email").param("token", raw).with(user("prefetchu")).with(csrf()))
+                .andExpect(model().attribute("result", VerificationResult.VERIFIED));
         assertThat(userRepository.findByEmail("prefetch@booktimer.com").orElseThrow().isEmailVerified()).isTrue();
     }
 
