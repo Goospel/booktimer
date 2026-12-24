@@ -113,7 +113,7 @@ class SessionDualTimeoutTest {
     void listener_noRequestAttributes_isNoOp() {
         RequestContextHolder.resetRequestAttributes();
 
-        new SessionLifetimeListener().onAuthenticationSuccess(successEvent());
+        new SessionLifetimeListener(null).onAuthenticationSuccess(successEvent());
         // 예외 없이 통과하면 성공 (배치·테스트 등 비웹 인증 경로 보호)
     }
 
@@ -123,7 +123,7 @@ class SessionDualTimeoutTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
-            new SessionLifetimeListener().onAuthenticationSuccess(successEvent());
+            new SessionLifetimeListener(null).onAuthenticationSuccess(successEvent());
 
             assertThat(request.getSession(false))
                     .as("STATELESS 인증에 세션을 새로 만들면 안 된다")

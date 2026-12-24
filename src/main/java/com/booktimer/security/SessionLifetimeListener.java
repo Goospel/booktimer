@@ -1,7 +1,10 @@
 package com.booktimer.security;
 
+import com.booktimer.common.LogCause;
 import com.booktimer.config.WebConfig;
 import jakarta.servlet.http.HttpSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.event.AuthenticationSuccessEvent;
 import org.springframework.stereotype.Component;
@@ -10,7 +13,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * 인증에 성공한 세션만 수명을 {@link WebConfig#AUTHENTICATED_SESSION_TIMEOUT}(30일)으로 연장한다.
+ * 인증에 성공한 세션만 수명을 {@link WebConfig#AUTHENTICATED_SESSION_TIMEOUT}(30일)으로 연장하고,
+ * 로그인한 계정의 번호를 적는다({@link CurrentUserService#ACCOUNT_ID}).
  *
  * <p>저장소 기본값은 익명 24시간이다({@code WebConfig#sessionTimeoutCustomizer}) — 운영 세션 테이블의
  * 대부분이 봇·크롤러가 남긴 익명 행이라 기본을 짧게 잡고, 실제 로그인한 세션만 여기서 늘린다.
@@ -27,6 +31,14 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Component
 public class SessionLifetimeListener {
 
+    private static final Logger log = LoggerFactory.getLogger(SessionLifetimeListener.class);
+
+    private final CurrentUserService currentUserService;
+
+    public SessionLifetimeListener(CurrentUserService currentUserService) {
+        this.currentUserService = currentUserService;
+    }
+
     @EventListener
     public void onAuthenticationSuccess(AuthenticationSuccessEvent event) {
         RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
@@ -39,5 +51,16 @@ public class SessionLifetimeListener {
             return;
         }
         session.setMaxInactiveInterval((int) WebConfig.AUTHENTICATED_SESSION_TIMEOUT.toSeconds());
+        session.setAttribute(CurrentUserService.ACCOUNT_ID, accountId(event.getAuthentication().getName()));
+    }
+
+    /** 못 찾으면 0 — 어느 계정과도 같지 않아 다음 요청이 다시 로그인으로 간다. 예외가 새면 로그인 자체가 깨진다. */
+    private Long accountId(String principalName) {
+        try {
+            return currentUserService.resolve(principalName).getId();
+        } catch (RuntimeException e) {
+            log.warn("로그인한 계정의 번호를 찾지 못했다 — cause={}", LogCause.of(e));
+            return 0L;
+        }
     }
 }

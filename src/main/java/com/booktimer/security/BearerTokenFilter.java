@@ -29,6 +29,9 @@ import java.util.List;
  */
 public class BearerTokenFilter extends OncePerRequestFilter {
 
+    /** 토큰 인증에 성공한 요청에만 남는 속성 — {@link CurrentUserService}가 이 요청을 세션과 견주지 않는다. */
+    static final String AUTHENTICATED = BearerTokenFilter.class.getName() + ".AUTHENTICATED";
+
     private static final String PREFIX = "Bearer ";
 
     private final ApiTokenService apiTokenService;
@@ -52,7 +55,10 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String token = extractToken(request);
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            apiTokenService.authenticate(token).ifPresent(this::authenticate);
+            apiTokenService.authenticate(token).ifPresent(user -> {
+                authenticate(user);
+                request.setAttribute(AUTHENTICATED, true);
+            });
         }
         filterChain.doFilter(request, response);
     }
