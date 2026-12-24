@@ -20,7 +20,7 @@
 ```text
 What is new in 1.3.5
 
-A) Picture in Picture reading timer
+A) Picture in Picture reading timer (screen recording attached)
 - To see it: Home > "읽기 시작" (Start reading), then go to the Home Screen. A small window with the running timer appears over other apps.
 - The pause/play button in the window stops the timer or starts a new one. The close button only closes the window.
 - UIBackgroundModes "audio" is used only for this window: the timer is drawn with AVPictureInPictureController (sample buffer content source), which needs this mode. The audio session is active only while the timer is in use and mixes with other audio. The app plays no sound.
@@ -44,4 +44,5 @@ C) Study notes
 - 판매 국가: 대한민국 1곳(174곳 사용 불가 — 중국 본토 포함).
 - 빌드: 1.3.5 (14).
 - 첨부: PiP 창이 뜨는 화면 녹화 15초(2026-12-25 TestFlight판 · 목소리를 빼고 지역 이름이 든 날씨 칸을 가린 사본).
-- 스크린샷 · 설명 · 키워드 · 개인정보 답: 1.3.3 값 그대로.
+- 스크린샷(2026-12-25 사용자 요청): 순서를 뒤집고 iPhone 상단 바(시간 · 배터리)를 지웠다. iPhone = 홈 → 책 → 질문 → 여백, iPad = 홈 → 서재 → 책 → 질문. 홈 두 장은 1.3.5에서 빠진 머리 글(날짜 · 「오늘」)을 지우고 그 높이 52pt만큼 올려 실제 화면(녹화 프레임과 줄 위치 대조)에 맞췄다.
+- 설명 · 키워드 · 개인정보 답: 1.3.3 값 그대로.
