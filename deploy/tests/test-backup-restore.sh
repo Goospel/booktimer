@@ -24,7 +24,7 @@ PW="backup-test-pw"
 FAILED=0
 
 WORK="$(mktemp -d)"
-cleanup() { docker rm -f "$C" >/dev/null 2>&1; rm -rf "$WORK"; }
+cleanup() { docker rm -fv "$C" >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT
 
 [ -f "$S" ] || { echo "FAIL: $S 없음 — 레포 루트에서 실행할 것"; exit 1; }
@@ -39,7 +39,7 @@ assert_line() {    # $1=label $2=haystack $3=정확히 일치할 한 줄
 }
 
 # ── 원본 MySQL: 운영 모양(booktimer 하나, 세션 표는 V2 그대로) ──
-docker rm -f "$C" >/dev/null 2>&1
+docker rm -fv "$C" >/dev/null 2>&1
 docker run -d --name "$C" -e MYSQL_ROOT_PASSWORD="$PW" "$IMG" >/dev/null || { echo "FAIL: $IMG 기동 실패"; exit 1; }
 # 초기화 중 임시 서버는 TCP를 안 연다 — TCP 접속이 되면 최종 서버다.
 for _ in $(seq 90); do

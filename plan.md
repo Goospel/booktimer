@@ -348,8 +348,8 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - [x] PR-F 앱 개발 빌드 fetch 실패 한 줄(REQ-640~647, 2026-12-11) — 새 `app/src/api/failLog.ts`가 `__DEV__`에서만 Metro에 LOG `[api] fail kind=<timeout|network|auth|http|parse> <방법> <경로 틀> status=<n|-> rid=<16hex|-> cause=<이름|->` 한 줄(운영 0줄 — 응답도 안 읽는다). 경로는 쿼리를 떼고 소문자 낱말이 아닌 마디를 `{id}`로 · 서버 문구 · 본문 · 토큰 · 예외 메시지 0 · 서버 오류 코드는 서버가 주지 않아 status만. `request()`의 실패 갈래 넷이 부르고(시간 초과는 우리 abort 신호로 가린다 — expo/fetch는 예외 이름으로 못 가린다), `NetworkError.cause`에 원 예외를 남긴다. CLAUDE.md Metro 판정이 `[api] fail` 줄도 센다.
     - [x] U-440 ~ U-445 — 4/6 충족 · ABANDON 2. U-444 전체 시험 847건 · tsc 0 · U-445 번호 충돌 0. 기기(2026-12-11 iPhone 개발 앱 + Metro): U-440 연결을 끊자 `[api] fail kind=network POST /api/app/auth/google status=- rid=- cause=Error` 한 줄(앱이 로그아웃 상태라 로그인 요청) · U-443 정상 주소로 되돌려 다시 로그인 → `[fonts] ok 4/4` 뒤 `[api] fail` 0줄(WARN 1줄은 expo-linking 스킴 여럿 경고 — 이 PR 무관). ABANDON U-441(요청 ID 줄 — 로그아웃 상태라 구글 토큰을 `/__f`로 보내야 해서 안 함 · 폰 fetch의 응답 헤더 읽기는 미검증, 시험이 형식만 잰다) · U-442(선택 — 시간 초과 줄, 같은 이유)
     - ⏸ 화면 · lib의 삼키는 catch 보강 — 왜 지금 안 하나: 서버 요청은 `request()` 한 길(`fetch(` 1곳)이라 삼키는 자리의 서버 실패도 이미 `[api]` 줄을 남긴다. 남는 사각은 ① 기기 API(SecureStore · AsyncStorage · 위젯 · 알림 · 권한 · 햅틱 · 받아쓰기) 실패 ② 응답을 받은 뒤 처리 중 예외(코드 결함)를 `.catch(() => undefined)`가 삼키는 자리 ③ 서버 밖 요청(구글 코드 교환 · 토큰 철회 — `lib/auth/google.ts`의 expo-auth-session이 전역 fetch로 직접 부른다 · 토큰을 쥔 자리라 줄을 두지 않는다). 재개 조건: 개발 앱에서 「아무 표시 없이 안 되는」 증상이 실제로 났는데 Metro에 `[api]` 줄이 없을 때 — 그 자리만 같은 꼴(고정 Kind · 예외 이름만)으로.
-    - ⏸ Metro 판정 잡음 — 개발 앱에서 구글 로그인 창을 열 때마다 ` WARN  Linking found multiple possible URI schemes … Using 'booktimer-dev'` 한 줄(2026-12-11 PR-F 기기 확인 U-443에서 봄 · `app/app.config.ts` `scheme`이 둘이고 개발 번들 스킴까지 셋 — expo-linking이 돌아올 주소를 만들 때 낸다 · 이 PR 무관). 왜 지금 안 하나: 기능 영향 없고 「`[fonts] ok 4/4` 뒤 WARN 0」 판정에서 로그인한 구간만 1줄로 잡힌다 — 보고에 「이 줄 · 무관」으로 적으면 된다. 재개 조건: 로그인을 끼운 기기 확인이 잦아져 매번 적는 게 번거로울 때 — 돌아올 주소를 만드는 자리에 스킴을 명시(`makeRedirectUri({ scheme })` 류 — 미확인)하거나 CLAUDE.md Metro 판정의 예상 줄로 적는다.
-  - **다음 세션 시작점(2026-12-11)**: 최소안(PR-A~E · W-1)과 별건 둘(favicon · Caddy 헤더)은 머지 · 배포 · 운영 확인(U-401 · U-403 · U-407 · U-408)까지 끝났다. 1차-b도 2026-12-11 전체안대로 끝났다(2026-12-13 — PR-I가 마지막). 남은 것은 배포 뒤 원장(U-404 · U-455는 2026-12-13 메인 세션 확인 ✅) U-402(PR-I — 2026-12-13 운영 확인 ✅: 요청 ID로 Caddy 줄 matched=1 · 위조 값 matched=0 · remote_ip 가림 1) · Caddy 오류 줄 가림의 U-465 ② · U-466은 2026-12-15 끝(아래 PR-I 밑 ✅ 줄) · 남은 것은 U-417(2026-12-22 이후 — PR-H 배포가 2026-12-13 00:43 KST에 끝났다 + 9일). 판단 근거는 U-407(재배포 뒤 14시간 20분 동안 실행 중 WARN · ERROR 0줄). 후속: 같은 SSM 계열 `prod-db-query.sh` · `prod-unlink-log.sh`에도 T-282 WSL 가드를 넣기 ✅(2026-12-11 — 두 시험은 로컬 수동, `.github/` 변경은 배포를 일으켜 CI 연결은 다음 서버 코드 PR에 두 줄로 얹는다)
+    - ⏸ Metro 판정 잡음 — 개발 앱이 실릴 때마다 ` WARN  Linking found multiple possible URI schemes … Using 'booktimer-dev'` 한 줄(2026-12-11 PR-F 기기 확인 U-443에서 처음 봄 · 2026-12-21 Metro 이벤트 로그로 13:51 · 15:41 두 실림 모두 실측 — 구글 로그인 창과 무관 · `app/app.config.ts` `scheme`이 둘이고 개발 번들 스킴까지 셋 · `_layout.tsx`의 `LogBox.ignoreLogs`는 기기 화면만 가리고 Metro엔 그대로 간다). 상태: CLAUDE.md Metro 판정의 예상 줄로 적었다(2026-12-21 로그 중계 PR). 재개 조건: 예상 줄을 없애고 싶을 때 — 돌아올 주소를 만드는 자리에 스킴을 명시(`makeRedirectUri({ scheme })` 류 — 미확인).
+  - **다음 세션 시작점(2026-12-11)**: 최소안(PR-A~E · W-1)과 별건 둘(favicon · Caddy 헤더)은 머지 · 배포 · 운영 확인(U-401 · U-403 · U-407 · U-408)까지 끝났다. 1차-b도 2026-12-11 전체안대로 끝났다(2026-12-13 — PR-I가 마지막). 남은 것은 배포 뒤 원장(U-404 · U-455는 2026-12-13 메인 세션 확인 ✅) U-402(PR-I — 2026-12-13 운영 확인 ✅: 요청 ID로 Caddy 줄 matched=1 · 위조 값 matched=0 · remote_ip 가림 1) · Caddy 오류 줄 가림의 U-465 ② · U-466은 2026-12-15 끝(아래 PR-I 밑 ✅ 줄) · U-417은 2026-12-22 끝(아래 PR-H 줄) — 배포 뒤 원장에 남은 것 없음. 판단 근거는 U-407(재배포 뒤 14시간 20분 동안 실행 중 WARN · ERROR 0줄). 후속: 같은 SSM 계열 `prod-db-query.sh` · `prod-unlink-log.sh`에도 T-282 WSL 가드를 넣기 ✅(2026-12-11 — 두 시험은 로컬 수동, `.github/` 변경은 배포를 일으켜 CI 연결은 다음 서버 코드 PR에 두 줄로 얹는다)
   - **1차-b 전체안(2026-12-11 사용자 「1차-b 다 진행해」 — 보관본 7일 · 처리방침 즉시 시행 · 조건 충족 시 묻지 않고 차례 머지 · 운영 로그 줄 내용은 사용자 확인 뒤)**: 설계 `claude-docs/plans/2026-12-11-logging-1b.md`(로컬 전용 — 옛 설계의 1차-b를 origin/main과 다시 대조 · 코드 · 개인정보 · 배포 적대적 검토 반영). REQ-616(토스 로그인 · 가입 · 연결 성공 줄)은 뺀다(사용자 결정) — 미니앱이 2027-01-09 종료되고 철수 PR-4b가 그 컨트롤러를 지운다. 순서: 코드는 K · G · J · H 나란히(gradle은 한 번에 하나), 머지는 K → J → H → G → I를 앞 PR의 Deploy가 끝난 뒤 하나씩(G는 처리방침 2절이 배포된 뒤, I는 H 위에서). 처리방침(2절 · 5절)은 PR-H 하나만 고친다.
     - 아래 PR 줄은 그 PR만 고친다 — 결과는 자기 줄 끝이나 자기 줄과 그 아래 칸막이 줄 사이에. 칸막이 줄(`- 설계 §…`)과 이 두 줄은 고치지 않는다(나란한 PR의 plan.md 충돌막이). 마지막으로 머지되는 PR이 이 절 머리(🔜 → ✅)와 바로 위 「다음 세션 시작점」의 「진행한다(아래)」 → 「끝났다(<날짜>)」를 고친다.
   - [x] PR-K 로그 위생 래칫(REQ-609) — 로그 문장이 예외 메시지 · 응답 본문을 통째로 싣는 꼴이 파일별 기준보다 늘면 시험이 실패한다(`LogHygieneGuardTest`, 음성 판정 전용) · 쓰기 AI 어댑터의 `e.toString()` 한 줄을 클래스 이름으로(#1437과 같은 이유) — 2026-12-12 완료: 기준 23파일 35문장(origin/main 6152ef30에서 잰 36에서 `ClaudeWritingAssistant` 응답 없음 갈래 1줄을 뺀 값 · 그 파일 4 → 3) · 남은 `e.toString()` 줄은 늘지만 않게 막는다(줄이기는 별건) · **U-450 충족**(2026-12-12 · EVIDENCE: `GlobalExceptionHandler.handleStatusException`에 `log.debug("u450 {}", ex.getMessage());`를 커밋 없이 넣자 `LogHygieneGuardTest` 2건 중 1건 실패 · 메시지 `com/booktimer/web/GlobalExceptionHandler.java 2 → 3` · 되돌린 뒤 `git diff --stat` 빈 것 · 다시 돌려 `BUILD SUCCESSFUL` 2건 0실패)
@@ -358,13 +358,20 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     - 설계 §5.2 · reviewer 필수(비밀번호 확인 탈퇴 경로) · 머지는 H 배포 뒤 · 원장 U-451
   - [x] PR-J 메일 스레드 요청 ID · 로컬 4xx 상태 줄(REQ-613 · 614) — `email-` 스레드 줄에 `[요청ID]`(MDC는 requestId 한 키만 잇는다), 로컬 bootRun만 4xx DEBUG 줄 → ✅ 2026-12-12 PR 올림 · 원장 2/2(로컬 bootRun 8081): U-409 비밀번호 재설정 POST의 `X-Request-Id`로 grep → `[email-1] [<그 ID>] … [email:logging] 발송 생략` 1줄 · U-452 `/css/__req614__.css` 404 → `DEBUG … http 404 GET /css/__req614__.css` 1줄(게이트 WARN 1줄 = 일부러 없는 파일을 부른 `NoResourceFoundException`) · 설계 §5.3의 「데코레이터는 `initialize()` 앞이어야」는 Spring 7에서 틀렸다(execute 때마다 필드를 읽는다 — 바이트코드 · 돌연변이 생존으로 확인, 주석만 고침)
     - 설계 §5.3 · §16 · 리뷰 선택 · 원장 U-409 · U-452
-  - [x] PR-H 배포 때 앱 로그 보관(7일) · `prod-log.sh --archive` · 처리방침 2절 · 5절 · CI 시험 셋(REQ-617~619 · 650 · 651) — ✅ 2026-12-12 PR 올림(구현 · 시험 bluegreen 44 · backup 21 · prod-log 27 checks · PrivacyControllerTest 33 초록, 13절 개정 줄 2026-12-12 즉시). 원장: U-454 충족(사용자 2026-12-11 「즉시 시행 (추천)」 — 최종 문구는 메인 세션이 머지 전에 보인다) · U-454b 충족(최종 문구(§16) 사용자에게 보임 — 2026-12-12 메인 세션이 2절 · 5절 최종 문구 전문을 대화에 보였고, 사용자가 고른 머지 방식 「조건 충족 시 자동」이 「H는 처리방침 최종 문구를 보여 드린 뒤에 머지」를 포함) · U-453은 PR CI 실행으로 · U-404 · U-455 · U-417은 배포 뒤 메인 세션
+  - [x] PR-H 배포 때 앱 로그 보관(7일) · `prod-log.sh --archive` · 처리방침 2절 · 5절 · CI 시험 셋(REQ-617~619 · 650 · 651) — ✅ 2026-12-12 PR 올림(구현 · 시험 bluegreen 44 · backup 21 · prod-log 27 checks · PrivacyControllerTest 33 초록, 13절 개정 줄 2026-12-12 즉시). 원장: U-454 충족(사용자 2026-12-11 「즉시 시행 (추천)」 — 최종 문구는 메인 세션이 머지 전에 보인다) · U-454b 충족(최종 문구(§16) 사용자에게 보임 — 2026-12-12 메인 세션이 2절 · 5절 최종 문구 전문을 대화에 보였고, 사용자가 고른 머지 방식 「조건 충족 시 자동」이 「H는 처리방침 최종 문구를 보여 드린 뒤에 머지」를 포함) · U-453은 PR CI 실행으로 · U-404 · U-455는 배포 뒤 메인 세션 확인 ✅(2026-12-13) · U-417 ✅ 2026-12-22 13:42 KST: 보관본 목록에 12-15 2건 · 12-21 2건만 남음 — 12-14 2건(`20261214T052159Z` · `20261214T074458Z`, 배포 로그에 「로그 보관」 줄 있음)은 마지막 배포(12-21 03:18Z) 때 아직 7일 전이라 매일 cron(18:00Z)의 정리만이 지울 수 있었다
     - 설계 §5.4 · §6 · §16 · reviewer 필수(±150줄 · 배포 · 백업) · 처리방침 최종 문구는 머지 전 사용자에게 보인다 · 원장 U-404 · U-417 · U-453 · U-454 · U-455
   - [x] PR-I Caddy 위조 요청 ID 지움 · `prod-log.sh --caddy`(REQ-621 · 622) — H 다음 → ✅ 2026-12-13 PR 올림: Caddyfile이 클라이언트가 보낸 `X-Request-Id`를 접근 줄에서 지운다(응답 헤더의 우리 요청 ID는 남는다) · `prod-log.sh --caddy`(`--grep` 필수 · 원격에서 IP · UA · 프록시 헤더 값을 `-`로 · 4000자 자름 · docker 실패는 exit 1 · 줄 내용은 사용자 확인 뒤). 시험 Red→Green: test-caddy-log 13 checks(T5 위조 값 Red → 초록, T4 양성 대조) · test-prod-log 34 checks(REQ-622 네 사례 Red → 초록 · 리뷰 반영 세 사례 더함 — 쿼리 토큰 가림은 Red → 초록) · 돌연변이 17개 모두 사살(첫 회 13개 중 생존 1 = docker 표준오류를 `$T`로 보내는 줄은 리뷰 반영으로 가짜 docker가 성공 때도 표준오류를 내게 해 사살 · 리뷰 반영 새 돌연변이 4개(CUT 500 · 2000 · X-Real-Ip · Forwarded 가림 · 쿼리 토큰 가림) 사살 — 회차마다 34 checks). 원장 U-402는 배포 뒤 메인 세션
     - ✅ Caddy 오류 줄(`http.log.error.log0`) · 응답 중단 줄(`http.handlers.reverse_proxy`)도 쿼리 `token` · `code` · `state` · `Referer` · 위조 `X-Request-Id`를 가린다(REQ-660 · 661) — 2026-12-13 PR 올림: 가림 칸을 스니펫 `(redact_request)` 하나로 모아 site 접근 줄과 전역 `log default`가 함께 쓴다 · `test-caddy-log.sh` 502 · 응답 중단 사례(29 checks · 고치기 전 Caddyfile로 8 FAIL) · 설계 `claude-docs/plans/2026-12-13-caddy-error-log-redact.md` · 배포 뒤 원장 — 2026-12-13 머지 · 배포 12:16 KST: U-464 ✅(배포 로그 검증 · reload 2줄 · 실패 0 · 운영 Caddy `stopped previous server` matched=1 · `config is unchanged` 0) · U-465 ① 머지 직전 B=1(T=1 — 양성 대조 섬), ② 2026-12-14 13:25 KST 24h: A=0 · T=0 — 그 사이 오류 줄이 하나도 없어 음성 판정 전용 · U-466 ✅ 2026-12-15 13:14 KST: caddy `oldest=`2026-12-13T08:48Z(배포 03:16Z 뒤 — 디스크 줄 전부 배포 뒤) · 168h 전체 54.9k줄에서 A=0(머지 전 B=1이던 옛 줄 소멸) · T=0 · 요청 쪽 `X-Request-Id` 0 · `Referer` 0 · 응답 쪽 `X-Request-Id` 2,092줄(앱이 붙인 값 — 남기는 것). 오류 줄 가림 자체는 운영 오류 줄이 생기기 전까지 배포 전 실 Caddy 하니스(새는 값 0)가 근거
     - 설계 §5.5 · §16 · 리뷰 선택 · 원장 U-402
   - [x] 별건: `/favicon.ico`가 로컬 · 운영 모두 404 — SSR 페이지에 아이콘 선언이 없어 브라우저 첫 방문마다 서버 WARN(`NoResourceFoundException`)이 찍힌다(PR-A U-410 실측 2026-12-09 — 로그 게이트가 처음 잡은 줄) → 2026-12-09 `static/favicon.ico`(기존 웹 아이콘 `icons/icon-192.png`를 16 · 32 · 48px ICO로)를 루트에 둬 모든 페이지를 덮음 · `PwaStaticAccessTest`가 미인증 200 · `image/*`를 잠근다
   - [x] 별건: Caddy가 클라이언트의 `X-Forwarded-Prefix` · `-Port` · `-Ssl`을 그대로 앱에 넘긴다(2026-12-10 실측) — `ForwardedHeaderFilter`가 Prefix를 contextPath로 삼아, 요청 ID 상태 줄을 `/actuator`로 숨기거나 경로를 위조할 수 있었다(PR-D 리뷰 1회차). 앱 쪽 방어는 PR-D, 프록시 쪽은 Caddyfile `header_up -X-Forwarded-Prefix · -Port · -Ssl` + `deploy/tests/test-caddy-forwarded.sh` 단언 셋(Red → Green)
+
+- **🔜 개발 빌드 로그 중계 — 백그라운드를 다녀와도 Metro 판정 줄이 온다 (설계 2026-12-21 · 기기 확인 끝 12-22)**: 발단 = PiP 기기 확인 중 앱이 백그라운드(홈 · 다른 앱 · PiP)를 한 번 다녀오면 Metro에 앱 줄이 더 오지 않았다 — JS는 돌았다(Metro 이벤트 로그 `client_log`가 실림 순간 4줄 뒤 0건 · 같은 구간 요청은 서버에 남음). 원인: RN 개발 빌드는 console 줄을 RN 자체 HMR 소켓 하나로 보내는데, 그 소켓은 끊기면 다시 붙지 않고 닫힌 뒤 줄을 조용히 버린다(metro-runtime `HMRClient`).
+  설계 `claude-docs/plans/2026-12-21-dev-log-background.md`(로컬 전용). 안 A: 개발 빌드에서만 앱이 Metro `/hot`에 소켓을 하나 더 열고(`app/src/lib/devLogRelay.ts` · `devLogBoot.ts` · `_layout.tsx` 첫 줄), 줄마다 실림 안 번호 `#n`을 끝 칸에 달며, Metro가 heartbeat 원문을 되돌려 주는 것으로 받았음을 확인하고, 진전이 없으면 다시 열어 확인 안 된 줄부터 다시 보낸다. 앞으로 올 때마다 꼬리 표지 `[devlog] active`. 서버 코드 0 · 운영 번들 0(`__DEV__` 접힘) · 앱 지문 그대로(새 EAS 빌드 불필요). CLAUDE.md 「Metro 로그 판정」을 번호 연속 · 꼬리 표지 · 다시 실림 판정 불가 · 예상 줄 둘로 바꿨다.
+  - [x] 단위 · 정적 시험 20개(중계 REQ-01~12 — 상태 기계 14 · 설치 3 · 가드 3: boot만 `__DEV__` 안 · 루트 레이아웃 첫 import · RN · Metro · Expo CLI 모양 여섯 군데)
+  - [x] 원장 U-624~U-629 6/6 — U-628 · U-629: 2026-12-22 13:04~13:07 KST 아이폰(1.3.5 개발 빌드 · PiP 판 + 중계 파일 · 8082 Metro) — `[api] base … #1` · `[fonts] ok 4/4 #2`부터 #64까지 빈 번호 0 · 같은 번호 두 번 0 · 다시 실림 0, 백그라운드 4회 왕복(최장 78초 · YES24 위)에 `[devlog] active` 4줄(#12 · #25 · #43 · #60). PiP 창이 앱을 깨워 둔 왕복이라 완전히 잠든 뒤의 재연결은 단위 시험까지만
+  - [ ] 머지 뒤(각 세션 몫): PiP · 공부 필기 워크트리가 main을 병합하고 각자 원장의 「Metro 판정」 줄을 설계 §8.2 · §8.3대로 바꾼 뒤 Metro 줄로 판정한 몫만 다시 잰다
+  - ⏸ RN이 레거시 로그 전달을 걷어 낼 예정(`TODO(T214991636)`) — 왜 지금 안 하나: 지금 판에선 돈다. 재개 조건: 업그레이드로 중계 REQ-12 시험이 깨질 때(가장 가까운 것: dependabot `@expo/cli` 58.1.22) — 전송만 HTTP · CDP로 바꾸고 번호 · 꼬리 표지 · 판정 문구는 그대로
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
   이미 다 팔렸다 — 평시 `mysql 450 + app 550 + caddy 30 + OS 200 = 1.23GB`, **배포 순간 app이 2개가 되어
@@ -383,6 +390,19 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
     Prometheus·Grafana를 붙여 부하를 걸며 꺾이는 지점을 보는 것이, 트래픽 없는 운영의 평평한 그래프보다 배움이 크다.
   - ⚠️ 곁가지: 그 k6 스크립트의 주석이 **ECS 오토스케일링(태스크 2→3→4) 검증**을 목적으로 적고 있는데
     지금 운영은 EC2 1대 + docker compose다 — 전제가 낡았다(별건으로 정리 대상).
+
+### 서버 의존성 보안 알림 — Gradle 그래프를 GitHub에 제출 (완료 ✅ 2026-12-22)
+
+- **왜**: GitHub은 `build.gradle`을 스스로 못 읽는다 — 2026-12-22까지 의존성 그래프에 서버 패키지가 0개라, 서버 쪽 보안 알림은 「0건」이 아니라 「볼 수 없음」이었다.
+- ✅ `dependency-submission.yml` — Gradle 파일이 바뀐 main push에서만 전이까지 제출 · PR 검사와 배포에 무관 · ✅ `dependabot.yml` 머리 주석에 확인 명령.
+- [x] U-633 main 그래프에 서버 패키지가 있다 — 0 → 226(2026-12-22 첫 제출), Boot 4.1.4 머지 뒤 저절로 다시 제출돼 225.
+- [x] U-634 서버 알림이 실제로 뜬다 — 2026-12-22 15:41 첫 알림 1건(중간 · 빌드 도구 `commons-lang3`, 운영 서버에는 안 실린다). 첫 제출 뒤 18분간은 0건이었고(까닭 모름) 두 번째 제출 직후 떴다. 운영에 실리는 라이브러리의 알림은 아직 본 적이 없다 — 비교 API에서 대조되는 것까지만 확인했고, 그 전에 Boot 4.1.4로 닫혔다.
+- [x] U-635 Gradle과 무관한 머지 뒤에도 수가 그대로다 — 문서만 바꾼 #1539 머지 뒤 225 그대로(2026-12-22, 머지 1건으로 잼).
+- **고르지 않은 방법**: GitHub 웹의 「자동 의존성 제출」 설정은 운영용(runtime)과 시험 · 빌드 도구(development)를 못 가르고 레포에 흔적이 없다 · `gradle.lockfile`은 의존성 그래프가 읽지 않는다.
+- **고장이 아닌 것**: 전이 의존성 알림에는 보안 PR이 안 열리고 `Dependabot Updates` 런이 `security_update_dependency_not_found`로 빨갛게 남는다. 열린 알림 #85(`commons-lang3`)는 빌드 도구뿐이라 급하지 않다.
+- ⚠️ 한계: GitHub 권고 DB에 없는 Spring 공식 보안 공지는 알림으로 오지 않는다(2026-12-22 실례 1건) — Spring 공지는 따로 본다.
+- ✅ 후속(별건): 드러난 서버 알림 처리 — Spring Boot 4.1.4로 올림(2026-12-22, 아래 「🧹 기술 부채」의 「Spring Boot 4.1.1 → 4.1.4」).
+- ⏸ 후속(npm 쪽 알림): 2026-12-22 심각 3건 · `node-forge`를 닫았다(#1433 · #1431 · #1526 · #1435, 49 → 20건). 남은 「높음」 4건은 모두 `app/package-lock.json`이다 — `ws` 2(#1432는 8.x만 올려 7.x 1건이 남는다) · `zod` 1(#1414 — `@expo/cli`가 함께 오른다) · `plist` 1(PR 없음). 왜 지금 안 하나: PR 하나로 깔끔히 안 끝나고, 우리 코드에 실제로 닿는지는 아직 안 봤다. 재개: 먼저 실제로 닿는지 보고, `zod`는 `@expo/cli`가 로그 중계(위 `TODO(T214991636)` 줄)를 깨지 않는지와 함께 본다. 앱 쪽 PR은 CI의 `fingerprint ok`가 잠금값과 같으면 새 빌드가 필요 없다.
 
 ### 🧪 기기 확인용 시험 환경 — 개발 앱은 PC 시험 서버로 (구현 ✅ 2026-12-14 · 기기 확인 · 머지 대기)
 
@@ -583,7 +603,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 > ⏸ **보류(2026-12-21 사용자 결정)** — 원문: 「생각해보니까 지금 기능이 너무 계획에 비해서 구현이 안 된 것 같아서 이 수익화 빌드 작업이 너무 성급하다」. 「버리지 말라」(= 삭제하지 말라)는 뜻대로, 지우지 않고 main에서 뺀다 — 아래 절 내용과 원장 U-544~U-559는 그대로 두고 함께 보류한다(ABANDON이 아니다).
 > - **main에서 빼기**(PR마다 자기 칸만 체크):
 >   - [x] 약관 · 처리방침 공지 거두기 — PR-L(이 칸 · 2026-12-21)
->   - [ ] 서버 모임 S1 되돌리기(V112 · 표 · 엔티티 · 탈퇴 정리는 남김) — PR-S
+>   - [x] 서버 모임 S1 되돌리기(V112 · 표 · 엔티티 · 탈퇴 정리는 남김) — PR-S(이 칸 · 2026-12-21)
 >   - [x] 앱 T1~T3 되돌리기(1.3.4로 · ⌥P 수정도 함께 · OTA 게시 · 빌드 없음) — PR-A(이 칸 · 2026-12-21)
 > - **보관 위치**: main 이력의 원래 5커밋(`af39dd39` #1516 · `2a3bcf01` #1514 · `24768224` #1515 · `4a881f14` #1517 · `66610f2b` #1518 — revert는 되돌리는 커밋을 얹을 뿐 원 커밋은 남는다) + 로컬 브랜치 `archive/monetization-1.4.0`(`dd0dc44f` — 설계 md 2개 · 공개 레포라 원격에 올리지 않는다 · 지우지 않는다).
 > - **재개 때 할 일**:
@@ -592,7 +612,8 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 >   - 서버는 PR-S 커밋을 되돌리면 남겨 둔 V112 위에 그대로 다시 올라간다(새 마이그레이션 불필요).
 >   - 원장 U-544~U-559는 다시 채운다(되돌림 사이에 바뀐 값이 있을 수 있다).
 > - **미검증 가정 원장 — 되돌림**:
->   - [ ] **U-560** 운영 모임 데이터 0(PR-S 머지 조건). CHECK: `SELECT (SELECT COUNT(*) FROM circle), (SELECT COUNT(*) FROM circle_member), (SELECT COUNT(*) FROM blog_post WHERE circle_id IS NOT NULL), (SELECT COUNT(*) FROM users)`를 스크래치 파일에 써서 `bash .claude/scripts/prod-db-query.sh <파일>`(사용자 허락 뒤 · 읽기 전용). EXPECT: `0 0 0 N`(N ≥ 1 — 진짜 운영 DB를 읽었다는 대조값). EVIDENCE: pending
+>   - [x] **U-560** 운영 모임 데이터 0(PR-S 머지 조건). CHECK: `SELECT (SELECT COUNT(*) FROM circle), (SELECT COUNT(*) FROM circle_member), (SELECT COUNT(*) FROM blog_post WHERE circle_id IS NOT NULL), (SELECT COUNT(*) FROM users)`를 스크래치 파일에 써서 `bash .claude/scripts/prod-db-query.sh <파일>`(사용자 허락 뒤 · 읽기 전용). EXPECT: `0 0 0 N`(N ≥ 1 — 진짜 운영 DB를 읽었다는 대조값). EVIDENCE: 2026-12-21 사용자 승인 뒤 `prod-db-query.sh`(CommandId 43e2a23d-8935-4d39-9a1c-21cd99a8e0e6) — `circles 0 · members 0 · circle_posts 0 · users 52`
+>   - [x] **U-562** PR-S 배포 뒤 서버 상태(머지 뒤 확인). CHECK: `bash .claude/scripts/prod-log.sh --since 20m --grep 'Started BooktimerApplication' --tail 0`(양성 대조)과 `--grep 'ERROR|Caused by:' --tail 0`. EXPECT: 앞의 matched ≥ 1 · 뒤는 `END matched=0`. EVIDENCE: PR-S #1528 머지 5ef572cb(머지 직전 U-560 재조회 `0 0 0 52`) · deploy run 50719681699 success 2026-12-21T03:18:56Z · 배포 뒤 `Started BooktimerApplication` matched=1 · `ERROR|Caused by:` `END matched=0` · `/actuator/health` 200
 >   - [x] **U-561** 약관 되돌림이 12-23 00:00 KST 전에 운영에 반영됨. CHECK: `gh run list --workflow deploy.yml -L 3 --json headSha,conclusion,updatedAt` · `curl -s https://booktimer.app/terms`와 `/privacy`에서 `grep -c '참가권'`(머지 전 값 ≥ 1을 양성 대조로 함께 적는다) · 철회 줄 고유 문구 `grep -c '시행 전에 거둠'` · 약관 `grep -c '제13조 (문의)'`. EXPECT: PR-L 머지 커밋이 `success`이고 `updatedAt` < `2026-12-22T15:00:00Z` · `참가권` 0 · `시행 전에 거둠` 1 · `제13조 (문의)` 1. EVIDENCE: deploy run 50704862694(head e66f4e77) success · updatedAt 2026-12-21T01:09:07Z · 운영 `curl` 머지 전→후: 약관 참가권 4→0 · 처리방침 참가권 8→0 · 「시행 전에 거둠」 0→1(두 문서) · 약관 「제13조 (문의)」 0→1
 >   - [x] **U-563** 앱 되돌림 결과가 1.3.4 출시판과 같다(PR-A 머지 조건). CHECK: 되돌림 브랜치에서 `git diff 24768224^ HEAD -- app | wc -l` · CI 지문 단계 로그. EXPECT: `0` · `fingerprint ok 365b1d3c5752`. EVIDENCE: `0`(main 들인 뒤 다시 잼) · CI 런 50655733418(head 945470fb) 「Verify app fingerprint lock」 `fingerprint ok 365b1d3c5752` · 「Run app tests」 892 passed
 >   - [ ] **U-564** T1 때 빌드한 1.4.0 개발 클라이언트가 되돌린 JS를 연다(머지 조건 아님 — 승인된 계획 · 다음 기기 확인 몫). CHECK: 다음 기기 확인 때 앱을 완전히 닫고 다시 연 뒤 Metro 탭. EXPECT: `[api] base http://<IP>:8080` 다음 `[fonts] ok 4/4` · 그 뒤 ERROR · WARN 0줄. EVIDENCE: pending — 되돌린 JS는 store-kit · expo-store-review를 부르지 않으므로 문제없을 것으로 추정
@@ -815,7 +836,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 ### 👥 앱 안 모임 — 기수제 글쓰기 모임 (설계 승인 · 구현 승인 2026-12-15 · 사용자 「네, 구현해」 · ⏸ 보류 2026-12-21)
 > ⏸ **보류(2026-12-21 사용자 결정 — 1.4.0과 함께, 원문 · main에서 빼기 칸 · 보관 위치 · 재개 때 할 일은 위 「💰 1.4.0」 절 머리)**. 약관 · 처리방침의 모임 조항은 PR-L이 시행 전에 거뒀다. S1 서버는 PR-S가 되돌리되 V112 · 빈 표 · 엔티티 4개 · 탈퇴 정리는 남긴다(V112는 운영에 적용됐다 — 파일을 지우거나 고치면 다음 배포가 막힌다). 아래 줄은 지우지 않는다.
 > 첫 앱 범위의 「소셜 전부 뺌」에 대한 예외 — 모임은 앱 안에서 한다(2026-12-15 사용자 결정: 앱 밖에서 하면 앱을 안 쓰는 경험만 쌓인다). 설계 = `claude-docs/plans/2026-12-15-in-app-moim.md`(gitignore — 메인 체크아웃엔 없고 설계를 쓴 세션 워크트리 `.claude/worktrees/sleepy-wozniak-213a8c/`에만 있다).
-- ✅ **S1 서버 — 모임 표 · 모임 글 보이기 판정 · 관리자 화면** (V112 `circle` · `circle_member` · `blog_post.circle_id`). 모임 글은 회원끼리만 보이고(공개 목록 · 인용 · 걸기 · 붙이기에서 빠진다) · 샌드박스 회원(심사 · TestFlight)은 자기 글과 진행자 글만 본다 · 진행자는 차단을 보지 않는다(REQ-28). 관리자가 사용자 번호(#id)로 만들기 · 넣기 · 빼기. reviewer 리뷰(밝은선: Flyway · ±150줄) 지적 반영.
+- ✅ **S1 서버 — 모임 표 · 모임 글 보이기 판정 · 관리자 화면** (V112 `circle` · `circle_member` · `blog_post.circle_id`). 모임 글은 회원끼리만 보이고(공개 목록 · 인용 · 걸기 · 붙이기에서 빠진다) · 샌드박스 회원(심사 · TestFlight)은 자기 글과 진행자 글만 본다 · 진행자는 차단을 보지 않는다(REQ-28). 관리자가 사용자 번호(#id)로 만들기 · 넣기 · 빼기. reviewer 리뷰(밝은선: Flyway · ±150줄) 지적 반영. ↩ 되돌림(2026-12-21 · 표 · V112 · 엔티티 · 탈퇴 정리는 남김)
 - [ ] S2 서버 — 참가권(IAP) 결제 검증 · 서버 알림
 - [ ] S3 서버 — 초대 코드
 - [ ] 앱 — 홈 「모임」 칸 · 방 · 참가(새 탭 없음 — 설계 결정 12)
@@ -4740,6 +4761,46 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 
 ## 🧹 기술 부채 / 후속 정리
 
+### ✅ 세션 종료 때 Docker 정리가 실제로 돈다 — 볼륨까지 (2026-12-23)
+- ✅ 종료 훅이 Git Bash를 전체 경로로 부른다 — 그전에는 `bash`가 WSL로 열려 조용히 실패했다(guards.md T-282 2회차)
+- ✅ `docker-cleanup.sh`가 `rm -v` · `rm -fv` — 이름 없는 볼륨(DB 하나에 약 0.2GB)도 함께 지운다
+- ✅ 기본 모드는 작업 폴더가 사라진 것만 지운다 — 열린 작업의 꺼진 DB는 남긴다
+- ✅ 짝 PR(`fix/backup-test-volumes`): `deploy/tests/test-backup-restore.sh`도 `rm -fv`. `deploy/` 아래라 머지가 운영 배포를 일으켜, 다음 서버 배포 때 함께 머지한다
+- ✅ 실제 세션 종료로 확인(2026-12-24, 메인 체크아웃에서 헤드리스 세션 1회) — 작업 폴더가 없는 시험용 컨테이너만 볼륨까지 지워지고, 폴더가 있는 것과 실행 중인 DB는 남았다
+
+### ⏸ 열린 의존성 경고 정리 — 21건 · 13묶음 (2026-12-23 조회)
+- **왜 지금 안 하나**: 2026-12-23에는 목록만 올리기로 했다 — 실제로 올리는 일은 따로 정한다. 재개: 사용자가 착수를 정할 때. 그 사이 목록이 바뀌므로 시작 전에 다시 조회한다 — `gh api "repos/Goospel/booktimer/dependabot/alerts?state=open&per_page=100"`
+- **이미 열린 PR이 있는 것 — 6묶음 · 9건** (PR의 잠금 파일로 대조)
+
+| 무엇을 → 어느 버전 | 매니페스트 (npm) | 건수 | 열린 PR | 올릴 때 볼 것 |
+|---|---|---|---|---|
+| `semver` 6.3.1 → 6.3.2 · 7.8.5 → 7.8.6 | `app/package-lock.json` | 2 | #1527 | 주 버전 그대로 |
+| `terser` 5.51.2 → 5.51.3 이상 | `app/package-lock.json` | 1 | #1434 (5.51.4) | 주 버전 그대로 |
+| `ws` 7.5.13 → 7.5.14 · 8.22.0 → 8.23.0 이상 | `app/package-lock.json` | 2 | #1432 (7.5.14 · 8.23.1) | 주 버전 그대로. #1414도 일부를 올리지만 8.22.0이 한 벌 남는다 |
+| `zod` 3.25.76 → 4.6.6 이상 | `app/package-lock.json` | 1 | #1414 | 주 버전 3 → 4지만, #1414는 `@expo/cli`를 58.1.22로 올려 `zod`를 잠금 파일에서 없앤다. CI 빨강 — `app-config.test.ts` REQ-168(핵심 네이티브 패키지는 한 벌씩). 위쪽 ⏸ 「RN이 레거시 로그 전달을 걷어 낼 예정」의 재개 조건도 이 버전이다 |
+| `@vitest/mocker` 4.1.11 → 4.1.12 | `frontend/package-lock.json` | 2 | #1330 · #1534 | 주 버전 그대로. #1534는 14개를 함께 올리는 묶음이고 CI 빨강 — 섬 번들을 다시 만들어 커밋해야 한다. 경고만 닫으려면 #1330 |
+| `brace-expansion` 5.0.9 → 5.0.12 | `frontend/package-lock.json` | 1 | #1280 | 주 버전 그대로 |
+
+- **열린 PR이 없는 것 — 7묶음 · 12건** (모두 간접 의존성. 2026-12-23 최신판 기준으로 상위 패키지가 옛 범위를 요구해, 상위의 새 판을 기다리거나 버전을 덮어써야 한다)
+
+| 무엇을 → 어느 버전 | 매니페스트 | 건수 | 올릴 때 볼 것 |
+|---|---|---|---|
+| `css-what` 6.2.2 → 8.1.0 | `app/package-lock.json` (npm) | 3 | 주 버전 6 → 8. 상위 `css-select` ^5.1.0은 `react-native-svg` 최신판(15.16.2)도 그대로다 |
+| `glob` 10.5.0 · 13.0.6 → 14.0.6 | `app/package-lock.json` (npm) | 2 | 주 버전이 바뀐다. 13.0.7로는 한 건이 남는다. `minimatch`와 함께 올린다 |
+| `minimatch` 9.0.9 · 10.2.6 → 11.0.8 | `app/package-lock.json` (npm) | 2 | 주 버전이 바뀐다. 11.0.1로는 한 건이 남는다 |
+| `plist` 3.1.1 → 5.0.1 | `app/package-lock.json` (npm) | 1 | 주 버전 3 → 5. 상위 `simple-plist` 최신판(1.3.1)이 ^3.0.5를 요구한다 — 덮어쓰면 iOS 프로젝트 생성을 다시 확인 |
+| `glob` 13.0.6 → 14.0.6 | `frontend/package-lock.json` (npm) | 1 | 주 버전 13 → 14. 상위 `js-beautify` 최신판(2.0.3)이 ^13.0.6을 요구한다 |
+| `minimatch` 10.2.6 → 11.0.8 | `frontend/package-lock.json` (npm) | 2 | 주 버전 10 → 11. 11.0.1로는 한 건이 남는다. 상위는 `glob` · `editorconfig` |
+| `commons-lang3` 3.16.0 → 3.18.0 | `settings.gradle` (Gradle) | 1 | 주 버전 그대로. Spring Boot Gradle 플러그인이 `commons-compress` 1.27.1을 거쳐 끌어온다 — Boot 4.2.1도 같은 버전이라 Boot를 올려도 닫히지 않는다 |
+
+- **경고와 짝이 없는 dependabot PR**: #1538(Spring Boot 4.2.1 · Gradle 9.9.4) — 바로 아래 「Boot 4.2」 ⏸에서 정한다
+- **순서 제안**: ① 주 버전이 그대로고 CI가 초록인 #1527 · #1434 · #1432 · #1330 · #1280 → ② #1414 → ③ PR이 없는 것. 여덟 PR 모두 main보다 뒤처져 있어 머지 전에 최신화하고 CI를 다시 본다. `app/` 쪽은 CI의 앱 지문 검사도 보고, 열린 #1525도 `app/package-lock.json`을 바꾸니 순서를 맞춘다. `frontend/` · Gradle 쪽은 머지가 곧 운영 배포다
+
+### ✅ Spring Boot 4.1.1 → 4.1.4 — 서버 의존성 보안 패치 반영 (2026-12-22)
+- ✅ `build.gradle` 한 줄 — Tomcat 11.0.30 · Jackson 2.21.9 / 3.1.9 · Spring Framework 7.0.12 · Spring Security 7.1.4 · MySQL 드라이버 26.10.0이 BOM으로 따라온다. 해석된 런타임 라이브러리 155개에 GitHub 권고 0건
+- ✅ 운영과 같은 MySQL 8.4에서 4.1.1과 4.1.4를 함께 띄워 확인 — 로그인 세션이 양방향으로 이어지고(배포 중 겹침 · 되돌리기), 화면 · API 46개 주소의 응답 코드가 같다
+- ⏸ Boot 4.2 — **왜 지금 안 하나**: Spring Framework 7.1 · Security 7.2 · Flyway 12.11로 넓게 바뀌어 보안 패치와 섞지 않는다. 올릴 때는 4.2.1 이상으로(4.2.0은 보안 패치가 덜 들어 있다)
+
 ### ✅ 프로젝트 훅 거름망 — 셸 호출마다 PowerShell 9개 → 커밋·푸시·리베이스 때만 (2026-12-20, 전역 설계 `~/.claude/docs/2026-12-17-slim-guards-design.md` PR-7)
 - ✅ 훅 8개에 하네스 `if` 거름망 — `*commit*` 5개 · `*push*` 2개 · rebase 훅은 `*rebase*`·`*pull*`. 도구마다 한 항목씩(`-Via bash*`·`-Via ps*` 꼬리 — 같은 명령 중복 제거 대비)
 - ✅ 시험 `.claude/hooks/tests/test-project-hook-filters.sh`(REQ-25) — 훅 시험 10개를 다시 돌려 차단(exit 2) 입력을 전부 모아 settings 거름망에 넣는다(Bash 대소문자 구분 · PowerShell 무시 — 프로브 CLI 2.1.314)
@@ -4753,6 +4814,12 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - ✅ CLAUDE.md 「🧯 트러블슈팅 활용」 · 허브 머리글·「규칙」 · 트래커 머리글을 guards.md · archive/ 검색 · `ls-tree -r` 번호 명령으로
 - ⏸ 「(경로 없음)」·「(후보 없음)」·「없음·문서」 행 판정 — **왜 지금 안 하나**: 행을 지우거나 고치는 기준은 `/hookify` 회고의 「지우는 기준」이다. 재개: 다음 `/hookify` 회고
 - **다음 세션 시작점**: 이 절은 완료 — 이어서 할 일 없음.
+
+### ✅ 앱 기기 확인 절차를 CLAUDE.md에서 스킬로 (2026-12-23)
+- ✅ 루트 `CLAUDE.md` 28,741자 → 25,445자 — 시험 서버 켜는 순서 · 로컬 DB 조회 · Metro·서버 로그 판정 15줄을 글자 그대로 `.claude/skills/app-device-check/SKILL.md`로 옮기고, 코드에서 바로 아는 3줄(기본 빌드 명령 · 테스트 H2 · toolchain)을 지웠다. `app/CLAUDE.md`가 아니라 스킬인 이유 = 기기 확인은 `app/` 파일을 읽지 않고도 시작한다
+- ✅ 루트에 남긴 것: Metro 명령(`metro-qr` 스킬이 여기서 읽는다) · 하지 말 것(키 값 읽기 · 로컬 데이터 손 삭제 · 남의 QR·링크 · 개발 앱 공유) · 「기기 확인 전에 스킬을 연다」 포인터
+- ✅ 새 세션 발동 확인(`claude -p` 3회): 기기 확인 · Metro 요청 2건은 스킬을 열었고, 웹 화면 확인 1건은 열지 않았다
+- **다음 세션 시작점**: 이 절은 완료 — 이어서 할 일 없음. 기기 확인에서 로그 판정이 빠지는 일이 보이면 그 줄을 루트로 되돌리는 PR부터.
 
 ### ✅ CLAUDE.md에 「main 머지 = 운영 배포」 한 줄 (2026-11-24)
 - ✅ 머지 절차(5번) 아래에 한 줄 — 전역 규칙이 「머지가 곧 배포인 레포」의 PR에는 「이 세션 내내 머지」 버튼을 두지 않으므로, `deploy.yml`을 읽지 않아도 BookTimer를 배포 레포로 알아보게. 근거 = `deploy.yml`의 `on.push.branches: [main]` · `paths-ignore`(`**.md`·`claude-docs/**`·`.claude/**`·`app/**`) · 테스트 → ECR → SSM blue-green 단계
@@ -6402,6 +6469,8 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
       자동 계정 연결 탈취 방어. 개념 **N-026**.
 - [x] **로그인 무차별 대입 방어** (완료 2026-06-02) — IP별 연속 실패 5회→15분 잠금(`LoginAttemptService` + 인증 이벤트 집계
       + `LoginAttemptFilter` 단락). 키를 이메일 아닌 IP로(피해자 잠금 DoS 회피). 개념 **N-026**.
+- [x] **계정 안전 묶음** (완료 2026-12-22) — 로그인 시도 제한 보강 · 인증 메일 재발송 제한
+      (`VERIFY_RESEND` 사용자당 시간당 3회) · 비공개 책 서술 노출 정리(책방도 공개 완독 책이 있을 때만 책BTI 서술을 싣는다).
 - [x] **세션 쿠키 `SameSite=Lax` 명시** (완료 2026-06-02) — `WebConfig#cookieSerializer` 명시 빈으로 SameSite=Lax
       + HttpOnly + (prod)Secure. 세션 외부화 후 세션 쿠키는 `DefaultCookieSerializer`가 써서
       `server.servlet.session.cookie.*` 프로퍼티가 무동작이라 명시 빈 필요(T-021, N-031). **파생 수정**: 이
@@ -6434,6 +6503,19 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
       `SessionInvalidator`가 `PRINCIPAL_NAME` 인덱스로 그 사용자 세션을 찾아 지운다 — 재설정(비로그인 흐름)은
       전부, 변경은 **현재 창만 남기고** 나머지(방금 현재 비번을 증명한 본인이고, 성공 플래시도 그 세션에 실린다).
       principal name은 폼·OIDC 다 `login_id`지만 온보딩 전 첫 세션만 email이라 **둘 다 조회**해 구멍을 막는다.
+- [x] **비밀번호 변경·재설정 뒤 앱 로그인 정리** (완료 ✅ 2026-12-24) — 비밀번호를 바꾸거나 메일 링크로 다시 정하면 그 계정의
+      앱 토큰과 안 쓴 연결 코드도 함께 지운다. 변경은 연결된 Apple을 그대로 두고 해제할 곳을 알리며, 재설정은 Apple 연결도 푼다.
+      완료 문구가 앱 재로그인과 Apple 연결 상태를 알린다. 현재 비밀번호가 틀리거나 링크가 무효면 아무것도 바꾸지 않는다.
+      경쟁사 대조: ① 북트랙 C96(로그인 수단): 다른 방식 ② 차별 — 안전 수리 ③ 따라가는 근거 — 해당 없음
+- [x] **웹 구글 로그인 확인 단계와 이메일 인증 정리** (완료 ✅ 2026-12-24) — 웹 구글 로그인이 같은 이메일의 미인증 이메일 가입
+      계정을 만나면 멈추고 로그인 화면에서 묻는다: 「내 계정이 맞아요」(아이디로 로그인 → 이메일 인증 → 다음부터 구글로도 열림) /
+      「새로 시작」(그 계정과 기록을 지우고 구글로 새로 가입 — 누르면 확인 창으로 한 번 더
+      묻는다). 확인은 화면의 단추로만 생기고 멈춘 그 구글 계정에 10분 안에 한 번만 통하며, 보통 구글 단추로 나가면 거둔다
+      (`security/GoogleFreshStart` — 세션). 구글 로그인 실패는 비밀번호 로그인 제한에 세지 않는다. 이메일 인증은 그 계정에 로그인한 사람이 마친다 —
+      메일의 링크를 로그인 없이 열면 로그인을 거쳐 돌아오고, 다른 계정이면 링크를 쓰지 않고 알린다. 재설정 메일에 아이디를 적는다.
+      앱 가입 · 토스를 연결한 계정 · 인증된 계정은 그대로. 「새로 시작」은 중간 화면(200)을 거쳐 구글로 간다 — CSP `form-action 'self'`가
+      폼 제출에 이어지는 바깥 리다이렉트를 막기 때문이다(guards.md `GoogleFreshStartTest`). DB 변경 없음.
+      경쟁사 대조: ① 북트랙 C96(로그인 수단): 다른 방식 ② 차별 — 안전 수리 ③ 따라가는 근거 — 해당 없음
 - [x] **구매 리다이렉트 오픈 리다이렉트 차단** (완료 ✅ 2026-08-15) — `book.purchase_link`는 `POST /api/books`가
       검증 없이 저장하는 사용자 입력인데 `"redirect:" + link`로 그대로 나갔다. 공개 책 경로(`/u/{loginId}/books/{id}/buy`)는
       **소유자가 아닌 사람이 클릭**하므로, 공격자가 자기 책을 공개해 두면 우리 도메인을 거쳐 임의 사이트에 착지시킬 수 있었다.
@@ -6578,9 +6660,9 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - [x] **발송 포트 토대 (PR-A)** — `com.booktimer.email`: `EmailSender` 포트 + `SmtpEmailSender`(prod·JavaMailSender)/`LoggingEmailSender`(기본·로그만) 어댑터 + `booktimer.email.enabled` 토글(기본 OFF). 인프라 준비 전 코드 선개발·테스트, 준비되면 토글만 켬(`ReadingPersonalityNarrator` 포트 + Gemini `isEnabled` 게이트와 동형). (PR #293)
 - [x] **발송 수단 = SES SMTP 확정·점등** — 프로덕션 액세스 신청 + SMTP 자격증명 발급(SSM SecureString) + `task-definition.json` 주입(`BOOKTIMER_EMAIL_ENABLED=true` → `SmtpEmailSender` 활성, transactional 실발송 ON). 딜리버러빌리티 위해 `.click`→`.app` 이전 선행(N-036 · #310/#311). (PR #312) **+ mail 헬스체크 부활(E단계)**: 첫 가동 안전을 위해 `management.health.mail.enabled=false`로 막아뒀던 헬스체크를 실발송 검증 후 제거해 되살림 — mail DOWN이 진짜 SMTP 장애 신호로 작동(#295 핫픽스의 정상화). (PR #313)
 - [x] **발신 도메인 인증 (DKIM·SPF·DMARC)** — `booktimer.app` Easy DKIM 검증 완료(SES가 Route53에 CNAME×3 자동 게시·확인, PR #312). **딜리버러빌리티 보강(PR #317)**: 사용자 지정 MAIL FROM(`mail.booktimer.app`) + SPF(`v=spf1 include:amazonses.com ~all`)·DMARC(`_dmarc` `p=none`) 게시로 DKIM 단독 정렬→**SPF·DKIM 이중 정렬**. Gmail·호서대(`vision.hoseo.edu`=Google Workspace) 실발송 검증 — `Authentication-Results` 셋 다 `pass`(spf `smtp.mailfrom=…@mail.booktimer.app`·dkim `header.i=@booktimer.app`·dmarc)·`Return-Path:<…@mail.booktimer.app>`·받은편지함 안착. 코드 0(SES 콘솔·Route53). (PR #312/#317)
-- [x] **가입 이메일 인증 (PR-B)** — `EmailToken`(SHA-256 해시저장·일회용·24h 만료) + `EmailTokenService.issue/consume`(Clock) + 인증 링크 메일(`/verify-email`) + `User.emailVerified`(V31 컬럼·기존 true 백필). **pre-hijacking 차단**: 미검증 LOCAL 선점 계정을 OAuth provision에서 폐기 후 신규(flush로 uk_users_email 순서 강제). 미검증 정책=허용+OAuth 자동연결만 게이트(thesis 마찰 최소). → N-053 정방향 갭 닫음. (PR #294) **+ 하드닝(PR #296)**: GET은 확인 페이지만·POST에서 토큰 소비(메일 링크 프리페치가 토큰 소진 못 하게) + SMTP 발송 비동기화(`EmailDispatcher` @Async — 블로킹·DB커넥션 점유·열거 타이밍 사이드채널 제거). 차후: SHA-256 공용 util(잔여).
+- [x] **가입 이메일 인증 (PR-B)** — `EmailToken`(SHA-256 해시저장·일회용·24h 만료) + `EmailTokenService.issue/consume`(Clock) + 인증 링크 메일(`/verify-email`) + `User.emailVerified`(V31 컬럼·기존 true 백필). **pre-hijacking 차단**: 미검증 LOCAL 계정을 OAuth provision에서 폐기 후 신규(flush로 uk_users_email 순서 강제 — 웹은 먼저 묻고, 확인을 받았을 때만 폐기한다). 미검증 정책=허용+OAuth 자동연결만 게이트(thesis 마찰 최소). → N-053 정방향 갭 닫음. (PR #294) **+ 하드닝(PR #296)**: GET은 확인 페이지만·POST에서 토큰 소비(메일 링크 프리페치가 토큰 소진 못 하게 · 둘 다 로그인이 필요하고 링크의 계정 = 로그인한 계정일 때만 소비) + SMTP 발송 비동기화(`EmailDispatcher` @Async — 블로킹·DB커넥션 점유·열거 타이밍 사이드채널 제거). 차후: SHA-256 공용 util(잔여).
 - [x] **열거 통지 (PR-D)** — 가입 시 이메일 중복이면 `SignupNotificationService.notifyExistingAccount(email)`가 그 이메일의 **실소유자**에게 "이미 계정 있음" 통지 메일(LOCAL=로그인/비번 재설정, 소셜=Google 로그인). 응답은 여전히 동일(`redirect:/login?registered`)·계정 미생성 — 통지는 시도자가 아니라 주인에게만 가 열거 아님(부재면 무발송). 발송 격리(`EmailDispatcher` @Async). → N-052 "조용히 수락+통지"의 정석 완성. (PR #301)
-- [x] **비밀번호 재설정 (PR-C)** — `PASSWORD_RESET` 토큰(1h·SHA-256·일회용, PR-B 토큰 인프라 재사용) + 재설정 링크 메일 + 폼. `requestReset(email)`은 계정 존재/부재/소셜 무관 동일 응답(열거완화 N-052), LOCAL 계정에만 발송. `GET /password/reset`은 토큰 미소비(프리페치 안전, #296 패턴), `POST`에서만 소비해 `changePassword`. `/password/**` permitAll + 로그인 "비밀번호를 잊으셨나요?" 링크. (PR #297)
+- [x] **비밀번호 재설정 (PR-C)** — `PASSWORD_RESET` 토큰(1h·SHA-256·일회용, PR-B 토큰 인프라 재사용) + 재설정 링크 메일(아이디도 적는다) + 폼. `requestReset(email)`은 계정 존재/부재/소셜 무관 동일 응답(열거완화 N-052), LOCAL 계정에만 발송. `GET /password/reset`은 토큰 미소비(프리페치 안전, #296 패턴), `POST`에서만 소비해 `changePassword`. `/password/**` permitAll + 로그인 "비밀번호를 잊으셨나요?" 링크. (PR #297)
 - [x] **미검증 인증 배너 (정책 ③)** — `emailVerified=false`면 대시보드·설정 화면에 인증 유도 배너(인증 메일 재발송 버튼 → `POST /verify-email/resend`)를 띄운다. 미검증이어도 로그인·사용은 막지 않고 권유만 한다(thesis 마찰 최소). 설정 화면은 재발송 결과(`verifyResendResult`)도 안내. 기존 가입자는 V31 백필(true)이라 안 뜸. 입구 디자인 마감(#287~#291) 후 진행(파일 충돌 회피). → 이메일 인프라 **1단계 코드 완료**. (PR #304)
 
 **2단계 — 재참여 넛지 (정보통신망법 제50조 광고성 규제 동반 · 1단계 위에 얹음):**

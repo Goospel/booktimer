@@ -30,10 +30,10 @@ com.booktimer/
 ## 🔑 1. 인증 · 식별 (로그인 / 소셜 / 계정보안)
 
 - **한 줄**: `login_id` 기반 자체 로그인 + Google OIDC. login_id(공개핸들·불변)/nickname(표시)/email(비공개) 3분리, 로그인 무차별대입 방어.
-- **진입점**: `/login`(`web/LoginController`) · `/signup` GET·POST(`web/SignupController` + `web/SignupForm`) · `/settings/password`·`/settings/delete`(`web/SettingsController`) · Google OAuth 콜백(`config/SecurityConfig`)
+- **진입점**: `/login`·`/google-fresh-start`(`web/LoginController`) · `/signup` GET·POST(`web/SignupController` + `web/SignupForm`) · `/settings/password`·`/settings/delete`(`web/SettingsController`) · Google OAuth 콜백(`config/SecurityConfig`)
 - **소속 패키지**: `user/`(엔티티·등록·계정) · `security/`(UserDetails·OIDC·로그인시도) · `config/SecurityConfig`
 - **핵심**: `user/UserRegistrationService` · `user/AccountService` · `user/OAuthUserProvisioningService` · `user/User`·`user/Role`·`user/AuthProvider` · `security/BookTimerUserDetailsService` · `security/BookTimerOidcUserService`·`security/BookTimerOidcUser` · `security/CurrentUserService` · 무차별대입 `security/LoginAttemptFilter`·`security/LoginAttemptService`·`security/RateLimitService`
-- **⚠️ 배선 주의**: **로그인 식별자 = `login_id`**(이메일 아님). `security/BookTimerUserDetailsService`는 입력을 소문자화하지 않는다(시드계정 `testid`가 소문자인 이유). OAuth는 `email_verified`만 신뢰하는 find-or-create(`user/OAuthUserProvisioningService`). **현재 유저는 어디서나 `security/CurrentUserService.resolve(principal)`로** 조회.
+- **⚠️ 배선 주의**: **로그인 식별자 = `login_id`**(이메일 아님). `security/BookTimerUserDetailsService`는 입력을 소문자화하지 않는다(시드계정 `testid`가 소문자인 이유). OAuth는 `email_verified`만 신뢰하는 find-or-create(`user/OAuthUserProvisioningService`) — 같은 이메일의 미인증 이메일 가입 계정이면 웹은 멈추고 묻는다(`security/GoogleFreshStart`). **현재 유저는 어디서나 `security/CurrentUserService.resolve(principal)`로** 조회.
 - **템플릿**: `login.html`·`signup.html`·`settings.html`
 - **DB**: `V1`(init) · `V13`·`V14`·`V15`(login_id 도입·유니크 조정)
 - **설계**: [login-id-design.md](login-id-design.md) · README §2.2
@@ -157,7 +157,7 @@ com.booktimer/
 ## ✉️ 12. 이메일 (인증 · 비밀번호 재설정 · 가입알림)
 
 - **한 줄**: 이메일 검증·비밀번호 재설정·가입 알림. 발송은 인터페이스 뒤(운영 SMTP / 로컬 로깅).
-- **진입점**: `/verify-email` GET·POST·`/verify-email/resend`(`web/EmailVerificationController`) · `/password/forgot`·`/password/reset` GET·POST(`web/PasswordResetController`)
+- **진입점**: `/verify-email` GET·POST·`/verify-email/resend`(`web/EmailVerificationController` — 모두 로그인 필요) · `/password/forgot`·`/password/reset` GET·POST(`web/PasswordResetController`)
 - **소속 패키지**: `email/`
 - **핵심**: 발송추상화 `email/EmailSender`(iface)←`email/SmtpEmailSender`·`email/LoggingEmailSender` + `email/EmailDispatcher`·`email/EmailSendException` · 토큰 `email/EmailTokenService`·`email/EmailToken`·`email/EmailTokenType`·`email/EmailTokenRepository` · 흐름 `email/EmailVerificationService`·`email/PasswordResetService`·`email/SignupNotificationService`
 - **⚠️ 배선 주의**: 발송은 인터페이스 뒤 — 운영 `SmtpEmailSender`, 로컬/테스트 `LoggingEmailSender`. **토큰 서비스가 이메일검증·비번재설정 공용**(`EmailTokenType`로 분기). 익명 폼(비번찾기 등) 큰 GET 페이지는 **CSRF 세션 선확정** 필요 — SSR GET 핸들러가 렌더 전 `web/CsrfTokenUtil.precommit(request)` 호출(예: `web/PasswordResetController`). 배경 T-033/T-049, CLAUDE.md CSRF 절.

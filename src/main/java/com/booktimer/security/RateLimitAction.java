@@ -158,7 +158,10 @@ public enum RateLimitAction {
      *
      * <p>시간당 3회 — 정상 사용자가 한 시간에 재설정 메일을 세 번 넘게 조를 일은 없다.
      */
-    PASSWORD_FORGOT_EMAIL(3, Duration.ofHours(1));
+    PASSWORD_FORGOT_EMAIL(3, Duration.ofHours(1)),
+
+    /** 인증 메일 재발송({@code POST /verify-email/resend}). 한도와 이유는 {@link #PASSWORD_FORGOT_EMAIL}과 같다. */
+    VERIFY_RESEND(3, Duration.ofHours(1));
 
     private final int limit;
     private final Duration window;

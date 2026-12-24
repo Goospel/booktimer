@@ -375,6 +375,7 @@ class FlywayMigrationTest {
     /**
      * V112 — 앱 안 모임(설계 2026-12-15-in-app-moim §7.1). 방 목록 색인 · 회원 줄 (모임, 사람) 유일 · 상품 id 유일 · 모임 글 FK —
      * 색인 · 상품 유일 · blog_post FK는 엔티티에 없어 메인 스위트로는 안 보인다.
+     * 기능은 2026-12-21 보류로 되돌렸지만 V112는 운영에 적용돼 파일·표·탈퇴 정리를 남긴다 — V112.sql은 고치지 않는다(checksum).
      */
     @Test
     @DisplayName("모임 S1 · V112: 방 목록 색인 (circle_id, published_at, id) · 회원 줄 (circle_id, user_id) 유일 · product_id 유일 · blog_post.circle_id → circle FK")

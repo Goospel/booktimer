@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.ui.ConcurrentModel;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.web.csrf.CsrfToken;
 
@@ -43,7 +44,7 @@ class LoginControllerTest {
         CsrfToken token = mock(CsrfToken.class);
         when(request.getAttribute(CsrfToken.class.getName())).thenReturn(token);
 
-        loginController.loginForm(request);
+        loginController.loginForm(request, new ConcurrentModel());
 
         // 폼의 CSRF 숨김필드가 렌더되기 전에 토큰을 미리 읽어 세션을 응답 커밋 이전에 만든다.
         verify(token).getToken();

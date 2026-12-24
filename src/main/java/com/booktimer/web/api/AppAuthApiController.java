@@ -112,11 +112,12 @@ public class AppAuthApiController {
                 }
                 case REGISTER -> {
                     requireAge(request.ageConfirmed());
+                    // 마지막 true — 미검증 이메일 가입 계정을 지운다는 확인은 앱이 REGISTER 전에 받는다(unverifiedWebAccount).
                     // 먼저 열어 보고(멱등 · created=false) 없을 때만 웹과 같은 provision으로 만든다 — Apple REGISTER와 같은 꼴
                     GoogleLookup found = googleUsers.lookup(id.sub(), id.email(), id.hd());
                     yield found.user() != null
                             ? issued(found.user(), false)
-                            : created(() -> googleUsers.provision(id.sub(), id.email(), id.hd(), id.name(), true),
+                            : created(() -> googleUsers.provision(id.sub(), id.email(), id.hd(), id.name(), true, true),
                                     () -> Optional.ofNullable(googleUsers.lookup(id.sub(), id.email(), id.hd()).user()));
                 }
                 case LINK -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, NO_LINK);

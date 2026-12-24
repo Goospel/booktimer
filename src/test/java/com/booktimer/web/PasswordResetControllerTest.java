@@ -1,9 +1,12 @@
 package com.booktimer.web;
 
+import com.booktimer.auth.ApiTokenService;
 import com.booktimer.email.EmailTokenService;
 import com.booktimer.email.EmailTokenType;
 import com.booktimer.user.AuthProvider;
 import com.booktimer.user.Role;
+import com.booktimer.user.TossLinkCode;
+import com.booktimer.user.TossLinkCodeRepository;
 import com.booktimer.user.User;
 import com.booktimer.user.UserRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -18,8 +21,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.ui.Model;
 
+import java.time.Instant;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,6 +50,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class PasswordResetControllerTest {
 
+    private static final String APP_LOGGED_OUT = "앱을 쓰고 계셨다면 앱에서도 로그아웃됐어요.";
+    private static final String APP_UNLINKED = "웹 설정에서 받은 코드로 아이폰 앱을 연결해 두셨다면 그 연결도 풀렸어요. 앱에서 바로 Apple로 "
+            + "로그인하면 빈 새 계정이 만들어지니, 먼저 웹 설정의 「아이폰 앱 연결」에서 코드를 새로 받아 앱 로그인 화면의 "
+            + "「웹에서 쓰던 계정이 있어요」에 넣어 주세요.";
+
     @Autowired
     private MockMvc mockMvc;
     @Autowired
@@ -54,6 +65,10 @@ class PasswordResetControllerTest {
     private com.booktimer.email.EmailTokenRepository tokenRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private ApiTokenService apiTokenService;
+    @Autowired
+    private TossLinkCodeRepository linkCodeRepository;
 
     @Autowired
     private PasswordResetController passwordResetController;
@@ -316,5 +331,64 @@ class PasswordResetControllerTest {
                 .andExpect(view().name("password-reset"));
 
         assertThat(tokenRepository.findByUserAndTypeAndUsedAtIsNull(user, EmailTokenType.PASSWORD_RESET)).isNotEmpty();
+    }
+
+    /** Apple이 붙어 있고 미사용 연결 코드가 하나 있는 계정. */
+    private User persistAppLinked(String handle, String appleSub) {
+        User user = persistLocal(handle + "@booktimer.com", handle);
+        user.linkAppleSub(appleSub);
+        userRepository.saveAndFlush(user);
+        linkCodeRepository.saveAndFlush(TossLinkCode.issue(user, "c".repeat(64), Instant.now().plusSeconds(300),
+                TossLinkCode.Purpose.LINK_TOSS));
+        return user;
+    }
+
+    private org.springframework.test.web.servlet.ResultActions dashboard(String apiToken) throws Exception {
+        return mockMvc.perform(get("/api/dashboard").header("Authorization", "Bearer " + apiToken));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions submitReset(String rawToken) throws Exception {
+        return mockMvc.perform(post("/password/reset")
+                .param("token", rawToken)
+                .param("password", "brandNewPass1")
+                .param("passwordConfirm", "brandNewPass1")
+                .with(csrf()));
+    }
+
+    @Test
+    @DisplayName("REQ-02 · 메일로 다시 정해도 앱 로그인이 끝나고 연결이 풀린다")
+    void reset_endsAppLoginAndUnlinksApple() throws Exception {
+        User user = persistAppLinked("resetapp1", "sub.reset.1");
+        String myToken = apiTokenService.issue(user);
+        String othersToken = apiTokenService.issue(persistLocal("resetapp2@booktimer.com", "resetapp2"));
+        dashboard(myToken).andExpect(status().isOk()); // 양성 대조
+
+        var resultPage = submitReset(tokenService.issue(user, EmailTokenType.PASSWORD_RESET))
+                .andExpect(model().attribute("success", true));
+
+        dashboard(myToken).andExpect(status().isUnauthorized());
+        dashboard(othersToken).andExpect(status().isOk());
+        assertThat(linkCodeRepository.findByUserAndUsedAtIsNull(user)).as("미사용 연결 코드").isEmpty();
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getAppleSub()).isNull();
+        resultPage.andExpect(content().string(containsString(APP_LOGGED_OUT)))
+                .andExpect(content().string(containsString(APP_UNLINKED)));
+    }
+
+    @Test
+    @DisplayName("REQ-02 · 쓸 수 없는 링크로는 아무것도 안 바뀐다")
+    void reset_unusableLink_keepsAppLogin() throws Exception {
+        User user = persistAppLinked("resetapp3", "sub.reset.3");
+        String myToken = apiTokenService.issue(user);
+        // 이 계정의 실제 메일 토큰이지만 용도가 달라 재설정에는 못 쓴다
+        String unusable = tokenService.issue(user, EmailTokenType.VERIFICATION);
+
+        submitReset(unusable)
+                .andExpect(model().attribute("success", false))
+                .andExpect(content().string(not(containsString(APP_LOGGED_OUT))))
+                .andExpect(content().string(not(containsString(APP_UNLINKED))));
+
+        dashboard(myToken).andExpect(status().isOk());
+        assertThat(linkCodeRepository.findByUserAndUsedAtIsNull(user)).hasSize(1);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getAppleSub()).isEqualTo("sub.reset.3");
     }
 }

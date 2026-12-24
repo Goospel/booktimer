@@ -191,7 +191,8 @@ public class SettingsController {
      *
      * <p>성공하면 <b>이 창을 뺀 나머지 세션을 끊는다</b>({@link SessionInvalidator}) — 비번을 바꾸는 이유가
      * 대개 "샜을지도 모른다"인데, 세션은 DB에 따로 살아 있어 해시만 바꿔서는 침입자가 안 쫓겨난다.
-     * 세션 id는 서비스 계층이 알 수 없어(웹 개념) 이 호출만 컨트롤러에 둔다.
+     * 세션 id는 서비스 계층이 알 수 없어(웹 개념) 이 호출만 컨트롤러에 둔다. 앱 로그인은 {@link AccountService}가 정리한다.
+     * 연결된 Apple은 남으므로, 붙어 있는 계정에는 완료 문구에서 해제할 곳을 함께 알린다.
      */
     @PostMapping("/settings/password")
     public String changePassword(@RequestParam String currentPassword,
@@ -218,7 +219,11 @@ public class SettingsController {
         // 지금 이 창은 남긴다 — 방금 현재 비번을 증명한 본인이고, 아래 플래시 메시지도 이 세션에 실린다.
         HttpSession current = request.getSession(false);
         sessionInvalidator.invalidate(user, current == null ? null : current.getId());
-        redirectAttributes.addFlashAttribute("message", "비밀번호를 변경했습니다. 다른 기기의 로그인은 해제됩니다.");
+        String message = "비밀번호를 변경했습니다. 다른 기기와 앱의 로그인은 해제돼요 — 앱에서는 다시 로그인해 주세요.";
+        if (user.getAppleSub() != null) {
+            message += " 연결된 Apple 로그인은 그대로예요 — 본인이 연결하지 않았다면 아래 「아이폰 앱 연결」에서 해제하세요.";
+        }
+        redirectAttributes.addFlashAttribute("message", message);
         return "redirect:/settings";
     }
 
