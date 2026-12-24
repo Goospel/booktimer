@@ -70,18 +70,12 @@ public class EmailTokenService {
      * @return 유효하면 user, 아니면 빈 Optional(존재하지 않음·type불일치·만료·이미 사용 모두 동일하게 빈 값)
      */
     public Optional<User> consume(String rawToken, EmailTokenType type) {
-        if (rawToken == null || rawToken.isBlank()) {
-            return Optional.empty();
-        }
-        Optional<EmailToken> found = repository.findByTokenHash(hash(rawToken));
+        Instant now = clock.instant();
+        Optional<EmailToken> found = findConsumable(rawToken, type, now);
         if (found.isEmpty()) {
             return Optional.empty();
         }
         EmailToken token = found.get();
-        Instant now = clock.instant();
-        if (token.getType() != type || !token.isConsumableAt(now)) {
-            return Optional.empty(); // type 불일치 / 만료 / 이미 사용 — 소비하지 않음
-        }
         token.markUsed(now);
         repository.save(token);
 
@@ -94,6 +88,20 @@ public class EmailTokenService {
         repository.saveAll(siblings);
 
         return Optional.of(token.getUser());
+    }
+
+    /** 지금 {@link #consume}할 수 있는 토큰의 소유 user — 소비하지 않는다. 못 쓰는 토큰이면 똑같이 빈 값이다. */
+    @Transactional(readOnly = true)
+    public Optional<User> owner(String rawToken, EmailTokenType type) {
+        return findConsumable(rawToken, type, clock.instant()).map(EmailToken::getUser);
+    }
+
+    private Optional<EmailToken> findConsumable(String rawToken, EmailTokenType type, Instant now) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return Optional.empty();
+        }
+        return repository.findByTokenHash(hash(rawToken))
+                .filter(token -> token.getType() == type && token.isConsumableAt(now)); // 불일치 / 만료 / 이미 사용은 빈 값
     }
 
     /** 평문 토큰의 SHA-256 해시(hex 소문자 64자). */

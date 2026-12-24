@@ -178,7 +178,8 @@ public class AccountService {
     }
 
     /**
-     * 현재 비밀번호를 확인한 뒤 새 비밀번호로 교체한다.
+     * 현재 비밀번호를 확인한 뒤 새 비밀번호로 교체하고, 그 계정의 API 토큰과 연결 코드를 지운다(앱은 다시 로그인한다).
+     * 연결된 Apple 신원은 그대로 둔다 — 떼는 것은 {@link #unlinkApple}의 몫이다.
      *
      * @throws InvalidPasswordException 현재 비밀번호가 일치하지 않는 경우
      * @throws IllegalStateException    사용자가 없는 경우
@@ -187,6 +188,8 @@ public class AccountService {
         User user = load(email);
         verifyPassword(user, currentRawPassword);
         user.changePassword(passwordEncoder.encode(newRawPassword));
+        apiTokenRepository.deleteByUser(user);
+        tossLinkCodeRepository.deleteByUser(user);
         userRepository.save(user);
     }
 
@@ -506,9 +509,9 @@ public class AccountService {
     }
 
     /**
-     * pre-hijacking 차단(이메일 인프라 1단계 PR-B) — 같은 이메일로 OAuth가 들어왔을 때, 그 이메일을 미검증으로
-     * 선점한 LOCAL 계정을 폐기한다. 미검증 = 이메일 소유 미증명이라 폐기가 안전하고, provider(Google)가 소유를
-     * 보증한 OAuth가 그 이메일의 진짜 주인이다(N-053). FK 자식까지 {@link #purge}로 정리한다(가입 직후라 거의 비어 있음).
+     * 정책 ①(N-053) — 같은 이메일로 OAuth가 들어왔을 때, 그 이메일의 미검증 LOCAL 계정을 폐기한다. 부르는 쪽
+     * ({@link OAuthUserProvisioningService#provision})이 그 구글 계정의 주인에게 「새로 시작」 확인을 받은 뒤에만 부른다.
+     * FK 자식(기록 · 책 · 글)까지 {@link #purge}로 정리하며 되돌릴 수 없다.
      *
      * <p><b>flush 필수</b>: 호출 직후 같은 이메일로 OAuth 사용자를 새로 INSERT하므로, 삭제를 먼저 DB에 반영하지
      * 않으면 Hibernate 액션 큐가 INSERT를 DELETE보다 먼저 실행해 {@code uk_users_email} 유니크 제약을 위반한다.

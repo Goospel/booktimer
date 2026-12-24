@@ -80,10 +80,6 @@ public class BlogPost extends BaseTimeEntity {
     @Column(name = "author_seen_comments_at") // 바꾸는 메서드 0 + @DynamicUpdate — 엔티티 저장이 이 열을 쓰지 않는다
     private Instant authorSeenCommentsAt;
 
-    /** 모임 글이면 그 모임(앱 안 모임 S1 · V112) — 만들 때만 정하고 바꾸지 않는다(세터 0). null = 공개 글. */
-    @Column(name = "circle_id", updatable = false)
-    private Long circleId;
-
     protected BlogPost() {
     }
 
@@ -93,11 +89,6 @@ public class BlogPost extends BaseTimeEntity {
      * @throws IllegalArgumentException 둘 다 빔 · 길이
      */
     public static BlogPost draft(User user, String title, String body) {
-        return draft(user, title, body, null);
-    }
-
-    /** 모임 글 초안(앱 안 모임 S1) — 회원인지는 부르는 쪽이 먼저 본다({@code CircleAccess#isMember}). */
-    public static BlogPost draft(User user, String title, String body, Long circleId) {
         if (user == null) {
             throw new IllegalArgumentException("user must not be null");
         }
@@ -107,7 +98,6 @@ public class BlogPost extends BaseTimeEntity {
         }
         BlogPost p = new BlogPost();
         p.user = user;
-        p.circleId = circleId;
         p.setDraft(title, b);
         return p;
     }
@@ -156,17 +146,9 @@ public class BlogPost extends BaseTimeEntity {
         return changed;
     }
 
-    /** 올림 ∧ 가리지 않음 — 댓글 · 신고 · 차단 대상의 몸통(모임 글이면 {@code CircleAccess} 판정이 더해진다). */
-    public boolean live() {
-        return publishedAt != null && hiddenAt == null;
-    }
-
-    /**
-     * 인용 · 걸기 · 붙이기 · 반영의 원 글 판정(§6.4) — 공개 글 ∧ {@link #live}. <b>주인도 예외 없다</b>(J52) · 모임 글은 누구도 못 한다
-     * (모임 밖으로 새는 길 0 — 모임 설계 결정 3 · REQ-04).
-     */
+    /** 인용 · 걸기 · 붙이기 · 반영의 원 글 판정(§6.4) — 올림 ∧ 가리지 않음. <b>주인도 예외 없다</b>(J52). */
     public boolean quotable() {
-        return circleId == null && live();
+        return publishedAt != null && hiddenAt == null;
     }
 
     /** 운영자 가림 전이(§6.5 — {@link Moderation#next}가 정한 값을 그대로 쓴다). */
@@ -246,10 +228,6 @@ public class BlogPost extends BaseTimeEntity {
 
     public Instant getAuthorSeenCommentsAt() {
         return authorSeenCommentsAt;
-    }
-
-    public Long getCircleId() {
-        return circleId;
     }
 
     public static class StaleBlogDraftException extends RuntimeException {

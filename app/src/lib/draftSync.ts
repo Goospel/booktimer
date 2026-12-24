@@ -47,8 +47,8 @@ export interface SyncDoc {
 export type SyncPut = SaveDraft & { turns?: Turn[] };
 
 export const AUTOSAVE_MS = 1_500;
-/** 기기 칸 접두어 셋(J80) — 옛 글 `draft:` · 여백 쪽지 `margin:` · 블로그 초안 `blog:`. 로그아웃 · 탈퇴는 셋을 다 센다 · 지운다. */
-export const SLOT_PREFIXES = ['draft', 'margin', 'blog'] as const;
+/** 기기 칸 접두어 넷(J80) — 옛 글 `draft:` · 여백 쪽지 `margin:` · 블로그 초안 `blog:` · 공부 필기 `note:`. 로그아웃 · 탈퇴는 넷을 다 센다 · 지운다. */
+export const SLOT_PREFIXES = ['draft', 'margin', 'blog', 'note'] as const;
 export type SlotPrefix = (typeof SLOT_PREFIXES)[number];
 /** 지우기만 넓힌다 — 측정 칸 `timer:{uid}:state`(마지막 대시보드 · T2 원장 — 타이머 오프라인 REQ-364). 글 수 세기(pendingAll)는 글 칸만 */
 const CLEAR_PREFIXES = [...SLOT_PREFIXES, 'timer'] as const;
@@ -72,12 +72,12 @@ async function countDirty(kv: KV, keys: readonly string[]): Promise<number> {
   return slots.filter((raw) => raw !== null && (JSON.parse(raw) as { dirty?: boolean }).dirty === true).length;
 }
 
-/** 이 userId의 미전송 칸 수 — 세 접두어 합(로그아웃 · 탈퇴 확인 — J80). */
+/** 이 userId의 미전송 칸 수 — 네 접두어 합(로그아웃 · 탈퇴 확인 — J80). */
 export async function pendingAll(kv: KV, userId: number): Promise<number> {
   return countDirty(kv, await userKeys(kv, userId, SLOT_PREFIXES));
 }
 
-/** 이 userId의 칸 전부 — 세 접두어 + 측정 칸(로그아웃 · 탈퇴 — J80 · REQ-364). */
+/** 이 userId의 칸 전부 — 네 접두어 + 측정 칸(로그아웃 · 탈퇴 — J80 · REQ-364). */
 export async function clearAll(kv: KV, userId: number): Promise<void> {
   await Promise.all((await userKeys(kv, userId, CLEAR_PREFIXES)).map((k) => kv.removeItem(k)));
 }

@@ -1,6 +1,5 @@
 package com.booktimer.blog;
 
-import com.booktimer.circle.CircleAccess;
 import com.booktimer.user.User;
 import org.springframework.stereotype.Component;
 
@@ -18,27 +17,16 @@ class BlogTargets {
 
     private final BlogPostRepository postRepository;
     private final BlogCommentRepository commentRepository;
-    private final CircleAccess circleAccess;
 
-    BlogTargets(BlogPostRepository postRepository, BlogCommentRepository commentRepository, CircleAccess circleAccess) {
+    BlogTargets(BlogPostRepository postRepository, BlogCommentRepository commentRepository) {
         this.postRepository = postRepository;
         this.commentRepository = commentRepository;
-        this.circleAccess = circleAccess;
     }
 
-    /**
-     * 모임 글 · 그 글의 댓글은 보는 사람에게 보일 때만 대상이다(모임 설계 REQ-05 · 08 — 댓글이면 글쓴이와 댓글 글쓴이가 모두 보여야).
-     * 공개 글은 {@link CircleAccess.Scope#PUBLIC}이라 지금과 같다.
-     */
-    Optional<User> publicAuthor(User viewer, BlogReport.Target type, long id) {
+    Optional<User> publicAuthor(BlogReport.Target type, long id) {
         return switch (type) {
-            case POST -> postRepository.findById(id).filter(BlogPost::live)
-                    .filter(p -> circleAccess.canSee(viewer, p)).map(BlogPost::getUser);
-            case COMMENT -> commentRepository.findById(id).filter(c -> !c.hidden() && c.getPost().live())
-                    .filter(c -> {
-                        CircleAccess.Scope scope = circleAccess.scope(viewer, c.getPost().getCircleId());
-                        return scope.allows(c.getPost().getUser().getId()) && scope.allows(c.getUser().getId());
-                    }).map(BlogComment::getUser);
+            case POST -> postRepository.findById(id).filter(BlogPost::quotable).map(BlogPost::getUser);
+            case COMMENT -> commentRepository.findById(id).filter(c -> !c.hidden() && c.getPost().quotable()).map(BlogComment::getUser);
         };
     }
 }

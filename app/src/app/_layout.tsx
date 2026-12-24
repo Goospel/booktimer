@@ -1,3 +1,4 @@
+import '../lib/devLogBoot'; // 맨 앞 — 아래 import가 찍는 줄([api] base 등)보다 먼저 개발 로그 중계를 켠다(운영 번들엔 없다)
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SplashScreen, Stack } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
@@ -15,6 +16,7 @@ import { flushMeasures, measureStore, RETRY_MS } from '../lib/measureSync';
 import { studySwitch } from '../lib/studySwitch';
 import { startSurfaceSync, stopSurfaceSync } from '../lib/surfaceSync';
 import { clearSurfaces } from '../lib/surfaces';
+import { usePipEvents } from '../lib/usePipEvents';
 import { logFontReport } from '../theme/fontCheck';
 import { useAppFonts } from '../theme/fonts';
 import { color, font, palette } from '../theme/tokens';
@@ -43,6 +45,7 @@ const stacked = {
 export default function RootLayout() {
   const fontsOk = useAppFonts(); // 실패해도 참 — 빈 화면에 멈추지 않는다(REQ-55)
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  usePipEvents(); // PiP 창 ‖/▶ · 전화 · 신호(PiP 설계 2026-12-20 — 로그는 그 파일에)
 
   // 루트 뷰 · 창 바탕을 지금 모드의 bg로 — 회전 · 화면 분할 가장자리에 밝은 면이 없게(REQ-469). 설정 파일 값은 라이트뿐이라 다크는 여기서 칠한다
   useEffect(() => {
@@ -117,6 +120,8 @@ export default function RootLayout() {
           <Stack.Screen name="book/[id]" options={head} />
           {/* 쪽지(책생글 A1) — 화면이 머리 가운데 책 제목(책 없는 쪽지는 「책 없는 여백」) · 오른쪽 「내보내기」를 단다 */}
           <Stack.Screen name="margin/[bookId]" options={head} />
+          {/* 공부 필기(2026-12-21) — 화면이 머리 가운데 책 제목 · 오른쪽 「목록」을 단다 */}
+          <Stack.Screen name="notes/[bookId]" options={head} />
           {/* 계정 삭제(PR-I — 결정 A ① 쌓는 화면) */}
           <Stack.Screen name="account-delete" options={head} />
         </Stack.Protected>

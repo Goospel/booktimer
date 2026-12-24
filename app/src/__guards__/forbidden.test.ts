@@ -90,6 +90,31 @@ const ROWS: Row[] = [
   },
   // 앱 측정의 시작은 서버에 보내지 않는다(타이머 오프라인 Q1) — 기기 원장에 적고, 끝나면 마감 문으로만 올린다. 서버 시작은 비멱등이라 지하에서 유령 측정을 남긴다.
   { id: 'REQ-377', pattern: /\/api\/(?:sessions|study)\/start\b/, skip: [], planted: "request('/api/sessions/start', { body: { bookId } })", strip: true },
+  // 공부 필기 편집기는 웹뷰(DOM 컴포넌트) 안에서 돈다(설계 2026-12-21 REQ-13) — 웹뷰 폴더는 네트워크 · 토큰 · 기기 저장소 · 앱 모듈을 만지지 않는다(전부 RN이 함수 prop으로).
+  {
+    id: '필기 REQ-13 웹뷰 폴더 경계',
+    pattern:
+      /\bfetch\(|XMLHttpRequest|Authorization|SecureStore|AsyncStorage|EXPO_PUBLIC_|from ['"](?:react-native|expo-secure-store|@react-native-async-storage\/async-storage)['"]|from ['"](?:\.\.\/)+(?:api|lib|theme|components)\//,
+    skip: [],
+    only: ['studyNotes'],
+    planted: "const r = await fetch('/api/study/notes');",
+    strip: true,
+  },
+  // Expo 모듈 다리를 켜면 웹뷰 번들이 호스트 JS를 부를 수 있다 — 켜지 않는다(REQ-13)
+  { id: '필기 REQ-13 Expo 모듈 다리 끔', pattern: /unstable_useExpoModulesBridge/, skip: [], planted: 'dom={{ unstable_useExpoModulesBridge: true }}' },
+  // tiptap은 네이티브 번들에 들어가지 않는다 — 웹뷰 폴더만 import한다(REQ-13)
+  { id: '필기 REQ-13 tiptap은 웹뷰 폴더만', pattern: /from ['"]@tiptap\//, skip: ['studyNotes'], planted: "import { Editor } from '@tiptap/core';" },
+  { id: '필기 REQ-13 편집기 모듈은 웹뷰 폴더만', pattern: /studyNotes\/(?:extensions|toolbar|editorCore|web\/extensions|web\/noteImage)['"]/, skip: ['studyNotes'], planted: "import { noteExtensions } from '../studyNotes/extensions';" },
+  // RN 쪽(lib · 화면)이 읽는 필기 파일 셋은 import 0 — spoken → ./web/pure 하나만(리뷰 PR 1525: 위 행은 studyNotes 폴더 전체를 건너뛰어 여기 tiptap이 들어와도 초록이었다)
+  {
+    id: '필기 REQ-13 RN이 읽는 필기 파일은 import 0',
+    // 이름 있는 · 부수효과 · 동적 import와 require 모두(재리뷰 g3 · g4)
+    pattern: /from ['"](?!\.\/web\/pure['"])[^'"]+['"]|^\s*import\s+['"]|\bimport\(|\brequire\(/m,
+    strip: true,
+    skip: [],
+    only: [join('studyNotes', 'web', 'pure.ts'), join('studyNotes', 'web', 'notes.ts'), join('studyNotes', 'spoken.ts')],
+    planted: "import { Editor } from '@tiptap/core';",
+  },
 ];
 
 // 블록 주석 · 줄 주석을 걷는다. URL의 //(앞이 :)는 주석이 아니다.
@@ -249,6 +274,38 @@ test('REQ-223 · 앱 소스에 「공개 책이에요」 확인이 없다 — �
   expect(hits(row!)).toEqual([]);
 });
 
+test.each(['필기 REQ-13 웹뷰 폴더 경계', '필기 REQ-13 Expo 모듈 다리 끔', '필기 REQ-13 tiptap은 웹뷰 폴더만', '필기 REQ-13 편집기 모듈은 웹뷰 폴더만', '필기 REQ-13 RN이 읽는 필기 파일은 import 0'])(
+  '%s · 앱 소스에 0(심은 픽스처는 잡힌다)',
+  (id) => {
+    const row = ROWS.find((r) => r.id === id);
+    expect(row).toBeDefined();
+    expect(hits(row!)).toEqual([]);
+  },
+);
+
+test('필기 REQ-13 · 웹뷰 폴더 경계 — 접두가 실제로 있고 그 안 파일을 읽는다 · 앱 모듈 import · 기기 저장소도 잡는다', () => {
+  const row = ROWS.find((r) => r.id === '필기 REQ-13 웹뷰 폴더 경계')!;
+  for (const p of row.only!) expect([p, ALL.filter((f) => f.rel.startsWith(p)).length >= 4]).toEqual([p, true]);
+  const at = (rel: string, text: string) => hits(row, [{ rel, text }]);
+  expect(at(join('studyNotes', 'NoteEditor.tsx'), "import { studyNotes } from '../api/client';")).toHaveLength(1);
+  expect(at(join('studyNotes', 'NoteEditor.tsx'), "import AsyncStorage from '@react-native-async-storage/async-storage';")).toHaveLength(1);
+  expect(at(join('studyNotes', 'NoteEditor.tsx'), "import { View } from 'react-native';")).toHaveLength(1);
+  expect(at(join('lib', 'planted.ts'), row.planted)).toEqual([]); // 폴더 밖은 이 행의 몫이 아니다
+  expect(at(join('studyNotes', 'NoteEditor.tsx'), '// 네트워크는 RN이 한다 — fetch()를 부르지 않는다')).toEqual([]); // 주석의 「왜」는 남겨도 된다
+});
+
+test('필기 REQ-13 · RN이 읽는 필기 파일 셋이 실제로 있고 읽힌다 · 부수효과 · 동적 import도 잡는다 · 허용한 ./web/pure와 주석은 걸리지 않는다', () => {
+  const row = ROWS.find((r) => r.id === '필기 REQ-13 RN이 읽는 필기 파일은 import 0')!;
+  // 이름이 바뀌면 0개 파일을 읽고 초록이 된다 — 파일 하나하나가 있어야 한다(재리뷰 g2)
+  for (const p of row.only!) expect([p, ALL.some((f) => f.rel === p)]).toEqual([p, true]);
+  const at = (text: string) => hits(row, [{ rel: join('studyNotes', 'web', 'pure.ts'), text }]);
+  expect(at("import '@tiptap/core';")).toHaveLength(1); // 부수효과(g3)
+  expect(at("const m = await import('@tiptap/core');")).toHaveLength(1); // 동적(g4)
+  expect(at("import { Editor } from '@tiptap/core';")).toHaveLength(1);
+  expect(at("import { cleanMarkdown } from './web/pure';")).toEqual([]);
+  expect(at('// 편집기는 tiptap을 import()하지 않는다')).toEqual([]);
+});
+
 test('REQ-221 · 쪽지 화면 문구에 「이 글」 · 「내 글」 0 — 쪽지 화면 · 채팅 부품 · chat · questions · aiStep · draftSync만(심은 픽스처는 잡힌다)', () => {
   const row = ROWS.find((r) => r.id === 'REQ-221 낱말');
   expect(row).toBeDefined();
@@ -385,6 +442,8 @@ const bodyOf = (s: string, head: string) => {
   return '';
 };
 const NOTE = join('app', 'margin', '[bookId].tsx');
+const NOTES = join('app', 'notes', '[bookId].tsx');
+const NOTE_EDITOR = join('studyNotes', 'NoteEditor.tsx');
 const BOOK = join('app', 'book', '[id].tsx');
 const LIBRARY = join('app', '(tabs)', 'library.tsx');
 
@@ -464,10 +523,10 @@ test('다크 머리 · 머리를 쓰는 스택 화면은 headerUserInterfaceStyl
   const HEAD = /const head = \{ \.\.\.stacked, headerUserInterfaceStyle: scheme \} as const;/;
   const uses = (t: string) => (t.match(/options=\{head\}/g) ?? []).length;
   expect(HEAD.test(s)).toBe(true);
-  expect(uses(s)).toBe(4);
+  expect(uses(s)).toBe(5); // 공부 필기 notes도 head를 쓴다(main 4 + 1 — 개수 갱신 · 약화 아님)
   expect(s.includes('options={stacked}')).toBe(false);
   expect(HEAD.test(cut(s, ', headerUserInterfaceStyle: scheme', ''))).toBe(false);
-  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(3);
+  expect(uses(cut(s, 'name="margin/[bookId]" options={head}', 'name="margin/[bookId]" options={stacked}'))).toBe(4);
   // 새 쌓는 화면을 `options={{ ...stacked, … }}`로 넣어도 모드 칸이 빠진다 — stacked를 펴는 곳은 head 한 곳뿐(리뷰 Minor 2 · M5)
   const spreads = (t: string) => (t.match(/\.\.\.stacked\b/g) ?? []).length;
   expect(spreads(s)).toBe(1);
@@ -742,6 +801,21 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   // 리뷰 minor — 「이어진 질문」 줄은 지난 FOLLOW 라운드에도(Q6 (나)) · 밑줄은 그 차례에만
   { id: 'REQ-716 이어진 질문 줄 = 차례마다 aboutOf', rel: NOTE, needle: 'about={aboutOf(log, it.round, doc, focus)}', n: 1, mutant: 'about={it.round === rounds - 1 ? aboutOf(log, it.round, doc, focus) : null}' },
   { id: 'REQ-716 밑줄 = hitOf의 그 차례만', rel: NOTE, needle: 'hit={hit?.turn === it.index ? hit : null}', n: 1, mutant: 'hit={null}' },
+  // 공부 필기(2026-12-21) — 입구 · 화면 묶기(순서는 noteScreen 시험이 잡고, 여기는 「화면이 제어기에 넘기는가」만)
+  { id: '필기 REQ-01 공부 1행 필기 = rowBook 필기 주소', rel: join('components', 'Study.tsx'), needle: 'router.push(studyNoteHref(rowBook.id))', n: 1, mutant: '' },
+  { id: '필기 REQ-06 필기 화면 정리 = ctl.leave()', rel: NOTES, needle: 'return () => ctl.leave();', n: 1, mutant: 'return () => undefined;' },
+  { id: '필기 REQ-11 들은 말 = ctl.spoken', rel: NOTES, needle: 'onText: (t) => ctl.spoken(t)', n: 1, mutant: 'onText: () => undefined' },
+  { id: '필기 REQ-06 앱 상태 = ctl.appState', rel: NOTES, needle: 'ctl.appState(', n: 1, mutant: 'void (' },
+  // 리뷰 PR 1525 — 안내는 실제 편집에만 걷힌다 · 핸들 등록 전엔 편집기를 부르지 않는다 · 웹뷰 안 잠금 · 붙여넣기 거름 · `/` 선택 보이기
+  { id: '필기 REQ-11 받아쓰기 실패 안내는 실제 편집에만 걷는다', rel: NOTES, needle: "if (ctl.change(k, title, body) === 'edit') setFailure(null);", n: 1, mutant: 'setFailure(null);' },
+  { id: '필기 REQ-08 「다시 고르기」 단추 = ctl.rechoose', rel: NOTES, needle: 'onPress={() => ctl.rechoose()}', n: 1, mutant: 'onPress={() => void ctl.saveNow()}' },
+  { id: '필기 리뷰 핸들 등록 전 편집기 = null', rel: NOTES, needle: "typeof editorRef.current?.blur === 'function'", n: 1, mutant: 'true' },
+  { id: '필기 REQ-03 웹뷰 잠금 = setLocked(prop)', rel: NOTE_EDITOR, needle: 'if (e) setLocked(e, p.locked);', n: 1, mutant: '' },
+  { id: '필기 REQ-03 잠금 확인 = onLocked', rel: NOTE_EDITOR, needle: 'if (p.locked) void props.current.onLocked();', n: 1, mutant: '' },
+  { id: '필기 REQ-03 새로 실은 편집기도 잠금을 따른다', rel: NOTE_EDITOR, needle: 'editable: !props.current.locked,', n: 1, mutant: 'editable: true,' },
+  { id: '필기 REQ-05 사진 파일 붙여넣기 거름', rel: NOTE_EDITOR, needle: 'if (pastedImages(event.clipboardData).length > 0) {', n: 1, mutant: 'if (false) {' },
+  { id: '필기 REQ-05 섞인 붙여넣기 안내는 붙여넣기 뒤', rel: NOTE_EDITOR, needle: "setTimeout(() => notice('photo-paste'), 0)", n: 1, mutant: "notice('photo-paste')" },
+  { id: '필기 REQ-04 / 메뉴 ↑↓ 고른 항목 보이기', rel: NOTE_EDITOR, needle: "scrollIntoView({ block: 'nearest' })", n: 1, mutant: '' },
 ];
 test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연변이를 심으면 잡힌다)', ({ rel, needle, n, mutant }) => {
   const s = srcOf(rel);

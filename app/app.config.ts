@@ -33,7 +33,9 @@ const config: ExpoConfig = {
   slug: 'chaeksaenggeul',
   // 앱 스킴이 맨 앞이어야 한다 — expo-linking이 첫 칸으로 앱 주소를 만든다(개발 변형 §4.7). 둘째 칸 = 구글 역순 클라이언트 ID.
   scheme: [DEV ? 'booktimer-dev' : 'booktimer', GOOGLE_IOS_URL_SCHEME],
-  version: '1.3.4', // 1.3.3 + 긴 글 서식 모듈 maxlength-style(네이티브 — 새 빌드다)
+  // 1.3.5 = PiP 창 모듈 pip · UIBackgroundModes audio(PiP 설계 2026-12-20 — 네이티브라 새 빌드다).
+  // main 1.3.4(#1522 — 1.4.0 앱 안 구매 보류로 되돌림) 다음 판. 출시 묶음 · 판 이름은 메인 세션이 정한다(설계 §8)
+  version: '1.3.5',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic', // 다크 스플래시가 Info.plist를 Automatic으로 바꾼다 — 둘을 같이(withIosSplashInfoPlist)
@@ -57,6 +59,8 @@ const config: ExpoConfig = {
       CFBundleName: NAME,
       // 권한은 묻지 않는다 — expo-image의 ph:// 불러오기가 Photos를 참조해 문구가 없으면 업로드가 거절된다(ITMS-90683 · 1.3.2 (4) 2026-12-08)
       NSPhotoLibraryUsageDescription: '사진 보관함에 있는 사진을 화면에 보여 줄 때만 사용해요',
+      // PiP 창(설계 2026-12-20 REQ-16) — 앱 밖에서 창이 뜨고 사는 데 필요하다. 앱은 소리를 틀지 않는다(측정 중에만 세션을 섞는 설정으로 잡는다)
+      UIBackgroundModes: ['audio'],
     },
     config: {
       usesNonExemptEncryption: false,
