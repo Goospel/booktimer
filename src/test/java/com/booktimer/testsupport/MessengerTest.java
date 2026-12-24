@@ -3,6 +3,7 @@ package com.booktimer.testsupport;
 import com.booktimer.toss.TossMessengerClient;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -14,7 +15,8 @@ import java.lang.annotation.Target;
 
 /**
  * 토스 메신저(푸시) 테스트 세계 — 메신저 클라이언트 목 + 가변 시계({@link MutableClock}) + 캠페인 속성 7줄.
- * 이 애너테이션을 단 테스트 클래스는 스프링 컨텍스트 하나를 공유한다(T-235).
+ * 이 애너테이션을 단 테스트 클래스는 스프링 컨텍스트 하나를 공유한다(T-235). 가변 시계와 MockMvc가 필요한 가짜 구글 왕복
+ * ({@link FakeGoogle})도 여기 산다 — 구글 로그인만 바꾸므로 메신저 테스트와 겹치지 않는다.
  *
  * <p>켜는 것 = 완독·목표·공부 템플릿 코드 + DM·운영 알림(스위치와 템플릿). 끄는 것 = 스케줄러 점등
  * ({@code goal-met-enabled}·{@code study-goal-enabled}·N3 독서 알림 {@code reading-reminder-enabled}) —
@@ -44,7 +46,8 @@ import java.lang.annotation.Target;
         "booktimer.toss.messenger.ops-alert-template-code=OPS_TEST"
 })
 @MockitoBean(types = TossMessengerClient.class)
-@Import(MutableClock.Config.class)
+@AutoConfigureMockMvc
+@Import({MutableClock.Config.class, FakeGoogle.Config.class})
 @ExtendWith(MutableClock.ResetExtension.class)
 public @interface MessengerTest {
 }

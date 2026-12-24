@@ -3,6 +3,7 @@ package com.booktimer.config;
 import com.booktimer.auth.ApiTokenService;
 import com.booktimer.security.BearerTokenFilter;
 import com.booktimer.security.BookTimerOidcUserService;
+import com.booktimer.security.GoogleFreshStart;
 import com.booktimer.security.LoginAttemptFilter;
 import com.booktimer.security.LoginAttemptService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +17,8 @@ import org.springframework.security.authentication.DefaultAuthenticationEventPub
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -158,14 +161,19 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    BookTimerOidcUserService oidcUserService,
-                                                   LoginAttemptService loginAttemptService) throws Exception {
+                                                   LoginAttemptService loginAttemptService,
+                                                   ClientRegistrationRepository clientRegistrations,
+                                                   GoogleFreshStart freshStart) throws Exception {
+        var toGoogle = new DefaultOAuth2AuthorizationRequestResolver(clientRegistrations);
+        toGoogle.setAuthorizationRequestCustomizer(request -> freshStart.leavingToGoogle());
         http
                 .authorizeHttpRequests(auth -> auth
                         // 루트("/")는 공개 소개(랜딩) 페이지를 겸한다 — 익명이면 서비스 소개, 로그인이면 대시보드로
                         // 컨트롤러가 분기한다(DashboardController). default-deny면 익명 루트가 로그인으로 302 튕겨
                         // 검색/광고 크롤러가 본문을 못 본다. 대시보드 데이터는 principal이 있을 때만 로드되므로 노출 없음.
-                        // /verify-email: 가입 인증 링크는 비로그인 상태로 메일에서 열릴 수 있어 공개. (재발송 POST는
-                        // 로그인 필요 — default-deny가 처리.) 토큰 자체가 자격이라 공개여도 안전(추측 불가·일회용·만료).
+                        // /verify-email은 공개가 아니다 — 인증은 그 계정에 로그인한 사람이 마친다. 비로그인으로 메일 링크를
+                        // 열면 로그인으로 보냈다가 SavedRequest로 돌아온다.
+                        // /google-fresh-start: 구글 로그인이 멈춘 로그인 화면의 「새로 시작」 단추(아직 비로그인 · CSRF 유지).
                         // /password/**: 비밀번호를 잊은 사용자는 비로그인 상태라 재설정 요청·확정 경로(forgot/reset)는 공개.
                         // 재설정도 토큰이 자격이라 공개여도 안전. CSRF는 POST 폼에 유지(아래 기본 활성).
                         // /unsubscribe: 마케팅 메일 수신거부 링크는 비로그인 상태로 메일에서 열린다(토큰이 신원 증명).
@@ -179,7 +187,7 @@ public class SecurityConfig {
                         // 리버스프록시(Caddy) blue-green 전환이 upstream 헬스체크로 readiness를 쓰는데, 여기가 막혀
                         // 302가 나가면 프록시가 앱을 영영 unhealthy로 보고 서비스 전체가 503이 된다.
                         // 노출 표면은 {"status":"UP"} 뿐(show-details 기본 never)이라 /actuator/health와 동급이다.
-                        .requestMatchers("/", "/dashboard", "/signup", "/login", "/privacy", "/terms", "/verify-email", "/password/**", "/unsubscribe", "/error", "/actuator/health", "/actuator/health/**", "/css/**", "/js/**", "/favicon.ico", "/manifest*.json", "/icons/**", "/sw.js", "/pwa-install*.js").permitAll()
+                        .requestMatchers("/", "/dashboard", "/signup", "/login", "/privacy", "/terms", "/google-fresh-start", "/password/**", "/unsubscribe", "/error", "/actuator/health", "/actuator/health/**", "/css/**", "/js/**", "/favicon.ico", "/manifest*.json", "/icons/**", "/sw.js", "/pwa-install*.js").permitAll()
                         // ads.txt(AdSense 소유권·수익 보호) + robots.txt(크롤 지시): 크롤러가 비인증으로 읽어야 하는
                         // 공개 정적 파일. default-deny라 명시 안 하면 로그인으로 302 튕겨 크롤러에게 모호한 신호가 된다.
                         .requestMatchers("/ads.txt", "/robots.txt").permitAll()
@@ -196,6 +204,7 @@ public class SecurityConfig {
                 // 소셜 로그인: 같은 커스텀 로그인 화면을 쓰고, OIDC 사용자 처리는 우리 어댑터에 위임한다.
                 .oauth2Login(oauth -> oauth
                         .loginPage("/login")
+                        .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(toGoogle))
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(oidcUserService)))
                 // 무차별 대입 방어: 잠긴 IP의 로그인 시도를 인증 필터에 닿기 전에 단락한다.
                 .addFilterBefore(new LoginAttemptFilter(loginAttemptService),

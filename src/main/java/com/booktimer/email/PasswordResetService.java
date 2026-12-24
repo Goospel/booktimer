@@ -1,6 +1,8 @@
 package com.booktimer.email;
 
+import com.booktimer.auth.ApiTokenRepository;
 import com.booktimer.security.SessionInvalidator;
+import com.booktimer.user.TossLinkCodeRepository;
 import com.booktimer.user.User;
 import com.booktimer.user.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,7 +23,8 @@ import java.util.Optional;
  * 보내지 않고, 부재 계정도 보내지 않는다.
  *
  * <p><b>교체({@link #reset})</b>: 링크의 토큰을 소비해 유효하면 새 비밀번호를 해싱해 교체·저장하고,
- * <b>그 사용자의 세션을 전부 끊는다</b>({@link SessionInvalidator}) — 비번이 샜다고 보고 재설정하는 사람에게
+ * <b>그 사용자의 웹 세션을 전부 끊고 앱 로그인(API 토큰 · 연결 코드 · Apple 연결)도 정리한다</b>
+ * ({@link SessionInvalidator}) — 비번이 샜다고 보고 재설정하는 사람에게
  * 정작 필요한 건 옛 비번으로 이미 들어와 있는 세션의 축출이다. 토큰이 무효/만료/이미 사용/type 불일치면
  * 아무 것도 바꾸지 않는다(일회용 — {@link EmailTokenService}).
  */
@@ -33,6 +36,8 @@ public class PasswordResetService {
     private final EmailDispatcher emailDispatcher;
     private final PasswordEncoder passwordEncoder;
     private final SessionInvalidator sessionInvalidator;
+    private final ApiTokenRepository apiTokenRepository;
+    private final TossLinkCodeRepository tossLinkCodeRepository;
     private final String baseUrl;
 
     public PasswordResetService(UserRepository userRepository,
@@ -40,12 +45,16 @@ public class PasswordResetService {
                                 EmailDispatcher emailDispatcher,
                                 PasswordEncoder passwordEncoder,
                                 SessionInvalidator sessionInvalidator,
+                                ApiTokenRepository apiTokenRepository,
+                                TossLinkCodeRepository tossLinkCodeRepository,
                                 @Value("${booktimer.base-url:http://localhost:8080}") String baseUrl) {
         this.userRepository = userRepository;
         this.tokenService = tokenService;
         this.emailDispatcher = emailDispatcher;
         this.passwordEncoder = passwordEncoder;
         this.sessionInvalidator = sessionInvalidator;
+        this.apiTokenRepository = apiTokenRepository;
+        this.tossLinkCodeRepository = tossLinkCodeRepository;
         this.baseUrl = baseUrl;
     }
 
@@ -67,7 +76,7 @@ public class PasswordResetService {
     }
 
     /**
-     * 재설정 링크의 토큰을 검증하고, 유효하면 새 비밀번호를 해싱해 교체·저장한다.
+     * 재설정 링크의 토큰을 검증하고, 유효하면 새 비밀번호를 해싱해 교체·저장한 뒤 웹 세션과 앱 로그인을 정리한다.
      *
      * @return 유효 토큰이라 교체했으면 {@code true}, 무효/만료/이미 사용이라 아무 것도 바꾸지 않았으면 {@code false}
      */
@@ -79,6 +88,9 @@ public class PasswordResetService {
         }
         User user = consumed.get();
         user.changePassword(passwordEncoder.encode(newRawPassword));
+        apiTokenRepository.deleteByUser(user);
+        tossLinkCodeRepository.deleteByUser(user);
+        user.unlinkAppleSub();
         userRepository.save(user);
         // 비번을 잊어 재설정하는 사람에게 가장 필요한 효과가 이것이다 — 옛 비번으로 이미 들어와 있는 세션 축출.
         // 이 흐름은 비로그인(메일 링크)이라 남길 "내 창"이 없다.
@@ -88,13 +100,14 @@ public class PasswordResetService {
 
     /** 재설정 메일 HTML 본문(간단한 문자열 빌더 — 별도 템플릿 엔진 배선 없이). */
     private static String buildBody(User user, String link) {
+        String loginId = user.getLoginId() == null ? "" : "<p>아이디: " + escape(user.getLoginId()) + "</p>\n";
         return """
                 <p>%s님, 안녕하세요.</p>
                 <p>BookTimer 비밀번호 재설정 요청을 받았습니다. 아래 버튼을 눌러 새 비밀번호를 설정해 주세요.</p>
-                <p><a href="%s">비밀번호 재설정하기</a></p>
+                %s<p><a href="%s">비밀번호 재설정하기</a></p>
                 <p>링크가 열리지 않으면 다음 주소를 붙여넣어 주세요:<br>%s</p>
                 <p>이 링크는 1시간 동안 유효합니다. 본인이 요청하지 않았다면 이 메일을 무시하셔도 됩니다 — 비밀번호는 바뀌지 않습니다.</p>
-                """.formatted(escape(user.getNickname()), link, link);
+                """.formatted(escape(user.getNickname()), loginId, link, link);
     }
 
     /** 닉네임 등 사용자 입력이 HTML 본문에 들어가므로 최소한의 이스케이프(XSS 방지). */

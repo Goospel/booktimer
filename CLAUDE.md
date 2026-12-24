@@ -183,7 +183,7 @@ powershell -File .claude/scripts/remove-worktree.ps1 ../BookTimer-<task>   # 또
     ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
   ```
   ⚠️ **bootRun 정리는 8080 반납까지다 — `./gradlew --stop`을 붙이지 않는다.** `--stop`은 이 머신의 **모든** gradle 데몬을 멈춰 다른 세션이 돌리던 빌드까지 죽인다(T-235·T-078 4회차). 포트로 앱을 죽이면 데몬은 idle로 돌아가고, idle 데몬은 빌드 락을 쥐지 않으며 3시간 뒤 스스로 내려간다.
-- **bootRun docker-compose 컨테이너** — 컨테이너를 만드는 건 `bootRun`이다(테스트는 H2). 워크트리마다 따로 쌓이니 **8080 반납 때 함께 내린다**: `bash .claude/scripts/docker-cleanup.sh`(기본 Exited만 — 멀티세션 안전, `--all`이면 Up 포함·주의). `SessionEnd` 훅이 기본 모드를 자동 호출하므로 일상 누적은 방치해도 청소된다.
+- **bootRun docker-compose 컨테이너** — 컨테이너를 만드는 건 `bootRun`이다(테스트는 H2). 워크트리마다 따로 쌓이니 **8080 반납 때 그 워크트리 루트에서 `docker compose stop`**(DB 유지), **워크트리를 지우기 전에 `docker compose down -v`**(DB 삭제). `SessionEnd` 훅이 부르는 `bash .claude/scripts/docker-cleanup.sh` 기본 모드는 빠뜨린 것 가운데 경로에 `BookTimer`·`Hootnote`가 들고 **작업 폴더가 사라진** Exited만 DB 데이터째 지운다(`--all`은 Up과 폴더가 남은 것까지 데이터째·주의).
 - **gradle 데몬·빌드 락** — 두 세션이 동시에 `./gradlew`를 돌리면 **무한 hang** 가능 → 한 세션에서만 빌드/커밋. hang 대처는 「🧪 TDD → ⚠️ 커밋이 무한 hang 하면」 절(T-078).
 - **"File modified since read" 가드는 버그가 아니라 덮어쓰기 직전 보호** — 재읽기 → 그쪽 변경 보존 → 내 것만 재적용이 정답
 
@@ -317,7 +317,6 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
 
 ## 🛠️ 빌드 / 실행 메모
 
-- 빌드: `./gradlew build` (Windows: `gradlew.bat`)
 - 실행: `./gradlew bootRun` — **`local` 프로파일** 자동 활성(build.gradle `bootRun` 태스크). Security 가 있어 전 엔드포인트 기본 잠김(로컬은 아래 시드 계정으로 로그인). 로그는 콘솔과 `build/logs/app.log`에 함께 쌓인다(판정은 「🖥️ 프론트 검증」 서버 로그 판정). 서버가 떠 있는 동안 Windows는 그 파일을 잠근다 — `./gradlew clean`·워크트리 삭제는 서버를 끈 뒤에.
 - **로컬 테스트 계정(시드)** — **로컬 전용이다. 운영엔 테스트 계정이 없다.**
   - `bootRun` 시 `LocalTestAccountSeeder(@Profile("local"))`가 멱등하게 시드. login_id: `testid`
@@ -328,32 +327,15 @@ PowerShell 5.1 에서 한글 커밋 메시지를 인라인으로 넘기면 깨�
   - 위 로컬 비밀번호가 여기 있는 건 안전하다 — `LocalTestAccountSeeder` 하드코딩 **로컬 픽스처**이고
     `@local.test`는 라우팅 불가 예약 TLD다.
 - DB: `compose.yaml` 의 MySQL 이 `bootRun` 때 DevTools docker-compose 연동으로 자동 기동 (Docker 필요) — 정리는 「🪢 다중 세션 → bootRun docker-compose 컨테이너」 줄.
-- 테스트 DB: **테스트는 H2 인메모리**(`src/test/resources/application.properties`) — Docker 없이 독립 실행(docker-compose 자동 기동 꺼짐).
-- toolchain: Java 21 (로컬에 없어도 foojay-resolver 가 자동 다운로드)
 - **프론트 번들 (Vue 섬)**: `npm --prefix frontend run build` — `src/main/resources/static/<앱>/<앱>.js` 재생성. `frontend/` TS 수정 후 `bootRun` 전에 반드시 재실행 (T-063). 산출물은 git add·commit까지 해야 반영.
   **(훅 `require-bundle-build.ps1`이 `frontend/**` 스테이징 커밋 전 재빌드·diff를 검사한다.)**
 - **책생글 앱 화면 확인 = 개발 앱 「책생글 개발」 + Metro**: PR 워크트리의 `app/`에서(`npm --prefix app ci` 먼저 — 정션 금지) 사용자 터미널 탭에 Git Bash `APP_VARIANT=development EXPO_PUBLIC_DUMMY_BLOG=1 npx expo start --dev-client --port 8082 --scheme booktimer-dev`(PowerShell은 `$env:APP_VARIANT='development'; $env:EXPO_PUBLIC_DUMMY_BLOG='1'; npx expo start --dev-client --port 8082 --scheme booktimer-dev` — 그 탭은 Metro 전용, 게시 · 지문 검사는 다른 탭). npm 스크립트로 만들지 않는다 — `package.json` scripts는 production 지문에 해시된다.
-  **개발 앱의 서버 = PC 시험 서버(2026-12-14~)**: 개발 앱은 Metro를 띄운 PC의 `http://<Metro IP>:8080`만 부른다 — 운영 주소는 앱이 거부한다(`app/src/api/baseUrl.ts`). 그래서 Metro보다 먼저 세 가지를 한다.
-  ① Docker Desktop을 켠다(Claude 밖에서 — `Start-ScheduledTask StartDockerDesktop`).
-  ② 서버 탭(Metro 탭과 따로)에서 `./gradlew bootRun`. 앱만 바꾼 PR이면 그 PR 워크트리, 서버도 바꾼 짝 PR이면 서버 쪽 워크트리에서 띄운다.
-  ③ 그 서버 워크트리 루트에서 `bash .claude/scripts/local-log-gate.sh mark`가 exit 0이어야 한다(exit 3 = 8080이 다른 워크트리 서버 → 멈춘다).
+  **개발 앱의 서버 = PC 시험 서버(2026-12-14~)**: 개발 앱은 Metro를 띄운 PC의 `http://<Metro IP>:8080`만 부른다 — 운영 주소는 앱이 거부한다(`app/src/api/baseUrl.ts`). ⚠️ **Metro를 켜거나 기기 확인을 하기 전에 `app-device-check` 스킬(`.claude/skills/app-device-check/SKILL.md`)을 연다** — 먼저 켤 서버 세 단계 · 로컬 DB 조회 · Metro·서버 로그 통과 기준이 거기 있다.
   시험 계정은 그 서버에 애플 · 구글 · 카카오로 로그인하면 생긴다(빈 계정 · 운영과 무관). AI 질문 · 책 검색은 레포 밖 `~/.booktimer/local.properties`가 있어야 된다. 키는 사용자가 넣고, Claude는 값을 읽지 않고 `grep -oE '^[a-z][a-z.-]*=' ~/.booktimer/local.properties`로 이름만 본다.
-  로컬 데이터는 손으로 지우지 않는다 — 세션 정리 훅이 꺼진 컨테이너째 지운다(여러 날 이어 보는 시험은 서버를 켜 둔다). 바로 비우려면 서버를 끄고 그 워크트리 루트에서 `docker compose down -v`.
-  로컬 DB 조회(허락 불필요)는 그 워크트리 루트에서 `docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -N' <<'SQL'` … `SQL`(heredoc이라 SQL 속 `'$.turns'` 따옴표가 깨지지 않는다).
-  기본이 「개발 버전」이다(사용자 지정 2026-12-08): 개발 모드 + 더미 글(`EXPO_PUBLIC_DUMMY_BLOG=1` — 홈에 앱 안 가짜 글을 채워 스크롤 · 탭 바 확인이 되게, 서버에 쓰지 않는다 · `app/src/api/devFixtures.ts`). 더미 글은 개발 모드에서만 켜진다 — 끊김 측정처럼 릴리스 모드(`--no-dev --minify`)가 필요할 때만 그 둘을 붙이고, 그때는 더미 글이 꺼져 실데이터로 본다.
-  **Metro 로그 판정 (2026-12-09~ · 로그 중계 2026-12-21~)**: 기기 확인을 시작할 때 앱을 앱 전환기에서 완전히 닫고 다시 열게 한다(또는 Metro 탭에서 `r` — 백그라운드에서 돌아오는 것만으로는 안 찍힌다. 앱이 실릴 때마다 Metro에
-  `[fonts] ok 4/4`가 찍힌다 — `app/src/theme/fontCheck.ts`). 개발 빌드의 console 줄은 앱이 Metro에 따로 연 소켓(`app/src/lib/devLogRelay.ts`)으로 가서 백그라운드(홈 · 다른 앱 · PiP)를 다녀와도 오고, 줄 끝(여러 줄이면 그 항목 끝)에 실림 안 번호 `#n`이 붙는다.
-  끝나면 앱을 한 번 앞으로 가져와 10초 뒤 터미널 읽기 도구로 Metro 탭을 읽는다 — 앞으로 올 때마다 꼬리 표지 `[devlog] active #k`가 한 줄 온다.
-  판정 구간은 둘이다. **번호 구간** = 마지막 `[fonts] ok 4/4` ~ 그 뒤 마지막 `[devlog] active` — 번호 연속은 여기서 잰다. **세는 구간** = 같은 실림의 `[fonts] ok 4/4` 뒤 보이는 줄 전부(마지막 꼬리 뒤 줄과 10초 기다린 끝까지) — ERROR · WARN 수 · `[api] fail` · 있음 · 없음 판정은 여기서 한다(꼬리는 앞으로 오는 순간 다른 처리보다 먼저 번호를 받아, 그 순간 찍힌 줄은 꼬리 뒤에 온다). 확인을 시작할 때 실린 `[fonts] ok 4/4 #n`이 확인 끝까지 마지막이어야 한다 — 그 뒤 `[fonts] ok`가 또 있으면 「Metro 판정 불가(다시 실림)」로 보고한다(다시 실리면 번호가 1부터 다시 시작해, 그 앞에서 빠진 줄이 구간 밖으로 가려진다). 번호 구간의 번호가 빈 곳 없이 이어져야 한다(같은 번호가 두 번이면 다시 보낸 것 — 하나로 센다 · 번호가 다 있으면 찍힌 순서는 보지 않는다 — 스택이 달린 WARN · ERROR는 Expo가 심볼화를 마친 뒤 찍어 뒤 번호보다 늦게 올 수 있다). 빈 번호가 있거나 꼬리 표지가 안 오면(한 번 더 앞으로 가져와 10초 뒤에도) 「Metro 판정 불가(빈 번호 a~b · 꼬리 없음)」로 보고한다 — 「그 줄이 안 왔다」는 없음 판정은 이 조건을 채운 구간에서만 통과로 적는다.
-  세는 구간의 ERROR · WARN 머리 줄을 센다 — 예상 줄을 빼고 0이어야 통과, 있으면 원인을 보고에(`[fonts] missing …`이 찍혀도 보고 대상). 예상 줄은 둘: 실릴 때마다 한 번 `WARN  Linking found multiple possible URI schemes …`(expo-linking — `_layout.tsx`의 LogBox 숨김은 Metro엔 안 듣는다) · 실림당 많아야 한 번 — `WARN  Disconnected from Metro…` 또는 `WARN  Cannot connect to Metro.`(둘 중 먼저 난 하나 — RN 자체 HMR 소켓이 닫혔다는 알림. 실패로 닫히면 RN이 error를 close보다 먼저 내서 뒤의 문구가 된다. 백그라운드 · Metro 재시작 · 와이파이 끊김. Fast Refresh만 멈추고 판정 줄은 중계로 온다. 기기 화면 위 빨간 띠 「Fast Refresh disconnected」도 같은 것 — 닫기 단추로 닫는다).
-  세는 구간의 `[api] fail` 줄(개발 빌드의 서버 요청 실패 — LOG라 위 수에 안 든다 · `app/src/api/failLog.ts`)도 세어 줄마다 기대한 실패(일부러 끊은 연결 · 409 낡은 판 등)인지 적는다 — 기대 밖이면 원인을 보고에(통과로 덮지 않는다). `rid=`가 있으면 서버 워크트리에서 `grep -n '<rid>' build/logs/app.log`.
-  같은 실림의 `[fonts] ok 4/4` 바로 위에 `[api] base http://<IP>:8080`이 있어야 한다. IP가 Metro QR 주소의 IP와 다르거나 `[api] base none`이면 멈춘다(엉뚱한 서버 · 주소 없음).
-  `[fonts] ok 4/4` 줄이 안 보이면(다른 탭 · 앱이 안 붙음 · 밀려남 — 읽을 줄 수를 늘려도) 「Metro 판정 불가」로 보고한다. 탭에서 밀려났으면 `app/`에서 `npx expo command:events <Metro를 띄운 워크트리 폴더 이름> --filter metro:client_log --since 30m`으로 다시 읽는다(JSONL — `data` 끝 칸이 번호). 시각은 줄 안의 `@` 값(기기 UTC)으로 비교한다 — 중계가 몰아 보낸 줄은 Metro에 늦게 찍힌다.
-  서버 쪽은 그 서버 워크트리의 `build/logs/app.log`다.
+  로컬 데이터는 서버를 꺼도 워크트리 폴더가 있는 동안 남는다. 비우거나 워크트리를 지우려면 먼저 서버를 끄고 그 워크트리 루트에서 `docker compose down -v`.
   `--scheme booktimer-dev`는 빼지 않는다 — 없으면 QR 스킴이 `exp+chaeksaenggeul`이 되는데 TestFlight 앱도 그 스킴을 가져 카메라 QR이 어느 앱을 열지 정해지지 않는다.
   개발 앱이 깔린 기기에서는 내 Metro QR 말고는 앱을 여는 링크·QR을 (스킴과 무관하게 — 「책생글 개발」 · `exp+chaeksaenggeul` · `booktimer-dev` · 구글 역순 스킴 · 카카오 스킴 모두) 열지 않는다 — 개발 클라이언트는 등록된 어느 스킴으로든 `__expo_*` 매개변수가 붙은 링크 하나로 남의 JS를 확인 없이 싣고(expo-dev-menu `ExpoLauncherURL.swift` — 스킴 검사 없음), 그 JS는 기기에 저장된 로그인 토큰 · 초안을 읽을 수 있다(문서 규칙 — 자동 검사 없음 · PR-L 설계 D2).
   예외: 앱이 스스로 그린 위젯 단추(`app/src/lib/widgetIntent.ts`의 `WIDGET_URL` — 위젯 파일엔 주소 글 0을 `widgetIntent.test.ts` 가드가 잠근다) · Live Activity를 눌렀을 때 여는 주소(`app/src/lib/surfaces.ts`) — 둘 다 소스 상수 · `__expo` 없음 — 는 눌러도 된다(위젯 확장 설계 D8).
   개발 앱은 모든 PR 세션이 함께 쓰는 한 대다 — 하룻밤 기기 확인(위젯 자정 등)은 「쓰기 ~ 확인」 동안 다른 세션이 개발 앱을 열거나 8082에 Metro를 띄우지 않게 원장 CHECK에 적고, 쓰기 직전 8082 주인 프로세스의 명령줄이 내 워크트리인지 본다. 개발 클라이언트는 다시 켤 때 마지막 주소(PC:8082)를 저절로 열고, 위젯 쓰기는 저장값을 통째로 덮어 그 세션의 옛 JS가 내 쓰기를 지운다(T-277).
-  서버 쪽: 확인을 마치면 그 서버 워크트리 루트에서 `bash .claude/scripts/local-log-gate.sh check`(exit 0). 끝나면 8080을 반납한다(기존 규칙).
 - ⚠️ **잔디 방향 규약**: 서버 `ContributionGraphBuilder`가 weeks를 뒤집어 보낸다 — **`weeks[0]` = 최신 주 = 왼쪽**, `monthLabels`도 그 순서 기준. 최근 N주는 `slice(0, N)`. oldest-first로 가정하면 안 된다 — 두 화면이 같은 오가정으로 깨졌고 조사 서브에이전트도 오독했다. 규약은 `app/src/api/types.ts` 주석 + 최신 주만 초록인 픽스처 단언(`app/src/lib/widgetPayload.test.ts`).
 - **웹 콘솔(App Store Connect · 카카오 · 구글)은 「사용자 몫」이 아니다 — 사용자에게 넘기는 건 로그인(비밀번호 · 인증 코드)뿐**(2026-12-08 사용자 교정 — 반복).

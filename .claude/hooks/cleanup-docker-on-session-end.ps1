@@ -2,7 +2,7 @@
 #
 # BookTimer 규칙(CLAUDE.md): bootRun(spring-boot-docker-compose)이 워크트리별로 띄운
 # MySQL 컨테이너가 미정리(Up 좀비)·고아(Exited)로 누적된다. 이 훅은 세션이 끝날 때
-# docker-cleanup.sh를 "기본 모드(Exited만 — 멀티세션 안전, Up은 보존)"로 1회 호출해
+# docker-cleanup.sh를 "기본 모드(작업 폴더가 사라진 Exited만, DB 데이터째 — Up과 폴더가 있는 것은 보존)"로 1회 호출해
 # 일상적 누적을 사람 손 없이 청소한다(gap#3 자동배선). --all은 절대 쓰지 않는다.
 #
 # SessionEnd 훅은 세션 종료를 막지 못한다(부작용 전용) — 그러므로 docker 미설치·미기동·
@@ -27,6 +27,7 @@ if ([string]::IsNullOrWhiteSpace($cleanup)) {
 $cleanup = $cleanup -replace '\\', '/'
 
 # bash나 스크립트가 없거나 실패해도 무시 — 어떤 경우에도 종료를 막지 않는다.
-try { & bash $cleanup *> $null } catch { }
+# 전체 경로로 부른다 — 세션 PATH의 `bash`는 WSL이라 C:/ 경로를 못 열고, 아래 줄이 그 오류를 버린다(T-282).
+try { & 'C:\Program Files\Git\bin\bash.exe' $cleanup *> $null } catch { }
 
 exit 0

@@ -53,6 +53,12 @@ public class OAuthUserProvisioningService {
         this.clock = clock;
     }
 
+    /** 확인 없이 부르는 꼴 — 미검증 이메일 가입 계정을 만나면 지우지 않고 멈춘다. */
+    @Transactional
+    public User provision(String sub, String email, String hd, String displayName, Boolean emailVerified) {
+        return provision(sub, email, hd, displayName, emailVerified, false);
+    }
+
     /**
      * 구글 신원 판정으로 사용자를 찾고(고정 → 이메일), 없으면 GOOGLE 소셜 사용자로 새로 만든다. 연 계정의 빈 고정은 채운다.
      *
@@ -73,12 +79,15 @@ public class OAuthUserProvisioningService {
      * @param hd            토큰의 구글 워크스페이스 도메인(없으면 null)
      * @param displayName   provider가 준 표시 이름(비면 이메일 local part를 닉네임으로)
      * @param emailVerified provider의 {@code email_verified} 클레임(true가 아니면 거부)
+     * @param purgeConfirmed 같은 이메일의 미검증 이메일 가입 계정을 지워도 된다는 확인을 사람에게 받았는가
      * @return 기존 또는 새로 만든 사용자(고정했으면 다시 읽은 것 — {@code getGoogleSub()}가 보인다)
+     * @throws UnverifiedLocalAccountException 지울 계정을 만났는데 확인이 없음 — 아무것도 바꾸지 않는다
      * @throws OAuth2AuthenticationException 이메일 미검증({@code email_not_verified}) · 합성 도메인({@code synthetic_email}) ·
      *                                       다른 구글 계정에 고정됨/고정 경합({@value #GOOGLE_ACCOUNT_MISMATCH})
      */
     @Transactional
-    public User provision(String sub, String email, String hd, String displayName, Boolean emailVerified) {
+    public User provision(String sub, String email, String hd, String displayName, Boolean emailVerified,
+                          boolean purgeConfirmed) {
         if (emailVerified == null || !emailVerified) {
             throw new OAuth2AuthenticationException("email_not_verified");
         }
@@ -120,10 +129,14 @@ public class OAuthUserProvisioningService {
             case OPEN -> match.user().getGoogleSub() == null ? pin(match.user(), sub, true) : match.user();
             case OPEN_UNPINNED -> match.user();
             case MISMATCH -> throw mismatch(match.user());
-            // pre-hijacking 차단(정책 ①, N-053): 같은 이메일을 *미검증 LOCAL*로 선점한 계정은 자동 연결하지 않고
-            // 폐기한 뒤 OAuth 신규로 만든다 — 미검증 = 이메일 소유 미증명이라, Google이 소유를 보증한 OAuth가
-            // 진짜 주인이다. 검증된 LOCAL·기존 OAuth 계정은 정당한 소유자이므로 그대로 연결한다(폐기 안 함).
+            // 정책 ①(N-053): 같은 이메일의 *미검증 LOCAL* 계정은 자동 연결하지 않는다 — 미검증 = 이메일 소유 미증명이라
+            // Google이 소유를 보증한 OAuth가 진짜 주인이다. 다만 본인이 만든 계정일 수 있어 사람에게 물은 확인이 있을 때만
+            // 폐기하고 새로 만든다. 확인이 없으면 멈춘다. 검증된 LOCAL·기존 OAuth 계정은 그대로 연결한다(폐기 안 함).
             case PURGE_LOCAL -> {
+                if (!purgeConfirmed) {
+                    log.info("google login held userId={}", match.user().getId());
+                    throw new UnverifiedLocalAccountException(match.user().getLoginId());
+                }
                 accountService.purgeUnverifiedLocalAccount(match.user());
                 yield createOAuthUser(sub, email, displayName);
             }

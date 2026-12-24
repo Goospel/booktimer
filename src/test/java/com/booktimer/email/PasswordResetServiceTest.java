@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,10 +43,14 @@ class PasswordResetServiceTest {
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @Mock
     private com.booktimer.security.SessionInvalidator sessionInvalidator;
+    @Mock
+    private com.booktimer.auth.ApiTokenRepository apiTokenRepository;
+    @Mock
+    private com.booktimer.user.TossLinkCodeRepository tossLinkCodeRepository;
 
     private PasswordResetService service() {
         return new PasswordResetService(userRepository, tokenService, emailDispatcher, passwordEncoder,
-                sessionInvalidator, BASE_URL);
+                sessionInvalidator, apiTokenRepository, tossLinkCodeRepository, BASE_URL);
     }
 
     private User localUser() {
@@ -74,6 +79,25 @@ class PasswordResetServiceTest {
         verify(emailDispatcher).dispatch(to.capture(), any(), body.capture());
         assertThat(to.getValue()).isEqualTo("reader@booktimer.com");
         assertThat(body.getValue()).contains(BASE_URL + "/password/reset?token=RESETRAW123");
+    }
+
+    @Test
+    @DisplayName("REQ-05 · 재설정 메일에 아이디가 적힌다 — 아이디가 없는 계정이면 그 줄을 뺀다")
+    void requestReset_mailCarriesLoginId() {
+        User withoutLoginId = User.of("noid@booktimer.com", "hash", "책벌레", "Asia/Seoul", Role.USER);
+        User withLoginId = localUser();
+        when(userRepository.findByEmail("reader@booktimer.com")).thenReturn(Optional.of(withLoginId));
+        when(userRepository.findByEmail("noid@booktimer.com")).thenReturn(Optional.of(withoutLoginId));
+        when(tokenService.issue(any(), any())).thenReturn("RESETRAW123");
+
+        service().requestReset("reader@booktimer.com");
+        service().requestReset("noid@booktimer.com");
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(emailDispatcher, times(2)).dispatch(any(), any(), body.capture());
+        assertThat(body.getAllValues().get(0)).contains("아이디: " + withLoginId.getLoginId());
+        assertThat(body.getAllValues().get(1)).contains("/password/reset?token=")
+                .doesNotContain("아이디").doesNotContain("null");
     }
 
     @Test

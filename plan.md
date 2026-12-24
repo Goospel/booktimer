@@ -4947,6 +4947,41 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 
 ## 🧹 기술 부채 / 후속 정리
 
+### ✅ 세션 종료 때 Docker 정리가 실제로 돈다 — 볼륨까지 (2026-12-23)
+- ✅ 종료 훅이 Git Bash를 전체 경로로 부른다 — 그전에는 `bash`가 WSL로 열려 조용히 실패했다(guards.md T-282 2회차)
+- ✅ `docker-cleanup.sh`가 `rm -v` · `rm -fv` — 이름 없는 볼륨(DB 하나에 약 0.2GB)도 함께 지운다
+- ✅ 기본 모드는 작업 폴더가 사라진 것만 지운다 — 열린 작업의 꺼진 DB는 남긴다
+- ✅ 짝 PR(`fix/backup-test-volumes`): `deploy/tests/test-backup-restore.sh`도 `rm -fv`. `deploy/` 아래라 머지가 운영 배포를 일으켜, 다음 서버 배포 때 함께 머지한다
+- ✅ 실제 세션 종료로 확인(2026-12-24, 메인 체크아웃에서 헤드리스 세션 1회) — 작업 폴더가 없는 시험용 컨테이너만 볼륨까지 지워지고, 폴더가 있는 것과 실행 중인 DB는 남았다
+
+### ⏸ 열린 의존성 경고 정리 — 21건 · 13묶음 (2026-12-23 조회)
+- **왜 지금 안 하나**: 2026-12-23에는 목록만 올리기로 했다 — 실제로 올리는 일은 따로 정한다. 재개: 사용자가 착수를 정할 때. 그 사이 목록이 바뀌므로 시작 전에 다시 조회한다 — `gh api "repos/Goospel/booktimer/dependabot/alerts?state=open&per_page=100"`
+- **이미 열린 PR이 있는 것 — 6묶음 · 9건** (PR의 잠금 파일로 대조)
+
+| 무엇을 → 어느 버전 | 매니페스트 (npm) | 건수 | 열린 PR | 올릴 때 볼 것 |
+|---|---|---|---|---|
+| `semver` 6.3.1 → 6.3.2 · 7.8.5 → 7.8.6 | `app/package-lock.json` | 2 | #1527 | 주 버전 그대로 |
+| `terser` 5.51.2 → 5.51.3 이상 | `app/package-lock.json` | 1 | #1434 (5.51.4) | 주 버전 그대로 |
+| `ws` 7.5.13 → 7.5.14 · 8.22.0 → 8.23.0 이상 | `app/package-lock.json` | 2 | #1432 (7.5.14 · 8.23.1) | 주 버전 그대로. #1414도 일부를 올리지만 8.22.0이 한 벌 남는다 |
+| `zod` 3.25.76 → 4.6.6 이상 | `app/package-lock.json` | 1 | #1414 | 주 버전 3 → 4지만, #1414는 `@expo/cli`를 58.1.22로 올려 `zod`를 잠금 파일에서 없앤다. CI 빨강 — `app-config.test.ts` REQ-168(핵심 네이티브 패키지는 한 벌씩). 위쪽 ⏸ 「RN이 레거시 로그 전달을 걷어 낼 예정」의 재개 조건도 이 버전이다 |
+| `@vitest/mocker` 4.1.11 → 4.1.12 | `frontend/package-lock.json` | 2 | #1330 · #1534 | 주 버전 그대로. #1534는 14개를 함께 올리는 묶음이고 CI 빨강 — 섬 번들을 다시 만들어 커밋해야 한다. 경고만 닫으려면 #1330 |
+| `brace-expansion` 5.0.9 → 5.0.12 | `frontend/package-lock.json` | 1 | #1280 | 주 버전 그대로 |
+
+- **열린 PR이 없는 것 — 7묶음 · 12건** (모두 간접 의존성. 2026-12-23 최신판 기준으로 상위 패키지가 옛 범위를 요구해, 상위의 새 판을 기다리거나 버전을 덮어써야 한다)
+
+| 무엇을 → 어느 버전 | 매니페스트 | 건수 | 올릴 때 볼 것 |
+|---|---|---|---|
+| `css-what` 6.2.2 → 8.1.0 | `app/package-lock.json` (npm) | 3 | 주 버전 6 → 8. 상위 `css-select` ^5.1.0은 `react-native-svg` 최신판(15.16.2)도 그대로다 |
+| `glob` 10.5.0 · 13.0.6 → 14.0.6 | `app/package-lock.json` (npm) | 2 | 주 버전이 바뀐다. 13.0.7로는 한 건이 남는다. `minimatch`와 함께 올린다 |
+| `minimatch` 9.0.9 · 10.2.6 → 11.0.8 | `app/package-lock.json` (npm) | 2 | 주 버전이 바뀐다. 11.0.1로는 한 건이 남는다 |
+| `plist` 3.1.1 → 5.0.1 | `app/package-lock.json` (npm) | 1 | 주 버전 3 → 5. 상위 `simple-plist` 최신판(1.3.1)이 ^3.0.5를 요구한다 — 덮어쓰면 iOS 프로젝트 생성을 다시 확인 |
+| `glob` 13.0.6 → 14.0.6 | `frontend/package-lock.json` (npm) | 1 | 주 버전 13 → 14. 상위 `js-beautify` 최신판(2.0.3)이 ^13.0.6을 요구한다 |
+| `minimatch` 10.2.6 → 11.0.8 | `frontend/package-lock.json` (npm) | 2 | 주 버전 10 → 11. 11.0.1로는 한 건이 남는다. 상위는 `glob` · `editorconfig` |
+| `commons-lang3` 3.16.0 → 3.18.0 | `settings.gradle` (Gradle) | 1 | 주 버전 그대로. Spring Boot Gradle 플러그인이 `commons-compress` 1.27.1을 거쳐 끌어온다 — Boot 4.2.1도 같은 버전이라 Boot를 올려도 닫히지 않는다 |
+
+- **경고와 짝이 없는 dependabot PR**: #1538(Spring Boot 4.2.1 · Gradle 9.9.4) — 바로 아래 「Boot 4.2」 ⏸에서 정한다
+- **순서 제안**: ① 주 버전이 그대로고 CI가 초록인 #1527 · #1434 · #1432 · #1330 · #1280 → ② #1414 → ③ PR이 없는 것. 여덟 PR 모두 main보다 뒤처져 있어 머지 전에 최신화하고 CI를 다시 본다. `app/` 쪽은 CI의 앱 지문 검사도 보고, 열린 #1525도 `app/package-lock.json`을 바꾸니 순서를 맞춘다. `frontend/` · Gradle 쪽은 머지가 곧 운영 배포다
+
 ### ✅ Spring Boot 4.1.1 → 4.1.4 — 서버 의존성 보안 패치 반영 (2026-12-22)
 - ✅ `build.gradle` 한 줄 — Tomcat 11.0.30 · Jackson 2.21.9 / 3.1.9 · Spring Framework 7.0.12 · Spring Security 7.1.4 · MySQL 드라이버 26.10.0이 BOM으로 따라온다. 해석된 런타임 라이브러리 155개에 GitHub 권고 0건
 - ✅ 운영과 같은 MySQL 8.4에서 4.1.1과 4.1.4를 함께 띄워 확인 — 로그인 세션이 양방향으로 이어지고(배포 중 겹침 · 되돌리기), 화면 · API 46개 주소의 응답 코드가 같다
@@ -4965,6 +5000,12 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - ✅ CLAUDE.md 「🧯 트러블슈팅 활용」 · 허브 머리글·「규칙」 · 트래커 머리글을 guards.md · archive/ 검색 · `ls-tree -r` 번호 명령으로
 - ⏸ 「(경로 없음)」·「(후보 없음)」·「없음·문서」 행 판정 — **왜 지금 안 하나**: 행을 지우거나 고치는 기준은 `/hookify` 회고의 「지우는 기준」이다. 재개: 다음 `/hookify` 회고
 - **다음 세션 시작점**: 이 절은 완료 — 이어서 할 일 없음.
+
+### ✅ 앱 기기 확인 절차를 CLAUDE.md에서 스킬로 (2026-12-23)
+- ✅ 루트 `CLAUDE.md` 28,741자 → 25,445자 — 시험 서버 켜는 순서 · 로컬 DB 조회 · Metro·서버 로그 판정 15줄을 글자 그대로 `.claude/skills/app-device-check/SKILL.md`로 옮기고, 코드에서 바로 아는 3줄(기본 빌드 명령 · 테스트 H2 · toolchain)을 지웠다. `app/CLAUDE.md`가 아니라 스킬인 이유 = 기기 확인은 `app/` 파일을 읽지 않고도 시작한다
+- ✅ 루트에 남긴 것: Metro 명령(`metro-qr` 스킬이 여기서 읽는다) · 하지 말 것(키 값 읽기 · 로컬 데이터 손 삭제 · 남의 QR·링크 · 개발 앱 공유) · 「기기 확인 전에 스킬을 연다」 포인터
+- ✅ 새 세션 발동 확인(`claude -p` 3회): 기기 확인 · Metro 요청 2건은 스킬을 열었고, 웹 화면 확인 1건은 열지 않았다
+- **다음 세션 시작점**: 이 절은 완료 — 이어서 할 일 없음. 기기 확인에서 로그 판정이 빠지는 일이 보이면 그 줄을 루트로 되돌리는 PR부터.
 
 ### ✅ CLAUDE.md에 「main 머지 = 운영 배포」 한 줄 (2026-11-24)
 - ✅ 머지 절차(5번) 아래에 한 줄 — 전역 규칙이 「머지가 곧 배포인 레포」의 PR에는 「이 세션 내내 머지」 버튼을 두지 않으므로, `deploy.yml`을 읽지 않아도 BookTimer를 배포 레포로 알아보게. 근거 = `deploy.yml`의 `on.push.branches: [main]` · `paths-ignore`(`**.md`·`claude-docs/**`·`.claude/**`·`app/**`) · 테스트 → ECR → SSM blue-green 단계
@@ -6614,6 +6655,8 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
       자동 계정 연결 탈취 방어. 개념 **N-026**.
 - [x] **로그인 무차별 대입 방어** (완료 2026-06-02) — IP별 연속 실패 5회→15분 잠금(`LoginAttemptService` + 인증 이벤트 집계
       + `LoginAttemptFilter` 단락). 키를 이메일 아닌 IP로(피해자 잠금 DoS 회피). 개념 **N-026**.
+- [x] **계정 안전 묶음** (완료 2026-12-22) — 로그인 시도 제한 보강 · 인증 메일 재발송 제한
+      (`VERIFY_RESEND` 사용자당 시간당 3회) · 비공개 책 서술 노출 정리(책방도 공개 완독 책이 있을 때만 책BTI 서술을 싣는다).
 - [x] **세션 쿠키 `SameSite=Lax` 명시** (완료 2026-06-02) — `WebConfig#cookieSerializer` 명시 빈으로 SameSite=Lax
       + HttpOnly + (prod)Secure. 세션 외부화 후 세션 쿠키는 `DefaultCookieSerializer`가 써서
       `server.servlet.session.cookie.*` 프로퍼티가 무동작이라 명시 빈 필요(T-021, N-031). **파생 수정**: 이
@@ -6646,6 +6689,19 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
       `SessionInvalidator`가 `PRINCIPAL_NAME` 인덱스로 그 사용자 세션을 찾아 지운다 — 재설정(비로그인 흐름)은
       전부, 변경은 **현재 창만 남기고** 나머지(방금 현재 비번을 증명한 본인이고, 성공 플래시도 그 세션에 실린다).
       principal name은 폼·OIDC 다 `login_id`지만 온보딩 전 첫 세션만 email이라 **둘 다 조회**해 구멍을 막는다.
+- [x] **비밀번호 변경·재설정 뒤 앱 로그인 정리** (완료 ✅ 2026-12-24) — 비밀번호를 바꾸거나 메일 링크로 다시 정하면 그 계정의
+      앱 토큰과 안 쓴 연결 코드도 함께 지운다. 변경은 연결된 Apple을 그대로 두고 해제할 곳을 알리며, 재설정은 Apple 연결도 푼다.
+      완료 문구가 앱 재로그인과 Apple 연결 상태를 알린다. 현재 비밀번호가 틀리거나 링크가 무효면 아무것도 바꾸지 않는다.
+      경쟁사 대조: ① 북트랙 C96(로그인 수단): 다른 방식 ② 차별 — 안전 수리 ③ 따라가는 근거 — 해당 없음
+- [x] **웹 구글 로그인 확인 단계와 이메일 인증 정리** (완료 ✅ 2026-12-24) — 웹 구글 로그인이 같은 이메일의 미인증 이메일 가입
+      계정을 만나면 멈추고 로그인 화면에서 묻는다: 「내 계정이 맞아요」(아이디로 로그인 → 이메일 인증 → 다음부터 구글로도 열림) /
+      「새로 시작」(그 계정과 기록을 지우고 구글로 새로 가입 — 누르면 확인 창으로 한 번 더
+      묻는다). 확인은 화면의 단추로만 생기고 멈춘 그 구글 계정에 10분 안에 한 번만 통하며, 보통 구글 단추로 나가면 거둔다
+      (`security/GoogleFreshStart` — 세션). 구글 로그인 실패는 비밀번호 로그인 제한에 세지 않는다. 이메일 인증은 그 계정에 로그인한 사람이 마친다 —
+      메일의 링크를 로그인 없이 열면 로그인을 거쳐 돌아오고, 다른 계정이면 링크를 쓰지 않고 알린다. 재설정 메일에 아이디를 적는다.
+      앱 가입 · 토스를 연결한 계정 · 인증된 계정은 그대로. 「새로 시작」은 중간 화면(200)을 거쳐 구글로 간다 — CSP `form-action 'self'`가
+      폼 제출에 이어지는 바깥 리다이렉트를 막기 때문이다(guards.md `GoogleFreshStartTest`). DB 변경 없음.
+      경쟁사 대조: ① 북트랙 C96(로그인 수단): 다른 방식 ② 차별 — 안전 수리 ③ 따라가는 근거 — 해당 없음
 - [x] **구매 리다이렉트 오픈 리다이렉트 차단** (완료 ✅ 2026-08-15) — `book.purchase_link`는 `POST /api/books`가
       검증 없이 저장하는 사용자 입력인데 `"redirect:" + link`로 그대로 나갔다. 공개 책 경로(`/u/{loginId}/books/{id}/buy`)는
       **소유자가 아닌 사람이 클릭**하므로, 공격자가 자기 책을 공개해 두면 우리 도메인을 거쳐 임의 사이트에 착지시킬 수 있었다.
@@ -6790,9 +6846,9 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - [x] **발송 포트 토대 (PR-A)** — `com.booktimer.email`: `EmailSender` 포트 + `SmtpEmailSender`(prod·JavaMailSender)/`LoggingEmailSender`(기본·로그만) 어댑터 + `booktimer.email.enabled` 토글(기본 OFF). 인프라 준비 전 코드 선개발·테스트, 준비되면 토글만 켬(`ReadingPersonalityNarrator` 포트 + Gemini `isEnabled` 게이트와 동형). (PR #293)
 - [x] **발송 수단 = SES SMTP 확정·점등** — 프로덕션 액세스 신청 + SMTP 자격증명 발급(SSM SecureString) + `task-definition.json` 주입(`BOOKTIMER_EMAIL_ENABLED=true` → `SmtpEmailSender` 활성, transactional 실발송 ON). 딜리버러빌리티 위해 `.click`→`.app` 이전 선행(N-036 · #310/#311). (PR #312) **+ mail 헬스체크 부활(E단계)**: 첫 가동 안전을 위해 `management.health.mail.enabled=false`로 막아뒀던 헬스체크를 실발송 검증 후 제거해 되살림 — mail DOWN이 진짜 SMTP 장애 신호로 작동(#295 핫픽스의 정상화). (PR #313)
 - [x] **발신 도메인 인증 (DKIM·SPF·DMARC)** — `booktimer.app` Easy DKIM 검증 완료(SES가 Route53에 CNAME×3 자동 게시·확인, PR #312). **딜리버러빌리티 보강(PR #317)**: 사용자 지정 MAIL FROM(`mail.booktimer.app`) + SPF(`v=spf1 include:amazonses.com ~all`)·DMARC(`_dmarc` `p=none`) 게시로 DKIM 단독 정렬→**SPF·DKIM 이중 정렬**. Gmail·호서대(`vision.hoseo.edu`=Google Workspace) 실발송 검증 — `Authentication-Results` 셋 다 `pass`(spf `smtp.mailfrom=…@mail.booktimer.app`·dkim `header.i=@booktimer.app`·dmarc)·`Return-Path:<…@mail.booktimer.app>`·받은편지함 안착. 코드 0(SES 콘솔·Route53). (PR #312/#317)
-- [x] **가입 이메일 인증 (PR-B)** — `EmailToken`(SHA-256 해시저장·일회용·24h 만료) + `EmailTokenService.issue/consume`(Clock) + 인증 링크 메일(`/verify-email`) + `User.emailVerified`(V31 컬럼·기존 true 백필). **pre-hijacking 차단**: 미검증 LOCAL 선점 계정을 OAuth provision에서 폐기 후 신규(flush로 uk_users_email 순서 강제). 미검증 정책=허용+OAuth 자동연결만 게이트(thesis 마찰 최소). → N-053 정방향 갭 닫음. (PR #294) **+ 하드닝(PR #296)**: GET은 확인 페이지만·POST에서 토큰 소비(메일 링크 프리페치가 토큰 소진 못 하게) + SMTP 발송 비동기화(`EmailDispatcher` @Async — 블로킹·DB커넥션 점유·열거 타이밍 사이드채널 제거). 차후: SHA-256 공용 util(잔여).
+- [x] **가입 이메일 인증 (PR-B)** — `EmailToken`(SHA-256 해시저장·일회용·24h 만료) + `EmailTokenService.issue/consume`(Clock) + 인증 링크 메일(`/verify-email`) + `User.emailVerified`(V31 컬럼·기존 true 백필). **pre-hijacking 차단**: 미검증 LOCAL 계정을 OAuth provision에서 폐기 후 신규(flush로 uk_users_email 순서 강제 — 웹은 먼저 묻고, 확인을 받았을 때만 폐기한다). 미검증 정책=허용+OAuth 자동연결만 게이트(thesis 마찰 최소). → N-053 정방향 갭 닫음. (PR #294) **+ 하드닝(PR #296)**: GET은 확인 페이지만·POST에서 토큰 소비(메일 링크 프리페치가 토큰 소진 못 하게 · 둘 다 로그인이 필요하고 링크의 계정 = 로그인한 계정일 때만 소비) + SMTP 발송 비동기화(`EmailDispatcher` @Async — 블로킹·DB커넥션 점유·열거 타이밍 사이드채널 제거). 차후: SHA-256 공용 util(잔여).
 - [x] **열거 통지 (PR-D)** — 가입 시 이메일 중복이면 `SignupNotificationService.notifyExistingAccount(email)`가 그 이메일의 **실소유자**에게 "이미 계정 있음" 통지 메일(LOCAL=로그인/비번 재설정, 소셜=Google 로그인). 응답은 여전히 동일(`redirect:/login?registered`)·계정 미생성 — 통지는 시도자가 아니라 주인에게만 가 열거 아님(부재면 무발송). 발송 격리(`EmailDispatcher` @Async). → N-052 "조용히 수락+통지"의 정석 완성. (PR #301)
-- [x] **비밀번호 재설정 (PR-C)** — `PASSWORD_RESET` 토큰(1h·SHA-256·일회용, PR-B 토큰 인프라 재사용) + 재설정 링크 메일 + 폼. `requestReset(email)`은 계정 존재/부재/소셜 무관 동일 응답(열거완화 N-052), LOCAL 계정에만 발송. `GET /password/reset`은 토큰 미소비(프리페치 안전, #296 패턴), `POST`에서만 소비해 `changePassword`. `/password/**` permitAll + 로그인 "비밀번호를 잊으셨나요?" 링크. (PR #297)
+- [x] **비밀번호 재설정 (PR-C)** — `PASSWORD_RESET` 토큰(1h·SHA-256·일회용, PR-B 토큰 인프라 재사용) + 재설정 링크 메일(아이디도 적는다) + 폼. `requestReset(email)`은 계정 존재/부재/소셜 무관 동일 응답(열거완화 N-052), LOCAL 계정에만 발송. `GET /password/reset`은 토큰 미소비(프리페치 안전, #296 패턴), `POST`에서만 소비해 `changePassword`. `/password/**` permitAll + 로그인 "비밀번호를 잊으셨나요?" 링크. (PR #297)
 - [x] **미검증 인증 배너 (정책 ③)** — `emailVerified=false`면 대시보드·설정 화면에 인증 유도 배너(인증 메일 재발송 버튼 → `POST /verify-email/resend`)를 띄운다. 미검증이어도 로그인·사용은 막지 않고 권유만 한다(thesis 마찰 최소). 설정 화면은 재발송 결과(`verifyResendResult`)도 안내. 기존 가입자는 V31 백필(true)이라 안 뜸. 입구 디자인 마감(#287~#291) 후 진행(파일 충돌 회피). → 이메일 인프라 **1단계 코드 완료**. (PR #304)
 
 **2단계 — 재참여 넛지 (정보통신망법 제50조 광고성 규제 동반 · 1단계 위에 얹음):**

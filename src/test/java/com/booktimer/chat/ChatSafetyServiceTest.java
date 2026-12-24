@@ -122,6 +122,55 @@ class ChatSafetyServiceTest {
         assertThat(r.getReason()).isEqualTo(ReportReason.HARASSMENT);
     }
 
+    // ── 프로필에서 다시 접수한 신고는 프로필 신고로 다룬다 ─────────────
+
+    @Test
+    void reopenedProfileReportIsNotAChatReport() {
+        User target = toss("rop-target");
+        User r1 = toss("rop-r1");
+        User r2 = toss("rop-r2");
+        long room1 = roomOf(r1, target);
+        long room2 = roomOf(r2, target);
+        Report first = safety.reportRoom(r1, room1, "SPAM", null);
+        safety.resolve(first.getId(), Action.NONE);
+        reportService.report(r1, target, ReportReason.SPAM, "프로필 신고");
+        assertThat(first.getStatus()).isEqualTo(ReportStatus.OPEN);
+
+        safety.reportRoom(r2, room2, "SPAM", null);
+
+        assertThat(target.isChatRestricted(clock.instant())).isFalse();
+    }
+
+    @Test
+    void chatReportIsAcceptedAfterReopenedProfileReport() {
+        User me = toss("roc-me");
+        User other = toss("roc-other");
+        long room = roomOf(me, other);
+        Report r = safety.reportRoom(me, room, "SPAM", "처음");
+        safety.resolve(r.getId(), Action.NONE);
+        reportService.report(me, other, ReportReason.SPAM, "프로필 신고");
+        rooms.send(other, room, "두 번째 메시지");
+
+        safety.reportRoom(me, room, "HARASSMENT", "대화방 신고");
+
+        assertThat(safety.transcript(r.getId()).orElseThrow().lines()).hasSize(2); // 대본이 새 신고 시점까지
+    }
+
+    @Test
+    void legalHoldKeepsTheRoomWhenReopened() {
+        User me = toss("roh-me");
+        User other = toss("roh-other");
+        long room = roomOf(me, other);
+        Report r = safety.reportRoom(me, room, "SPAM", "처음");
+        safety.resolve(r.getId(), Action.NONE);
+        safety.setLegalHold(r.getId(), true);
+
+        reportService.report(me, other, ReportReason.SPAM, "프로필 신고");
+
+        assertThat(r.getStatus()).isEqualTo(ReportStatus.OPEN);
+        assertThat(r.getChatRoomId()).isEqualTo(room);
+    }
+
     // ── 자동 7일 정지: 서로 다른 신고자 2명 ─────────────
 
     @Test

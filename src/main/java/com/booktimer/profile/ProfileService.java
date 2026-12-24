@@ -7,6 +7,8 @@ import com.booktimer.book.BookVisibility;
 import com.booktimer.follow.FollowService;
 import com.booktimer.personality.PersonalityTagAttribution;
 import com.booktimer.personality.ReadingPersonalityCacheRepository;
+import com.booktimer.personality.ReadingPersonalityService;
+import com.booktimer.personality.ReadingProfile;
 import com.booktimer.personality.ReadingProfileService;
 import com.booktimer.personality.ReadingTagger;
 import com.booktimer.personality.ReadingTribe;
@@ -64,7 +66,8 @@ public class ProfileService {
     public Optional<ProfileView> profileOf(User viewer, String loginId) {
         return resolveVisibleTarget(viewer, loginId).map(target -> {
             boolean self = target.getId() != null && target.getId().equals(viewer.getId());
-            List<ProfileTag> tags = ReadingTagger.tagsOf(readingProfileService.publicProfileOf(target)).stream()
+            ReadingProfile publicProfile = readingProfileService.publicProfileOf(target);
+            List<ProfileTag> tags = ReadingTagger.tagsOf(publicProfile).stream()
                     .map(ProfileService::toProfileTag)
                     .toList();
             return new ProfileView(
@@ -76,7 +79,7 @@ public class ProfileService {
                     followService.followingCount(target),
                     !self && followService.isFollowing(viewer, target),
                     self,
-                    personalityNarrative(target),
+                    personalityNarrative(target, publicProfile),
                     tags);
         });
     }
@@ -125,7 +128,11 @@ public class ProfileService {
      * <b>읽기만</b> 한다 — 생성/갱신(LLM 호출)은 소유자 행동(본인 페이지 부트스트랩·"다시 분석")에서만 일어난다.
      * 즉 방문자가 남의 프로필을 열어도 LLM이 돌지 않는다(비용 안전장치).
      */
-    private String personalityNarrative(User target) {
+    private String personalityNarrative(User target, ReadingProfile publicProfile) {
+        // 본인 화면(ReadingPersonalityService#currentPersonality)과 같은 기준 — 공개 완독 책이 모자라면 저장된 서술도 싣지 않는다.
+        if (publicProfile.finishedBooks() < ReadingPersonalityService.COLD_START_MIN_BOOKS) {
+            return null;
+        }
         return personalityCacheRepository.findByUserAndSelectedTrue(target)
                 .map(c -> c.getNarrative())
                 .orElse(null);

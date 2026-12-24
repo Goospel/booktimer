@@ -26,7 +26,7 @@ public class GoogleAccountResolver {
         OPEN_UNPINNED,
         /** 다른 구글 계정에 고정된 계정이다 — 아무것도 바꾸지 않고 거부한다. */
         MISMATCH,
-        /** 같은 이메일의 미검증 LOCAL — 정책 ①(폐기 뒤 새 구글 계정). */
+        /** 같은 이메일의 미검증 LOCAL — 정책 ①(확인을 받으면 폐기 뒤 새 구글 계정, 없으면 멈춤). */
         PURGE_LOCAL,
         /** 토스를 붙인 미검증 계정 — 정책 ②(이메일만 합성 주소로 비키고 새 구글 계정). */
         REASSIGN_TOSS,

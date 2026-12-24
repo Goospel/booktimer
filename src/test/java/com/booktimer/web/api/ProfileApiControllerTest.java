@@ -238,6 +238,30 @@ class ProfileApiControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/profile: 공개 완독 책이 한 권도 없으면 저장된 책BTI 서술을 싣지 않는다 — 본인 화면과 같은 기준")
+    void profile_noPublicFinishedBooks_hidesPersonality() throws Exception {
+        register("pa-bti-vw@booktimer.com", "pabtivw", "뷰어");
+        User owner = register("pa-bti-ow@booktimer.com", "pabtiow", "주인");
+        Book book = Book.register(owner, "완독책", null, null, null, null, null, BookStatus.FINISHED);
+        book.makePublic();
+        bookRepository.save(book);
+        savePersonalityCache(owner, "저장된서술");
+
+        // 양성 대조군 — 공개 완독 책이 있으면 서술이 보인다.
+        mockMvc.perform(get("/api/profile").param("loginId", "pabtiow").with(user("pa-bti-vw@booktimer.com")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personality").value("저장된서술"));
+
+        book.makePrivate();
+        bookRepository.saveAndFlush(book);
+        publicBook(owner, "읽는중공개책"); // 완독이 아닌 공개 책은 기준에 들지 않는다
+
+        mockMvc.perform(get("/api/profile").param("loginId", "pabtiow").with(user("pa-bti-vw@booktimer.com")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("저장된서술"))));
+    }
+
+    @Test
     @DisplayName("GET /api/profile: 남의 독서 잔디(graph)는 응답에 없다 — 현재 미열람 기능, 재유입 가드")
     void profile_doesNotExposeOthersGrass() throws Exception {
         // 남의 잔디 열람은 미구현(라우트·직렬화 없음). 죽은 publicContributionGraph 경로를 제거한 뒤,

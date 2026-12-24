@@ -70,6 +70,42 @@ class ReportServiceTest {
     }
 
     @Test
+    @DisplayName("처리 끝난 신고의 대상을 다시 신고하면 새 사유·상세로 미처리에 돌아온다(1행 유지)")
+    void report_reopensResolvedReport() {
+        User reporter = user("r3@booktimer.com", "신고자3");
+        User target = user("t3@booktimer.com", "대상3");
+        reportService.report(reporter, target, ReportReason.SPAM, "처음");
+        reportRepository.findByReporterAndReported(reporter, target).orElseThrow().resolve("NONE");
+        assertThat(reportRepository.countByStatus(ReportStatus.OPEN)).isZero();
+
+        reportService.report(reporter, target, ReportReason.HARASSMENT, "다시");
+
+        assertThat(reportRepository.countByStatus(ReportStatus.OPEN)).isEqualTo(1); // 운영자 배너가 세는 수
+        var reports = reportRepository.findAll();
+        assertThat(reports).hasSize(1);
+        assertThat(reports.get(0).getReason()).isEqualTo(ReportReason.HARASSMENT);
+        assertThat(reports.get(0).getDetail()).isEqualTo("다시");
+        assertThat(reports.get(0).getReportedAt()).isAfter(reports.get(0).getCreatedAt()); // 접수 시각도 새로
+    }
+
+    @Test
+    @DisplayName("상세가 500자를 넘으면 잘라서 접수한다(첫 신고·재신고 모두)")
+    void report_clipsLongDetail() {
+        User reporter = user("r4@booktimer.com", "신고자4");
+        User target = user("t4@booktimer.com", "대상4");
+
+        reportService.report(reporter, target, ReportReason.OTHER, "가".repeat(501));
+        reportRepository.flush(); // 컬럼 길이를 넘으면 여기서 터진다
+        Report report = reportRepository.findByReporterAndReported(reporter, target).orElseThrow();
+        assertThat(report.getDetail()).isEqualTo("가".repeat(500));
+
+        report.resolve("NONE");
+        reportService.report(reporter, target, ReportReason.OTHER, "나".repeat(501));
+        reportRepository.flush();
+        assertThat(report.getDetail()).isEqualTo("나".repeat(500));
+    }
+
+    @Test
     @DisplayName("자기 자신 신고는 거부된다")
     void report_self_rejected() {
         User me = user("self@booktimer.com", "본인");
