@@ -4689,8 +4689,8 @@ package-private static이라 호출이 공짜였고, 복제하면 0초 조각 �
 - ✅ 종료 훅이 Git Bash를 전체 경로로 부른다 — 그전에는 `bash`가 WSL로 열려 조용히 실패했다(guards.md T-282 2회차)
 - ✅ `docker-cleanup.sh`가 `rm -v` · `rm -fv` — 이름 없는 볼륨(DB 하나에 약 0.2GB)도 함께 지운다
 - ✅ 기본 모드는 작업 폴더가 사라진 것만 지운다 — 열린 작업의 꺼진 DB는 남긴다
-- [ ] 짝 PR(`fix/backup-test-volumes`): `deploy/tests/test-backup-restore.sh`도 `rm -fv`. `deploy/` 아래라 머지가 운영 배포를 일으켜, 다음 서버 배포 때 함께 머지한다
-- [ ] 머지 · 메인 체크아웃 갱신 뒤 Hootnote 세션 하나를 끝내고 `docker ps -a`에 작업 폴더가 사라진 Hootnote 컨테이너가 없는지 본다
+- ✅ 짝 PR(`fix/backup-test-volumes`): `deploy/tests/test-backup-restore.sh`도 `rm -fv`. `deploy/` 아래라 머지가 운영 배포를 일으켜, 다음 서버 배포 때 함께 머지한다
+- ✅ 실제 세션 종료로 확인(2026-12-24, 메인 체크아웃에서 헤드리스 세션 1회) — 작업 폴더가 없는 시험용 컨테이너만 볼륨까지 지워지고, 폴더가 있는 것과 실행 중인 DB는 남았다
 
 ### ⏸ 열린 의존성 경고 정리 — 21건 · 13묶음 (2026-12-23 조회)
 - **왜 지금 안 하나**: 2026-12-23에는 목록만 올리기로 했다 — 실제로 올리는 일은 따로 정한다. 재개: 사용자가 착수를 정할 때. 그 사이 목록이 바뀌므로 시작 전에 다시 조회한다 — `gh api "repos/Goospel/booktimer/dependabot/alerts?state=open&per_page=100"`
