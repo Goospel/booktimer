@@ -42,10 +42,14 @@ class PasswordResetServiceTest {
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @Mock
     private com.booktimer.security.SessionInvalidator sessionInvalidator;
+    @Mock
+    private com.booktimer.auth.ApiTokenRepository apiTokenRepository;
+    @Mock
+    private com.booktimer.user.TossLinkCodeRepository tossLinkCodeRepository;
 
     private PasswordResetService service() {
         return new PasswordResetService(userRepository, tokenService, emailDispatcher, passwordEncoder,
-                sessionInvalidator, BASE_URL);
+                sessionInvalidator, apiTokenRepository, tossLinkCodeRepository, BASE_URL);
     }
 
     private User localUser() {

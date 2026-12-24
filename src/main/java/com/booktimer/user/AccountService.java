@@ -178,7 +178,8 @@ public class AccountService {
     }
 
     /**
-     * 현재 비밀번호를 확인한 뒤 새 비밀번호로 교체한다.
+     * 현재 비밀번호를 확인한 뒤 새 비밀번호로 교체하고, 그 계정의 API 토큰과 연결 코드를 지운다(앱은 다시 로그인한다).
+     * 연결된 Apple 신원은 그대로 둔다 — 떼는 것은 {@link #unlinkApple}의 몫이다.
      *
      * @throws InvalidPasswordException 현재 비밀번호가 일치하지 않는 경우
      * @throws IllegalStateException    사용자가 없는 경우
@@ -187,6 +188,8 @@ public class AccountService {
         User user = load(email);
         verifyPassword(user, currentRawPassword);
         user.changePassword(passwordEncoder.encode(newRawPassword));
+        apiTokenRepository.deleteByUser(user);
+        tossLinkCodeRepository.deleteByUser(user);
         userRepository.save(user);
     }
 

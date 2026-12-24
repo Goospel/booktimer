@@ -171,7 +171,7 @@ public class User extends BaseTimeEntity {
 
     /**
      * 아이폰 앱 「책생글」의 Apple 로그인 신원(identity token의 {@code sub}). {@link #tossUserKey}와 같은 once-set 규칙이고,
-     * 해제는 웹 설정의 앱 연결 해제와 탈퇴만 한다. 한 신원이 두 계정에 붙지 않게 DB UNIQUE(uk_users_apple_sub, V100)가 최종 방어선이다.
+     * 해제는 웹 설정의 앱 연결 해제 · 메일 링크 비밀번호 재설정 · 탈퇴만 한다. 한 신원이 두 계정에 붙지 않게 DB UNIQUE(uk_users_apple_sub, V100)가 최종 방어선이다.
      */
     @Column(name = "apple_sub", length = 64)
     private String appleSub;
@@ -886,7 +886,7 @@ public class User extends BaseTimeEntity {
         this.appleSub = sub.strip();
     }
 
-    /** 웹 설정의 「앱 연결 해제」 전용 — Apple 신원을 뗀다. 이후 그 Apple ID는 이 계정을 못 찾는다. */
+    /** 웹 설정의 「앱 연결 해제」와 메일 링크 비밀번호 재설정이 쓴다 — Apple 신원을 뗀다. 이후 그 Apple ID는 이 계정을 못 찾는다. */
     public void unlinkAppleSub() {
         this.appleSub = null;
     }
