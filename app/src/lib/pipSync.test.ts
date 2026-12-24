@@ -793,3 +793,14 @@ test('PiP REQ-09 · 앱이 뒤에서 앞으로 오면(foreground) 흐르는 창�
   m.notePipState({ state: 'foreground', at: T + 3000 });
   expect(mockNative!.reassertAudio).toHaveBeenCalledTimes(1);
 });
+
+test('PiP REQ-31 · 잠금이 풀리면(protected-on) 멈춘 창도 한 번 다시 그린다 — 잠근 동안 iOS가 지운 그림을 초침이 없어 아무도 되살리지 않는다', () => {
+  const m = fresh();
+  m.syncPip(dash({ reading: T - 60_000 }), T, noop);
+  m.syncPip(dash(), T, noop); // 멈춘 창
+  mockNative!.update.mockClear();
+  m.notePipState({ state: 'protected-off', at: T + 1000 });
+  expect(mockNative!.update).not.toHaveBeenCalled();
+  m.notePipState({ state: 'protected-on', at: T + 300_000 });
+  expect(mockNative!.update.mock.calls).toEqual([[expect.objectContaining({ running: false })]]);
+});

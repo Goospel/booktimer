@@ -92,6 +92,7 @@ export function notePipState(e: { state: string; at: number }): void {
   if (!(PIP_SIGNALS as readonly string[]).includes(e.state)) return;
   marks[e.state as PipSignal] = e.at;
   if (e.state === 'resign' && last?.running) push(); // 앱이 앞에 있는 동안엔 초를 안 그린다 — 뜨는 창에 옛 시간이 먼저 보이지 않게
+  if (e.state === 'protected-on' && last) push(); // 잠근 동안 iOS가 창 그림을 지운다 — 흐르는 창은 초침이 되살리지만 멈춘 창은 검게 남는다(REQ-31)
   if (e.state === 'foreground') reassertPipAudio(); // 뒤에 있는 동안 iOS가 끈 소리 세션 — 다음에 나가도 창이 뜨게(REQ-09). 말로 쓰기는 뒤로 갈 때 끝나 있다
   if (!painted || !pipDropReason(painted.at, marks, policy, painted.frame.running)) return;
   painted = null; // 시스템이 부른 누름이었다(✕ · 알람 · 통화 끝) — 판정 끝을 기다리지 않고 참값으로(REQ-22)
