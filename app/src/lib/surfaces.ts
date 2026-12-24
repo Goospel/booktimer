@@ -10,6 +10,7 @@ import { session } from '../api/client';
 import type { Dashboard } from '../api/types';
 import { activityTimes, knownActivity, liveActivityAction, type LocalActivity } from './liveActivity';
 import { cancelReminders, syncReminders } from './notify';
+import { clearPip } from './pipSync';
 import { signedOutWidget, widgetTimeline } from './widgetPayload';
 
 const KEY = 'booktimer.liveActivity';
@@ -17,7 +18,8 @@ const KEY = 'booktimer.liveActivity';
 export async function syncSurfaces(d: Dashboard, now = new Date()): Promise<void> {
   if (Platform.OS !== 'ios') return;
   // 로그아웃 직전에 나간 대시보드 GET이 clearSurfaces보다 늦게 와도 로그아웃한 폰에 책 제목 · 시간을 다시 그리지 않는다
-  if ((await session.token()) === null) return;
+  // 잠긴 폰(전화로 멈춘 측정)에서는 키체인 읽기가 던진다 — 토큰이 있다는 뜻이다(없으면 null)
+  if ((await session.token().catch(() => '')) === null) return;
   // 「무엇을 재는 중인가」(독서 · 공부)는 widgetPayload 한 곳이 정하고 위젯과 Live Activity가 같은 값을 쓴다(범위 보충 REQ-106).
   // 위젯은 타임라인으로 — 독서 측정이 목표에 닿는 시각 항목이 앱을 안 열어도 연속을 올린다(위젯 확장 REQ-185) · 앞으로 7번의 자정 항목이 앱을 안 열어도 새 날로 넘긴다(REQ-193). LA 판정은 지금 값으로.
   const entries = widgetTimeline(d, now);
@@ -57,6 +59,7 @@ export async function syncSurfaces(d: Dashboard, now = new Date()): Promise<void
 
 /** 로그인 화면이 되면(로그아웃 · 탈퇴 · 401) — 예약 알림 전부 취소 · LA 끝 · 위젯 0분. 로그아웃한 폰에 책 제목 · 시간이 남지 않게. */
 export async function clearSurfaces(): Promise<void> {
+  clearPip(); // PiP 창 닫기 · 자동 시작 끔(PiP REQ-11) — 첫 await 전에
   try {
     await cancelReminders();
   } catch (e) {

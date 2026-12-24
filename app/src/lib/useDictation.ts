@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Settings } from 'react-native';
 
 import { EMPTY_HEARD, type Failure, failureOf, type Heard, hear, heardText, LISTEN_IDLE_MS, START_OPTIONS, TAKEN, voiceReady } from './dictation';
+import { reassertPipAudio } from './pipSync';
 
 const SR = requireOptionalNativeModule<typeof ExpoSpeechRecognitionModule>('ExpoSpeechRecognition');
 
@@ -31,6 +32,7 @@ function releaseSession() {
   } catch {
     // 아직 I/O가 돌면 던질 수 있다 — 음악이 안 돌아오면 U-317 · U-312
   }
+  reassertPipAudio(); // 측정 중이면 PiP 창의 섞는 설정으로 다시 잡는다 — 다음에 나가도 창이 뜨게(PiP REQ-09)
 }
 
 export type DictState = 'idle' | 'starting' | 'listening' | 'stopping';
