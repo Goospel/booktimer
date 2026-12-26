@@ -871,7 +871,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - 빌드 · 첫 확인(2026-12-25): production 1.3.5 (14) · 지문 `889d130ef359` · 빌드 `ac98f9d3` · TestFlight 도착(12월 15/15 다 씀). 아이폰 녹화(00:40 · TestFlight판)에서 측정이 도는 채 홈으로 나가면 창이 뜨고 0:02 → 0:07로 이어지며, 앱으로 돌아와 0:08부터 잇고 「측정 종료」로 끝난다. 공부 화면 「필기」도 글이 보이는 편집기로 열렸다.
   - 심사 제출(2026-12-25 01:00 KST · 사용자 「제출해」): 1.3.5 (14) 「심사 대기 중」 · 수동 출시 · 스크린샷 새 순서(`claude-docs/app-store-1.3.5.md`).
   - ✅ 심사 통과 메일 2026-12-25 14:23 KST → 출시 2026-12-26 14:34 KST(사용자 「출시해」 · 대한민국): App Store Connect 「1.3.5 배포 준비됨」. **main OTA 멈춤이 풀렸다** — 이제 게시는 runtime 1.3.5로 간다(1.3.3 · 1.3.4에 남은 사용자는 스토어 업데이트로만 받는다).
-  - ⚠️ 빌드가 Apple 401로 접수 전에 다섯 번 멈췄다 — eas-cli가 ASC API 토큰을 한도인 1200초로 꽉 채워 서명해, PC 시계가 Apple보다 1~2초만 빨라도 거절된다(expo/eas-cli#4623 · 28.5.0에도 그대로). `eas-cli/build/credentials/ios/appstore/authenticate.js`의 `jwtDurationSeconds`를 1140으로 줄인 사본으로 통과. 키 문제가 아니다 — 새 키로 바꿔도 같은 401이었다.
+  - ⚠️ 빌드가 Apple 401로 접수 전에 다섯 번 멈췄다 — eas-cli가 ASC API 토큰을 한도인 1200초로 꽉 채워 서명해, PC 시계가 Apple보다 1~2초만 빨라도 거절된다(expo/eas-cli#4623 · 28.5.0에도 그대로). `eas-cli/build/credentials/ios/appstore/authenticate.js`의 `jwtDurationSeconds`를 1140으로 줄인 사본으로 통과. 키 문제가 아니다 — 새 키로 바꿔도 같은 401이었다. **다음 빌드부터는 `node app/scripts/eas-cli.js build --platform ios --profile production --auto-submit`** — 그 고침을 스크립트가 한다(2026-12-26 · 도구 실행까지만 확인 · 실제 빌드는 2027-01 첫 빌드에서).
 - [ ] (12-24 리뷰 Minor · 드묾) 웹에서 시작한 측정이 자정을 넘기는 순간 폰이 오프라인이면 창이 「멈춤」이 되고 서버 측정은 계속 돈다(기록은 안 지워지고 온라인에서 앱을 열면 바로잡힌다). 고칠 곳 `useMeasureDashboard.ts` 자정 다시 읽기 — 백그라운드면 `loadDashboard(true)`(JS). 안 고친 까닭: 조건 셋이 겹쳐야 하고 PiP 전부터 있던 규칙(REQ-378)이다
 - [ ] 2단계 — 시리 「여백 남기기」(설계 §12)
 
