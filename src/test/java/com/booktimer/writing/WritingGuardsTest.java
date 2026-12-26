@@ -68,6 +68,31 @@ class WritingGuardsTest {
     }
 
     @Test
+    @DisplayName("REQ-24 · 물음 앞에 평서문이 붙은 질문은 버린다 — 평가 · 칭찬이 말풍선에 섞이지 않게(2026-12-26 시험 서버에서 받은 문장)")
+    void statementBeforeQuestionDropped() {
+        Questions raw = of(
+                q("부러우면서도 답답하다는 마음이 같은 인물을 향할 수 있다는 점이 흥미롭습니다. 주변에서 그런 이중적인 시선을 보낸 사람이 떠오르시나요?"),
+                q("정말 멋진 생각이에요! 그때 무엇을 보았나요?"),
+                q("「껍질」이라는 말이 인상적입니다. 왜 그 말을 골랐나요?"),
+                q("왜 그랬나요?"));
+
+        assertThat(WritingGuards.ask(raw, MATERIAL).orElseThrow().questions()).extracting(Question::text)
+                .containsExactly("왜 그랬나요?");
+        assertThat(WritingGuards.follow(raw, MATERIAL, BODY).orElseThrow().questions()).extracting(Question::text)
+                .containsExactly("왜 그랬나요?");
+    }
+
+    @Test
+    @DisplayName("REQ-24 · 따옴표 속 마침표와 물음 둘은 평서문으로 세지 않는다")
+    void quotedPeriodAndTwoQuestionsKept() {
+        Questions raw = of(q("「나는 떠났다. 그리고 돌아왔다.」 이 문장에서 무엇이 보이나요?"),
+                q("\"좋았다. 끝.\" 이 말은 누구의 것인가요?"),
+                q("그 생각이 달라졌나요? 달라졌다면 언제였나요?"));
+
+        assertThat(WritingGuards.ask(raw, MATERIAL).orElseThrow().questions()).hasSize(3);
+    }
+
+    @Test
     @DisplayName("REQ-24 · 물음표 뒤 닫는 따옴표만 있으면 통과한다")
     void closingQuoteAfterMark() {
         Questions raw = of(q("「무엇이 껍질이었나요?」 "), q("'그 말은 누구의 것이었나요?'"), q("왜 「껍질」인가요」"));
