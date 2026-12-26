@@ -794,13 +794,22 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
     n: 1,
     mutant: "accessibilityActions={[{ name: 'edit', label: '고치기' }]}",
   },
-  { id: 'REQ-754 오프라인 열기는 기기 사본을 읽는다', rel: NOTE, needle: 'if (!v) setKeptLog(await deviceLog(AsyncStorage, userId, id));', n: 1, mutant: '' },
+  { id: 'REQ-754 오프라인 열기는 기기 사본을 읽는다', rel: NOTE, needle: 'const log = v?.questions ?? (await deviceLog(AsyncStorage, userId, id));', n: 1, mutant: 'const log = v?.questions ?? null;' },
+  { id: 'REQ-754 읽은 사본을 그리기에 넘긴다', rel: NOTE, needle: 'if (!v) setKeptLog(log);', n: 1, mutant: '' },
   { id: 'REQ-754 그리기는 사본 질문 기록도 쓴다', rel: NOTE, needle: 'const log = note?.questions ?? keptLog ?? { rounds: [] };', n: 1, mutant: 'const log = note?.questions ?? { rounds: [] };' },
   { id: 'REQ-754 보내기 질문 참조도 사본에서', rel: NOTE, needle: 'const log = serverRef.current?.questions ?? keptLog ?? { rounds: [] };', n: 1, mutant: 'const log = serverRef.current?.questions ?? { rounds: [] };' },
   { id: 'REQ-754 서버 질문 기록을 기기 사본으로', rel: NOTE, needle: 'void keepLog(AsyncStorage, userIdRef.current, note.id, note.questions);', n: 1, mutant: '' },
   // 리뷰 minor — 「이어진 질문」 줄은 지난 FOLLOW 라운드에도(Q6 (나)) · 밑줄은 그 차례에만
   { id: 'REQ-716 이어진 질문 줄 = 차례마다 aboutOf', rel: NOTE, needle: 'about={aboutOf(log, it.round, doc, focus)}', n: 1, mutant: 'about={it.round === rounds - 1 ? aboutOf(log, it.round, doc, focus) : null}' },
   { id: 'REQ-716 밑줄 = hitOf의 그 차례만', rel: NOTE, needle: 'hit={hit?.turn === it.index ? hit : null}', n: 1, mutant: 'hit={null}' },
+  // 머지 전 확인(2026-12-26) — 듣는 동안의 「완료」 · 질문 받기, 늦게 온 글자, 겹친 창, 다시 연 쪽지의 고른 질문
+  { id: 'REQ-737 듣는 동안 고치기 「완료」는 잠긴다', rel: join('components', 'Composer.tsx'), needle: 'accessibilityState={{ disabled: locked }} disabled={locked} onPress={p.onDone}', n: 1, mutant: 'onPress={p.onDone}' },
+  { id: 'REQ-719 옛 입력칸에서 늦게 온 글자는 버린다', rel: NOTE, needle: 'onType={(t) => live.current === initial && onType(t)}', n: 1, mutant: 'onType={onType}' },
+  { id: 'REQ-719 취소는 고치던 차례가 그대로일 때만 되돌린다', rel: NOTE, needle: 'if (keep && targetRef.current === t) {', n: 1, mutant: 'if (keep) {' },
+  { id: 'REQ-715 열 때 고른 질문 = openPick', rel: NOTE, needle: 'openPick(log ?? { rounds: [] }, opened, slot.focus)', n: 1, mutant: 'slot.focus' },
+  { id: 'REQ-509 듣는 동안 「질문 받기」 없음', rel: NOTE, needle: '{ask && !editing && !locked ? (', n: 1, mutant: '{ask && !editing ? (' },
+  { id: 'REQ-509 듣는 동안 알림 줄 단추 없음', rel: NOTE, needle: 'action={locked ? undefined : notice.action}', n: 1, mutant: 'action={notice.action}' },
+  { id: 'REQ-749 머리 줄 라벨 = 고치기 전 글로', rel: NOTE, needle: 'editing={editHead(doc, log.rounds, target, editOrig.current)}', n: 1, mutant: 'editing={editHead(doc, log.rounds, target, typed)}' },
   // 공부 필기(2026-12-21) — 입구 · 화면 묶기(순서는 noteScreen 시험이 잡고, 여기는 「화면이 제어기에 넘기는가」만)
   { id: '필기 REQ-01 공부 1행 필기 = rowBook 필기 주소', rel: join('components', 'Study.tsx'), needle: 'router.push(studyNoteHref(rowBook.id))', n: 1, mutant: '' },
   { id: '필기 REQ-06 필기 화면 정리 = ctl.leave()', rel: NOTES, needle: 'return () => ctl.leave();', n: 1, mutant: 'return () => undefined;' },
@@ -1603,6 +1612,15 @@ test('REQ-730 · 입력칸 다시 마운트는 네 함수에서만(onType에 심
   expect(remountsOnlyIn(s)).toBe(true);
   expect(remountsOnlyIn(cut(s, /(function onType\(t: string\) \{)/, '$1\n    setEditorKey((k) => k + 1);'))).toBe(false);
   expect(remountsOnlyIn(cut(s, /(function retarget\(t: Target\) \{[\s\S]*?)setEditorKey\(\(k\) => k \+ 1\);/, '$1'))).toBe(false); // 고치기 시작이 새 처음 값을 안 싣는다
+});
+
+// 새 처음 값은 live와 함께 바뀐다 — 한 자리라도 빠지면 그 입력칸의 글자가 전부 버려진다
+const liveWithInitial = (s: string) => count(s, 'setInitial((live.current = {') === 2 && count(s, 'setInitial(') === 2;
+test('REQ-719 · setInitial은 늘 live와 함께(live 없는 자리를 더하면 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(liveWithInitial(s)).toBe(true);
+  expect(liveWithInitial(cut(s, 'setInitial((live.current = {', 'setInitial(({'))).toBe(false);
+  expect(liveWithInitial(`${s}\nsetInitial({ doc: d, quote });`)).toBe(false);
 });
 
 // 쪽지 전체 글은 이은 글로만 판정한다(REQ-747) — 빈 쪽지 판정 3곳(떠날 때 · save · 만드는 중 저장)이 noteText()

@@ -49,6 +49,7 @@ import {
   joinText,
   nextAi,
   noticeFor,
+  openPick,
   owlView,
   sendTurn,
   type Target,
@@ -129,6 +130,7 @@ export default function MarginNote() {
   const [userConsent, setUserConsent] = useState<boolean | null>(null); // 새 쪽지의 도구 줄 힌트(재료 응답 · 책 없으면 동의 응답) — 서버 쪽지가 서면 note.aiConsent가 이긴다
   const [loadError, setLoadError] = useState<{ message: string; notFound: boolean } | null>(null);
   const [initial, setInitial] = useState<{ doc: ChatDoc; quote: string }>({ doc: EMPTY_DOC, quote: '' });
+  const live = useRef(initial); // 지금 입력칸의 처음 값 — 다시 마운트하기 전 옛 입력칸에서 늦게 온 글자를 버린다(setInitial마다 함께)
   const [maxText, setMaxText] = useState(noteMaxLength(''));
   const [editorKey, setEditorKey] = useState(0);
   const [doc, setDoc] = useState<ChatDoc>(EMPTY_DOC);
@@ -192,7 +194,7 @@ export default function MarginNote() {
     quoteRef.current = quote;
     setDoc(d);
     setQuoteText(quote);
-    setInitial({ doc: d, quote });
+    setInitial((live.current = { doc: d, quote }));
   }
 
   function takeServer(v: MarginView) {
@@ -245,16 +247,18 @@ export default function MarginNote() {
         let slot = v ? await s.open(toDoc(v)) : await s.local(id);
         if (slot === null) throw new NetworkError(); // 이 기기에서 연 적 없는 쪽지 — 지금처럼 「다시 불러오기」
         if (v && staleEmpty(slot, v.revision, v.questions.rounds.length)) slot = await s.takeTheirs(id, toDoc(v)); // 다른 기기가 고친 뒤의 빈 칸 — 그리기 전에 서버 글로(REQ-398)
-        if (!v) setKeptLog(await deviceLog(AsyncStorage, userId, id)); // 서버 판이 없으면 기기 사본 — applyDoc과 한 번에 그려 라벨이 깜빡이지 않는다(REQ-754)
+        const log = v?.questions ?? (await deviceLog(AsyncStorage, userId, id));
+        if (!v) setKeptLog(log); // 서버 판이 없으면 기기 사본 — applyDoc과 한 번에 그려 라벨이 깜빡이지 않는다(REQ-754)
         const h = v
           ? { bookTitle: v.bookTitle, bookLine: null, quoteSource: v.quoteSource, field: hasQuoteField(v) }
           : { ...cachedHead({ bookId: route.bookId, book, quote: slot.title }), quoteSource: null };
         fieldRef.current = h.field;
         if (v) takeServer(v);
         setHead(h);
-        setFocus(slot.focus);
-        focusRef.current = slot.focus;
         const opened = chatDoc(slot);
+        const picked = openPick(log ?? { rounds: [] }, opened, slot.focus); // 다른 기기 · 앱을 다시 켠 뒤에도 답이 질문 참조를 잃지 않게(REQ-715)
+        setFocus(picked);
+        focusRef.current = picked;
         setMaxText(noteMaxLength(v?.text ?? joinText(opened)));
         applyDoc(opened, slot.title);
         sync.current = s; // 불러온 뒤에야 잡는다 — 불러오는 중 · 오류 뒤에 떠나면 정리가 일찍 빠진다(v1 순서 · A1 리뷰 1)
@@ -510,7 +514,7 @@ export default function MarginNote() {
     targetRef.current = t;
     setTarget(t);
     if (t !== 'unsent') editOrig.current = typedOf(docRef.current, t, quoteRef.current);
-    setInitial({ doc: docRef.current, quote: quoteRef.current });
+    setInitial((live.current = { doc: docRef.current, quote: quoteRef.current }));
     restoreCaret.current = t === 'unsent' ? null : typedOf(docRef.current, t, quoteRef.current).length; // 고치기 시작이면 포커스 + 커서 글 끝
     setEditorKey((k) => k + 1);
   }
@@ -529,7 +533,8 @@ export default function MarginNote() {
           { text: '지우기', style: 'destructive', onPress: () => done(false) },
         ]),
       );
-      if (keep) {
+      // 창이 떠 있는 사이 「그쪽 불러오기」로 문서가 바뀌었으면 되돌리지 않는다
+      if (keep && targetRef.current === t) {
         const back = withTyped(docRef.current, t, editOrig.current);
         applyDoc(back);
         edit({ doc: back });
@@ -879,7 +884,7 @@ export default function MarginNote() {
         </ScrollView>
         {/* 아래 — 알림 줄 · 남은 횟수 · 질문 받기 · 입력칸. KeyboardAvoidingView 안 보통 View(REQ-136) */}
         <View style={[readColumn, { paddingHorizontal: layout.gutter, paddingTop: space[2], paddingBottom: space[2], gap: space[2] }, editing && { flex: 1, paddingTop: headerHeight + space[2] }]}>
-          {notice ? <Notice message={notice.message} tone={notice.tone} action={notice.action} /> : null}
+          {notice ? <Notice message={notice.message} tone={notice.tone} action={locked ? undefined : notice.action} /> : null}
           {left && !editing ? (
             <View style={{ borderTopWidth: 0.5, borderTopColor: color.line, paddingTop: space[2] }}>
               <Txt v="foot" style={{ color: color.text2 }}>
@@ -887,7 +892,7 @@ export default function MarginNote() {
               </Txt>
             </View>
           ) : null}
-          {ask && !editing ? (
+          {ask && !editing && !locked ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
               <Txt v="foot" style={{ color: color.text2, flex: 1 }}>
                 {ask.hint ?? ''}
@@ -902,7 +907,7 @@ export default function MarginNote() {
             typed={typed}
             placeholder={placeholder}
             maxLength={target === 'quote' ? 200 : composerMax(doc, target, maxText)}
-            editing={editHead(items, target)}
+            editing={editHead(doc, log.rounds, target, editOrig.current)}
             cameraHint={target === 'quote' && quoteText.trim() === ''}
             hint={hint}
             locked={locked}
@@ -910,7 +915,7 @@ export default function MarginNote() {
             mic={dict.ready && canDictate(target)}
             micOff={waiting !== null}
             listen={{ busy: dict.state !== 'listening', live: dict.live, onStop: dict.stop }}
-            onType={onType}
+            onType={(t) => live.current === initial && onType(t)}
             onSend={() => void send()}
             onDone={() => void finishEdit()}
             onMic={() => void startDictation()}

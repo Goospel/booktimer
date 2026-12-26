@@ -24,6 +24,7 @@ import {
   mirrorText,
   nextAi,
   noticeFor,
+  openPick,
   owlView,
   sameTurns,
   sendTurn,
@@ -134,6 +135,24 @@ test('REQ-726 · 지난 라운드는 고를 수 없고 다시 누르면 풀린�
   expect(togglePick(FOLLOW[1], null)).toEqual({ focus: FOLLOW[1].text });
   expect(togglePick(FOLLOW[1], FOLLOW[0].text)).toEqual({ focus: FOLLOW[1].text });
   expect(togglePick(FOLLOW[1], FOLLOW[1].text)).toEqual({ focus: null }); // 고른 질문을 다시 누르면 풀린다
+});
+
+test('REQ-715 · 다시 열면 아직 답하지 않은 마지막 꼬리 질문의 첫 질문을 고른다', () => {
+  const ask = r('ASK', ASK, { after: 1 });
+  const log: QuestionLog = { rounds: [ask, r('FOLLOW', FOLLOW, { after: 2 })] };
+  const waiting = doc('쓰던 글', t('처음'), t('답', 0, 1));
+  expect(openPick(log, waiting, null)).toBe(FOLLOW[0].text); // 고른 기록이 없는 기기 · 앱을 다시 켠 뒤
+  expect(openPick(log, waiting, ASK[1].text)).toBe(FOLLOW[0].text); // 옛 focus가 지난 라운드 글자
+  expect(openPick(log, waiting, FOLLOW[1].text)).toBe(FOLLOW[1].text); // 그 라운드의 둘째를 골라 두었다
+  expect(openPick(log, doc('', ...waiting.turns, t('')), null)).toBe(FOLLOW[0].text); // 지운 답(빈 차례)은 답이 아니다
+  // 답했거나 · 참조 없이 이어 썼으면 그대로
+  expect(openPick(log, doc('', ...waiting.turns, t('꼬리에 답', 1, 0)), null)).toBeNull();
+  expect(openPick(log, doc('', ...waiting.turns, t('이어 씀')), null)).toBeNull();
+  // ASK는 미리 고르지 않는다 · 라운드 0(오프라인에서 사본도 없음 포함) · 질문 0개
+  expect(openPick({ rounds: [ask] }, doc('', t('처음')), null)).toBeNull();
+  expect(openPick({ rounds: [ask] }, doc('', t('처음')), ASK[4].text)).toBe(ASK[4].text);
+  expect(openPick({ rounds: [] }, waiting, null)).toBeNull();
+  expect(openPick({ rounds: [r('FOLLOW', [], { after: 2 })] }, waiting, null)).toBeNull();
 });
 
 test('REQ-716 · 이어진 질문 줄은 구절이 사라져도 남고 밑줄은 바로 앞 차례에 있을 때만(지난 FOLLOW에도 줄 · ASK는 없음)', () => {
@@ -360,13 +379,15 @@ test('REQ-747 · 차례만 있고 입력칸이 빈 쪽지는 버리지 않는다
 test('REQ-749 · 고치는 중 머리 줄은 차례 라벨뿐이고 질문 글자가 없다(질문을 넣은 견본은 잡힌다)', () => {
   const rounds = [r('ASK', ASK, { after: 1 })];
   const d = doc('쓰는 중', t('처음'), t('답', 0, 1));
-  const items = chatItems(d, rounds);
-  expect(editHead(items, 1)).toBe('답 1 고치는 중');
-  expect(editHead(items, 0)).toBe('처음 생각 고치는 중');
-  expect(editHead(items, 'quote')).toBe('책에서 옮긴 문장 고치는 중');
-  expect(editHead(items, 'unsent')).toBeNull();
+  expect(editHead(d, rounds, 1, '답')).toBe('답 1 고치는 중');
+  expect(editHead(d, rounds, 0, '처음')).toBe('처음 생각 고치는 중');
+  expect(editHead(d, rounds, 'quote', '')).toBe('책에서 옮긴 문장 고치는 중');
+  expect(editHead(d, rounds, 'unsent', '')).toBeNull();
+  // 고치다 글을 다 지워도 라벨은 그대로(설계 §7)
+  expect(editHead(editTurn(d, 1, ''), rounds, 1, '답')).toBe('답 1 고치는 중');
+  expect(editHead(editTurn(d, 0, ' \n'), rounds, 0, '처음')).toBe('처음 생각 고치는 중');
   const leaks = (h: string | null) => ASK.some((x) => (h ?? '').includes(x.text));
-  expect(leaks(editHead(items, 1))).toBe(false);
+  expect(leaks(editHead(d, rounds, 1, '답'))).toBe(false);
   expect(leaks(`${ASK[1].text} — 답 1 고치는 중`)).toBe(true); // 양성 대조
 });
 

@@ -74,6 +74,13 @@ export function togglePick(q: Question, focus: string | null): { focus: string |
   return { focus: q.text === focus ? null : q.text };
 }
 
+/** 쪽지를 열 때 고른 질문(REQ-715) — 아직 답하지 않은 마지막 FOLLOW면 첫 질문(그 라운드 질문을 골라 두었으면 그대로). ASK는 미리 고르지 않는다. */
+export function openPick(log: QuestionLog, d: ChatDoc, picked: string | null): string | null {
+  const last = log.rounds.at(-1);
+  if (last?.step !== 'FOLLOW' || chatItems(d, log.rounds).at(-1)?.kind !== 'owl') return picked;
+  return last.questions.some((x) => x.text === picked) ? picked : (last.questions[0]?.text ?? picked);
+}
+
 /**
  * 「「anchor」에 이어진 질문」 줄(REQ-716) — FOLLOW 라운드의 보이는 질문 anchor. ASK · anchor 없음이면 null.
  * 앞 글을 고쳐 구절이 사라져도 남는다(질문이 나온 까닭 · 2026-12-14 사용자 결정 ③) · 지난 FOLLOW 라운드에도 단다(Q6 (나)).
@@ -168,11 +175,11 @@ export const turnA11y = (label: string, text: string): { label: string; hint: st
 /** 말로 쓰기는 입력칸 대상 끝에 붙인다 — 옮긴 문장 고치는 중엔 마이크가 없다(REQ-737). */
 export const canDictate = (target: Target): boolean => target !== 'quote';
 
-/** 고치는 중 머리 줄(REQ-749) — 차례 라벨뿐이다(질문 글자 0). 보통 입력칸이면 null. */
-export function editHead(items: ChatItem[], t: Target): string | null {
+/** 고치는 중 머리 줄(REQ-749) — 차례 라벨뿐이다(질문 글자 0). 보통 입력칸이면 null. 빈 차례는 라벨이 없어 고치기 전 글(orig)로 찾는다. */
+export function editHead(d: ChatDoc, rounds: Round[], t: Target, orig: string): string | null {
   if (t === 'unsent') return null;
   if (t === 'quote') return '책에서 옮긴 문장 고치는 중';
-  const it = items.find((x) => x.kind === 'turn' && x.index === t);
+  const it = chatItems(withTyped(d, t, orig), rounds).find((x) => x.kind === 'turn' && x.index === t);
   return `${it?.kind === 'turn' ? it.label : '이어 쓴 생각'} 고치는 중`;
 }
 

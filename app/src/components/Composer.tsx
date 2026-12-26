@@ -129,7 +129,8 @@ export function Composer(p: ComposerProps) {
             <Txt v="aux" style={{ color: color.text2, flex: 1 }} accessibilityRole="header">
               {p.editing}
             </Txt>
-            <Pressable accessibilityRole="button" onPress={p.onDone} style={({ pressed }) => [{ minHeight: layout.hit, minWidth: layout.hit, justifyContent: 'center', alignItems: 'flex-end' }, pressed && { opacity: 0.7 }]}>
+            {/* 듣는 중엔 잠근다 — 대상이 바뀌면 들은 말이 다른 글에 붙는다 */}
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: locked }} disabled={locked} onPress={p.onDone} style={({ pressed }) => [{ minHeight: layout.hit, minWidth: layout.hit, justifyContent: 'center', alignItems: 'flex-end' }, (pressed || locked) && { opacity: pressed ? 0.7 : 0.4 }]}>
               <Txt v="key" w={500}>
                 완료
               </Txt>
