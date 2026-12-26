@@ -83,13 +83,14 @@ class WritingGuardsTest {
     }
 
     @Test
-    @DisplayName("REQ-24 · 따옴표 속 마침표와 물음 둘은 평서문으로 세지 않는다")
-    void quotedPeriodAndTwoQuestionsKept() {
+    @DisplayName("REQ-24 · 따옴표 속 마침표 · 물음 둘 · 말줄임은 평서문으로 세지 않는다")
+    void notStatementsKept() {
         Questions raw = of(q("「나는 떠났다. 그리고 돌아왔다.」 이 문장에서 무엇이 보이나요?"),
                 q("\"좋았다. 끝.\" 이 말은 누구의 것인가요?"),
-                q("그 생각이 달라졌나요? 달라졌다면 언제였나요?"));
+                q("그 생각이 달라졌나요? 달라졌다면 언제였나요?"),
+                q("그 뒤로는... 무엇이 달라졌나요?"));
 
-        assertThat(WritingGuards.ask(raw, MATERIAL).orElseThrow().questions()).hasSize(3);
+        assertThat(WritingGuards.ask(raw, MATERIAL).orElseThrow().questions()).hasSize(4);
     }
 
     @Test
