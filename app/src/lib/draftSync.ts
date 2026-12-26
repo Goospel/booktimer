@@ -1,7 +1,7 @@
 // 기기 초안 · 자동저장(v1 REQ-38 · PR-H 사양 REQ-141 · 142). 저장 안 된 제목 · 본문과 띠의 질문은 userId · 글별 칸에 둔다.
 // 서버가 원본이고, 칸은 서버가 확인하기 전까지의 안전망이다. 저장 요청은 글마다 한 번에 하나(응답 뒤 그사이 바뀌었으면 칸이 dirty로 남는다).
 import { ApiError, failText, margins, NetworkError } from '../api/client';
-import type { CreateMargin, SaveDraft, Turn } from '../api/types';
+import type { CreateMargin, QuestionLog, SaveDraft, Turn } from '../api/types';
 import { sameTurns } from './turns';
 
 export interface Slot {
@@ -162,7 +162,26 @@ export async function deleteNote(kv: KV, userId: number | null, id: number, del:
   } catch (e) {
     if (!isGone(e)) throw e;
   }
-  if (userId !== null) await kv.removeItem(slotKey(userId, id, 'margin'));
+  if (userId !== null) {
+    await kv.removeItem(slotKey(userId, id, 'margin'));
+    await kv.removeItem(logKey(userId, id)); // 질문 기록 사본도(REQ-754)
+  }
+}
+
+/** 질문 기록 사본 키 — 오프라인으로 연 쪽지가 올빼미 차례 · 「답 N」 · 답 참조를 지키게(REQ-754). 서버가 주인이고 보내지 않는다.
+ *  칸과 다른 키라 글자마다 쓰는 칸이 커지지 않는다 · margin 접두어 아래라 clearAll이 함께 지우고 dirty가 없어 pendingAll이 세지 않는다 */
+export const logKey = (userId: number, id: number, prefix: SlotPrefix = 'margin') => `${prefix}:${userId}:log:${id}`;
+export const keepLog = (kv: KV, userId: number, id: number, log: QuestionLog) => kv.setItem(logKey(userId, id), JSON.stringify(log));
+/** 기기의 사본 — 없거나 · 깨진 JSON이거나 · rounds가 배열이 아니면 null */
+export async function deviceLog(kv: KV, userId: number, id: number): Promise<QuestionLog | null> {
+  const raw = await kv.getItem(logKey(userId, id));
+  if (raw === null) return null;
+  try {
+    const log = JSON.parse(raw) as QuestionLog | null;
+    return Array.isArray(log?.rounds) ? log : null;
+  } catch {
+    return null;
+  }
 }
 
 export function draftSync(p: { kv: KV; userId: number; put: (id: number, b: SyncPut) => Promise<SyncDoc>; prefix?: SlotPrefix }) {
@@ -194,7 +213,10 @@ export function draftSync(p: { kv: KV; userId: number; put: (id: number, b: Sync
       if (e instanceof NetworkError) return { kind: 'offline' };
       if (e instanceof ApiError && e.status === 409) return { kind: 'conflict' };
       if (isGone(e)) {
-        await serial(() => p.kv.removeItem(key(id)));
+        await serial(async () => {
+          await p.kv.removeItem(key(id));
+          await p.kv.removeItem(logKey(p.userId, id, kind)); // 질문 기록 사본도(REQ-754) — 종류 접두어라 옛 글 · 블로그는 없는 키를 지울 뿐
+        });
         return { kind: 'gone' };
       }
       return { kind: 'error', message: failText(e, '쪽지를 저장하지 못했어요 — 잠시 뒤 다시 해 주세요'), cause: e };
@@ -250,7 +272,11 @@ export function draftSync(p: { kv: KV; userId: number; put: (id: number, b: Sync
         await write(id, next);
         return next;
       }),
-    drop: (id: number) => serial(() => p.kv.removeItem(key(id))),
+    drop: (id: number) =>
+      serial(async () => {
+        await p.kv.removeItem(key(id));
+        await p.kv.removeItem(logKey(p.userId, id, kind)); // 질문 기록 사본도(REQ-754)
+      }),
     // 미전송 수 · 전부 지우기는 접두어 셋을 함께 보는 pendingAll · clearAll(J80).
   };
   return api;

@@ -74,18 +74,32 @@ export function togglePick(q: Question, focus: string | null): { focus: string |
   return { focus: q.text === focus ? null : q.text };
 }
 
-/** 마지막 FOLLOW의 보이는 질문 anchor가 바로 앞 내 차례 글에 있으면 그 구간 + 「「anchor」에 이어진 질문」(REQ-716). */
-export function aboutOf(log: QuestionLog, d: ChatDoc, focus: string | null): { about: string | null; hit: { turn: number; start: number; end: number } | null } {
-  const none = { about: null, hit: null };
+/** 쪽지를 열 때 고른 질문(REQ-715) — 아직 답하지 않은 마지막 FOLLOW면 첫 질문(그 라운드 질문을 골라 두었으면 그대로). ASK는 미리 고르지 않는다. */
+export function openPick(log: QuestionLog, d: ChatDoc, picked: string | null): string | null {
+  const last = log.rounds.at(-1);
+  if (last?.step !== 'FOLLOW' || chatItems(d, log.rounds).at(-1)?.kind !== 'owl') return picked;
+  return last.questions.some((x) => x.text === picked) ? picked : (last.questions[0]?.text ?? picked);
+}
+
+/**
+ * 「「anchor」에 이어진 질문」 줄(REQ-716) — FOLLOW 라운드의 보이는 질문 anchor. ASK · anchor 없음이면 null.
+ * 앞 글을 고쳐 구절이 사라져도 남는다(질문이 나온 까닭 · 2026-12-14 사용자 결정 ③) · 지난 FOLLOW 라운드에도 단다(Q6 (나)).
+ */
+export function aboutOf(log: QuestionLog, round: number, d: ChatDoc, focus: string | null): string | null {
+  if (log.rounds[round]?.step !== 'FOLLOW') return null;
+  const anchor = owlView(log, round, d, focus).shown?.anchor ?? null;
+  return anchor === '' ? null : anchor;
+}
+
+/** 밑줄(REQ-716) — 마지막 라운드의 이어진 구절이 라운드 바로 앞 보이는 차례 글에 그대로 있을 때만 그 구간. */
+export function hitOf(log: QuestionLog, d: ChatDoc, focus: string | null): { turn: number; start: number; end: number } | null {
   const last = log.rounds.length - 1;
-  const rd = log.rounds[last];
-  if (rd?.step !== 'FOLLOW') return none;
-  const anchor = owlView(log, last, d, focus).shown?.anchor ?? null;
-  if (anchor === null || anchor === '') return none;
-  let turn = roundPos(rd, d.turns.length) - 1;
+  const anchor = last < 0 ? null : aboutOf(log, last, d, focus);
+  if (anchor === null) return null;
+  let turn = roundPos(log.rounds[last], d.turns.length) - 1;
   while (turn >= 0 && blank(d.turns[turn].text)) turn--;
   const start = turn >= 0 ? d.turns[turn].text.indexOf(anchor) : -1;
-  return start < 0 ? none : { about: anchor, hit: { turn, start, end: start + anchor.length } };
+  return start < 0 ? null : { turn, start, end: start + anchor.length };
 }
 
 /** 보내기(REQ-717) — unsent가 새 차례가 된다. 차례 글 = 친 글 그대로(질문 글자 0) · 질문은 마지막 라운드의 참조로만. 공백뿐이면 d 그대로. */
@@ -115,8 +129,74 @@ export function nextAi(p: { rounds: number; consent: boolean; offline: boolean; 
   return p.text.trim().length >= FOLLOW_MIN_BODY ? { step: 'FOLLOW' } : { reason: 'short' };
 }
 
+/** 보내기 켜짐(REQ-731) — 보통 입력칸에 글이 있고 기다리는 중이 아닐 때만. 고치는 중엔 보내기가 없다. */
+export function canSend(p: { typed: string; waiting: boolean; target: Target }): boolean {
+  return p.target === 'unsent' && !p.waiting && !blank(p.typed);
+}
+
+/** 도구 줄 힌트(설계 §5.4 문구 표) — 보내면 올빼미가 이어서 묻는가. 동의를 모르면 false로 넘긴다(약속하지 않는 쪽). */
+export function toolHint(p: { editing: boolean; consent: boolean; offline: boolean; rounds: number; remainingToday: number }): string {
+  if (p.editing) return '고친 내용은 바로 저장돼요';
+  return p.consent && !p.offline && p.rounds < ROUNDS_MAX && p.remainingToday > 0 ? '보내면 올빼미가 이어서 물어요' : '보내면 쪽지에 이어 붙어요';
+}
+
+/** 입력칸 위 남은 횟수 알림(REQ-732) — 쪽지 상한이 하루 몫보다 먼저다. */
+export function noticeFor(p: { rounds: number; remainingToday: number }): string | null {
+  if (p.rounds >= ROUNDS_MAX) return '이 쪽지에서 받을 질문을 다 받았어요 — 이제 이어 쓰기만 돼요';
+  if (p.rounds >= ROUNDS_MAX - 2) return `올빼미가 ${ROUNDS_MAX - p.rounds}번 더 물을 수 있어요`;
+  if (p.remainingToday <= 3) return `오늘 올빼미에게 ${p.remainingToday}번 더 물을 수 있어요`;
+  return null;
+}
+
+/**
+ * 「질문 받기」 단추(REQ-733 · 734 — aiStep.aiButton을 대신한다). 입력칸이 비었고 마지막 항목이 내 차례이거나, 차례 0 · 라운드 0에 옮긴 문장만 있을 때.
+ * 동의가 없으면 켜진다(동의 시트로) — 단 동의해도 못 부르는 단계(30자 미만 등)면 그 이유를 보인다. 8번이면 단추 없음(알림 줄이 말한다).
+ */
+export function askButton(
+  d: ChatDoc,
+  rounds: Round[],
+  p: Parameters<typeof nextAi>[0] & { typed: string },
+): { label: '질문 받기' | '꼬리 질문 받기'; enabled: boolean; hint: string | null } | null {
+  if (!blank(p.typed) || p.rounds >= ROUNDS_MAX) return null;
+  const last = chatItems(d, rounds).at(-1);
+  const quoteOnly = d.turns.length === 0 && p.rounds === 0 && (p.quote ?? '').trim() !== '';
+  if (last?.kind !== 'turn' && !quoteOnly) return null;
+  const label = p.rounds === 0 ? '질문 받기' : '꼬리 질문 받기';
+  const n = nextAi({ ...p, consent: true }); // 동의는 단추가 시트로 받는다 — 그 밖의 이유만 본다
+  if ('step' in n) return { label, enabled: true, hint: null };
+  if (n.reason === 'offline') return { label, enabled: false, hint: '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요' };
+  if (n.reason === 'short') return { label, enabled: false, hint: '생각을 한두 문장 더 보내면 올빼미가 이어서 물어요' };
+  return { label, enabled: false, hint: null };
+}
+
+/** 내 차례 VoiceOver(REQ-736) — 누르면 이어 쓰기(REQ-752). 고치기는 MineTurn의 작업 「고치기」(REQ-753) */
+export const turnA11y = (label: string, text: string): { label: string; hint: string } => ({ label: `${label}, ${text}`, hint: '입력칸에서 이어 써요' });
+
+/** 말로 쓰기는 입력칸 대상 끝에 붙인다 — 옮긴 문장 고치는 중엔 마이크가 없다(REQ-737). */
+export const canDictate = (target: Target): boolean => target !== 'quote';
+
+/** 고치는 중 머리 줄(REQ-749) — 차례 라벨뿐이다(질문 글자 0). 보통 입력칸이면 null. 빈 차례는 라벨이 없어 고치기 전 글(orig)로 찾는다. */
+export function editHead(d: ChatDoc, rounds: Round[], t: Target, orig: string): string | null {
+  if (t === 'unsent') return null;
+  if (t === 'quote') return '책에서 옮긴 문장 고치는 중';
+  const it = chatItems(withTyped(d, t, orig), rounds).find((x) => x.kind === 'turn' && x.index === t);
+  return `${it?.kind === 'turn' ? it.label : '이어 쓴 생각'} 고치는 중`;
+}
+
 /** 입력칸 상한(REQ-720) = 상한 − 나머지를 이은 길이 − 빈 줄(나머지가 있으면 2). 지금 칸 글보다 작아지지 않는다. */
 export function composerMax(d: ChatDoc, target: 'unsent' | number, limit: number): number {
   const rest = joinText(withTyped(d, target, ''));
   return Math.max(limit - rest.length - (rest === '' ? 0 : 2), typedOf(d, target, '').length);
+}
+
+/** 펼친 입력칸 높이(REQ-735 · U-490) = 내용 높이를 44 ~ 156으로 자른 값 · 고치는 중이면 undefined(flex: 1 — REQ-749).
+ * 내용 높이는 숨은 거울 글(Composer)의 onLayout 높이 — 입력칸과 같은 위아래 여백을 담는다. */
+export function composerHeight(content: number | null, editing: boolean): number | undefined {
+  if (editing) return undefined;
+  return Math.min(Math.max(content ?? 0, 44), 156);
+}
+
+/** 거울 글(U-490) = 입력칸 글 · 끝이 줄바꿈이면 공백 하나 — 빈 끝 줄은 Text가 높이를 재지 않는다. */
+export function mirrorText(t: string): string {
+  return t.endsWith('\n') ? `${t} ` : t;
 }

@@ -7,7 +7,7 @@ jest.mock('expo-secure-store', () => ({
 
 import { ApiError, NetworkError } from '../api/client';
 import type { AiView, DraftView, QuestionLog } from '../api/types';
-import { AI_OFFLINE, aiButton, messageFor, sendAiStep, singleFlight } from './aiStep';
+import { AI_OFFLINE, hasMaterial, messageFor, sendAiStep, singleFlight } from './aiStep';
 import { revisionOrThrow } from './draftSync';
 
 const log = (text: string): QuestionLog => ({
@@ -185,37 +185,15 @@ test('REQ-140 · /ai가 403이면 알림 문구가 아니라 동의 상태를 �
   expect(await sendAiStep(h.p)).toEqual({ kind: 'consent' });
 });
 
-describe('REQ-138 · 아래 막대 AI 단추', () => {
-  const base = { rounds: 0, quote: null as string | null, thought: '남은 생각', boxes: 0 };
-
-  test('REQ-138 · 라운드 0이면 질문 받기(ASK), 1 이상이면 꼬리 질문(FOLLOW)이다', () => {
-    expect(aiButton(base)).toEqual({ step: 'ASK', label: '질문 받기', disabled: false });
-    expect(aiButton({ ...base, rounds: 1, thought: 'ㄱ'.repeat(30) })).toEqual({ step: 'FOLLOW', label: '꼬리 질문', disabled: false });
-  });
-
-  test('REQ-138 · 꼬리 질문은 앞뒤 공백 뺀 본문 29자면 꺼지고 30자면 켜진다', () => {
-    const at = (thought: string) => aiButton({ ...base, rounds: 1, thought }).disabled;
-    expect(at('가'.repeat(29))).toBe(true);
-    expect(at('가'.repeat(30))).toBe(false);
-    expect(at(`     ${'가'.repeat(29)}     `)).toBe(true); // 29자 + 앞뒤 공백 10 — 서버 strip()과 같다
-    expect(at(`     ${'가'.repeat(30)}     `)).toBe(false);
-  });
-
-  test('REQ-138 · 라운드 8이면 꺼지고 7이면 켜진다', () => {
-    const thought = '가'.repeat(40);
-    expect(aiButton({ ...base, rounds: 8, thought }).disabled).toBe(true);
-    expect(aiButton({ ...base, rounds: 7, thought }).disabled).toBe(false);
-  });
-
-  // J98 — 묻는 대상은 지금 쪽지다: 책 유무 · 같은 책 다른 쪽지 수와 무관하게 지금 쪽지에 읽을 것이 있으면 켜진다.
-  test('REQ-225 · 질문 받기는 지금 쪽지의 글만 본다 — 생각만 · 옮긴 문장만 · 박스만이어도 켜짐 · 빈 쪽지 · 문장부호뿐이면 꺼짐', () => {
-    const off = (p: Partial<typeof base>) => aiButton({ ...base, ...p }).disabled;
-    expect(off({ thought: '남은 생각' })).toBe(false); // 생각만(책 없는 쪽지도 같은 입력)
-    expect(off({ thought: '', quote: '새는 알에서 나오려고 투쟁한다.' })).toBe(false); // 옮긴 문장만
-    expect(off({ thought: '.', boxes: 1 })).toBe(false); // 건 블로그 문장 박스만(B1)
-    expect(off({ thought: '' })).toBe(true); // 빈 쪽지
-    expect(off({ thought: '  …?! ', quote: '   ' })).toBe(true); // 문장부호 · 공백뿐
-  });
+// REQ-138 · 225 아래 막대 AI 단추(aiButton)는 여백 채팅 PR-3에서 chat.askButton으로 옮겼다 — 단계 · 30자 · 8번 · 오프라인은 chat.test(REQ-718 · 733 · 734).
+// J98 — 묻는 대상은 지금 쪽지다: 지금 쪽지에 읽을 것이 있으면 ASK 재료가 있다(nextAi가 이 판정을 쓴다).
+test('REQ-225 · 재료는 지금 쪽지의 글만 본다 — 생각만 · 옮긴 문장만 · 박스만이어도 있음 · 빈 쪽지 · 문장부호뿐이면 없음', () => {
+  const has = (p: { quote?: string | null; thought: string; boxes?: number }) => hasMaterial({ quote: p.quote ?? null, thought: p.thought, boxes: p.boxes ?? 0 });
+  expect(has({ thought: '남은 생각' })).toBe(true);
+  expect(has({ thought: '', quote: '새는 알에서 나오려고 투쟁한다.' })).toBe(true);
+  expect(has({ thought: '.', boxes: 1 })).toBe(true);
+  expect(has({ thought: '' })).toBe(false);
+  expect(has({ thought: '  …?! ', quote: '   ' })).toBe(false);
 });
 
 // A1 리뷰 13 — 새 쪽지 첫 POST를 기다리는 동안 [질문 받기]를 또 누르면 AI 요청이 두 번 나간다(쪽지 몫 · 하루 몫 · 원가). 돌고 있으면 무시한다.
@@ -243,14 +221,6 @@ describe('singleFlight · AI 보내기는 한 번에 하나', () => {
     await once(async () => void (ran = true));
     expect(ran).toBe(true);
   });
-});
-
-// 여백 오프라인 열기 — 서버 판 없이 연 쪽지는 질문을 끈다 · 새 쪽지는 누를 때 연결 문구(설계 §5.3)
-test('REQ-393 · 서버 판 없이 연 쪽지는 질문 받기가 꺼진다 — 읽을 것이 있어도(같은 입력에 offline만 빼면 켜진다)', () => {
-  const input = { rounds: 0, quote: '옮긴 문장', thought: '남은 생각', boxes: 0 };
-  expect(aiButton(input)).toEqual({ step: 'ASK', label: '질문 받기', disabled: false });
-  expect(aiButton({ ...input, offline: true })).toEqual({ step: 'ASK', label: '질문 받기', disabled: true });
-  expect(aiButton({ ...input, offline: false }).disabled).toBe(false);
 });
 
 test('REQ-396 · 오프라인 질문 문구는 연결 실패 문구와 같은 글자다 — AI_OFFLINE = messageFor(new NetworkError(), \'save\')', () => {

@@ -6,9 +6,9 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 import { ApiError, NetworkError } from '../api/client';
-import type { CreateMargin, DraftView, SaveDraft, Turn } from '../api/types';
+import type { CreateMargin, DraftView, QuestionLog, SaveDraft, Turn } from '../api/types';
 import { chatDoc, joinText, withTyped } from './chat';
-import { adoptNewNote, clearAll, deleteNote, draftSync, type KV, newNoteKey, pendingAll, sendNewNotes, shouldDiscard, slotKey, startNewNote, type SyncDoc } from './draftSync';
+import { adoptNewNote, clearAll, deleteNote, deviceLog, draftSync, keepLog, type KV, logKey, newNoteKey, pendingAll, sendNewNotes, shouldDiscard, slotKey, startNewNote, type SyncDoc } from './draftSync';
 import { javaStrip, keptDoc } from './marginSave';
 
 function memoryKV(): KV & { map: Map<string, string> } {
@@ -446,5 +446,67 @@ describe('REQ-722 · 칸의 차례 저장 · 대조', () => {
     const b = await startNewNote(kv2, 1, { bookId: 3, quote: null, text: '처음 생각', turns, dirty: true });
     await adoptNewNote(kv2, 1, b, 81);
     expect(JSON.parse(kv2.map.get(slotKey(1, 81, 'margin'))!).body).toBe('');
+  });
+});
+
+// 오프라인으로 연 쪽지의 질문 기록 사본(REQ-754 · 설계 §4.9 · §17.4) — 칸과 다른 키 · 서버로 보내지 않는다 · 미전송으로 세지 않는다
+describe('REQ-754 · 질문 기록 사본', () => {
+  const log: QuestionLog = { rounds: [{ step: 'FOLLOW', at: '2026-12-14T10:00:00Z', focus: null, bodyChars: 40, after: 2, questions: [{ text: '그 골목은 어땠나요?', anchor: '세탁소 골목' }] }] };
+  const marginSlot = JSON.stringify({ title: '', body: '쓰는 중', focus: null, base: 2, dirty: false });
+
+  test('REQ-754 · 질문 기록 사본은 칸과 다른 키에 두고 그대로 읽힌다 · 없거나 깨졌으면 null', async () => {
+    const kv = memoryKV();
+    kv.map.set(slotKey(1, 70, 'margin'), marginSlot);
+    expect(await deviceLog(kv, 1, 70)).toBeNull(); // 키가 없다
+    await keepLog(kv, 1, 70, log);
+    expect(logKey(1, 70)).toBe('margin:1:log:70');
+    expect(logKey(1, 70)).not.toBe(slotKey(1, 70, 'margin'));
+    expect(await deviceLog(kv, 1, 70)).toEqual(log);
+    expect(kv.map.get(slotKey(1, 70, 'margin'))).toBe(marginSlot); // 같은 id 칸은 그대로
+    expect(await deviceLog(kv, 2, 70)).toBeNull(); // 다른 사용자
+    kv.map.set(logKey(1, 70), '{');
+    expect(await deviceLog(kv, 1, 70)).toBeNull();
+    kv.map.set(logKey(1, 70), '{"rounds":1}');
+    expect(await deviceLog(kv, 1, 70)).toBeNull();
+  });
+
+  test('REQ-754 · 사본은 미전송으로 세지 않고 로그아웃이 지운다(dirty 칸은 센다 — 양성 대조)', async () => {
+    const kv = memoryKV();
+    await keepLog(kv, 1, 70, log);
+    expect(await pendingAll(kv, 1)).toBe(0);
+    kv.map.set(slotKey(1, 71, 'margin'), JSON.stringify({ title: '', body: '못 보낸 글', focus: null, base: 1, dirty: true }));
+    expect(await pendingAll(kv, 1)).toBe(1);
+    await clearAll(kv, 1);
+    expect(kv.map.has(logKey(1, 70))).toBe(false);
+  });
+
+  test('REQ-754 · 쪽지 지우기 · 열 때 404 · 저장 404가 사본도 지운다', async () => {
+    // 목록에서 지우기
+    const kv = memoryKV();
+    await keepLog(kv, 1, 70, log);
+    await deleteNote(kv, 1, 70, async () => undefined);
+    expect(kv.map.has(logKey(1, 70))).toBe(false);
+
+    // 열 때 404 — 화면은 readNote가 drop(id)을 부른다
+    const kv2 = memoryKV();
+    await keepLog(kv2, 1, 7, log);
+    const s2 = draftSync({ kv: kv2, userId: 1, prefix: 'margin', put: echo });
+    await s2.drop(7);
+    expect(kv2.map.has(logKey(1, 7))).toBe(false);
+
+    // 저장 404
+    const kv3 = memoryKV();
+    await keepLog(kv3, 1, 7, log);
+    const s3 = draftSync({ kv: kv3, userId: 1, prefix: 'margin', put: async () => { throw new ApiError(404, '글을 찾을 수 없어요'); } });
+    await s3.open(server());
+    await s3.edit(7, { body: '지워진 쪽지에 쓴 것' });
+    expect(await s3.flush(7)).toEqual({ kind: 'gone' });
+    expect(kv3.map.has(logKey(1, 7))).toBe(false);
+
+    // 같은 번호의 옛 글(draft) 칸을 지워도 쪽지 사본은 남는다
+    const kv4 = memoryKV();
+    await keepLog(kv4, 1, 7, log);
+    await draftSync({ kv: kv4, userId: 1, put: echo }).drop(7);
+    expect(kv4.map.has(logKey(1, 7))).toBe(true);
   });
 });

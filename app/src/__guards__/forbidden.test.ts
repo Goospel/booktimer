@@ -68,12 +68,23 @@ const ROWS: Row[] = [
   { id: 'REQ-224', pattern: /\/api\/app\/drafts\b/, skip: [join('lib', 'draftMigrate.ts'), join('lib', 'draftMigrate.test.ts')], planted: "request<DraftView>(`/api/app/drafts/${id}`)", strip: true },
   // 여백은 나만 본다(D1) — 「공개 책이에요」 확인 시트는 걷혔다.
   { id: 'REQ-223', pattern: /공개 책이에요/, skip: [], planted: '<Txt v="H2">공개 책이에요</Txt>', strip: true },
-  // 「글」은 이제 블로그 글이다(D1 · D2 · D9) — 쪽지 화면 · 시트 · 그 문구를 내는 lib에 「이 글」 · 「내 글」 · 「쓴 글」이 없다(F1 §4.5 — 「쪽지」 · 「생각」).
+  // 「글」은 이제 블로그 글이다(D1 · D2 · D9) — 쪽지 화면 · 채팅 부품 · 그 문구를 내는 lib에 「이 글」 · 「내 글」 · 「쓴 글」이 없다(F1 §4.5 — 「쪽지」 · 「생각」).
+  // 여백 채팅 PR-3 — 띠 · 질문 시트가 없어지고 채팅 부품 셋 · lib/chat이 그 문구를 낸다(설계 2026-12-13 §6 ②)
   {
     id: 'REQ-221 낱말',
     pattern: /이 글|내 글|쓴 글/,
     skip: [],
-    only: [join('app', 'margin'), join('components', 'QuestionSheet.tsx'), join('components', 'QuestionBand.tsx'), join('lib', 'questions.ts'), join('lib', 'aiStep.ts'), join('lib', 'draftSync.ts'), join('lib', 'dictation.ts')],
+    only: [
+      join('app', 'margin'),
+      join('components', 'ChatTurns.tsx'),
+      join('components', 'OwlTurn.tsx'),
+      join('components', 'Composer.tsx'),
+      join('lib', 'chat.ts'),
+      join('lib', 'questions.ts'),
+      join('lib', 'aiStep.ts'),
+      join('lib', 'draftSync.ts'),
+      join('lib', 'dictation.ts'),
+    ],
     planted: "const LAST_ROUND = '이 글에서 받을 수 있는 질문을 모두 받았어요';",
     strip: true,
   },
@@ -295,14 +306,15 @@ test('필기 REQ-13 · RN이 읽는 필기 파일 셋이 실제로 있고 읽힌
   expect(at('// 편집기는 tiptap을 import()하지 않는다')).toEqual([]);
 });
 
-test('REQ-221 · 쪽지 화면 문구에 「이 글」 · 「내 글」 0 — 쪽지 화면 · 시트 · questions · aiStep · draftSync만(심은 픽스처는 잡힌다)', () => {
+test('REQ-221 · 쪽지 화면 문구에 「이 글」 · 「내 글」 0 — 쪽지 화면 · 채팅 부품 · chat · questions · aiStep · draftSync만(심은 픽스처는 잡힌다)', () => {
   const row = ROWS.find((r) => r.id === 'REQ-221 낱말');
   expect(row).toBeDefined();
   expect(hits(row!)).toEqual([]);
   // 범위 안 파일이 실제로 읽힌다 — 이름이 바뀌어 판정 범위에서 조용히 빠지지 않게
   for (const p of row!.only!) expect([p, ALL.some((f) => f.rel.startsWith(p))]).toEqual([p, true]);
   const at = (rel: string, text: string) => hits(row!, [{ rel, text }]);
-  expect(at(join('components', 'QuestionSheet.tsx'), '<Txt v="H2">{`이 글에서 받은 질문 ${rounds}/${ROUNDS_MAX}`}</Txt>')).toHaveLength(1);
+  expect(at(join('components', 'OwlTurn.tsx'), '<Txt v="H2">{`이 글에서 받은 질문 ${rounds}/${ROUNDS_MAX}`}</Txt>')).toHaveLength(1);
+  expect(at(join('lib', 'chat.ts'), "return '쓴 글에 이어 붙어요';")).toHaveLength(1);
   expect(at(join('lib', 'questions.ts'), "return '내 글에서 받은 꼬리 질문';")).toHaveLength(1);
   expect(at(join('lib', 'aiStep.ts'), "const NET = '인터넷에 연결되지 않았어요 — 쓴 글은 이 기기에 남아 있어요';")).toHaveLength(1); // 「쓴 글」 갈래 양성 대조(A1 리뷰 5)
   expect(at(join('lib', 'consentCopy.ts'), "'지금 쓰는 글과 이 글에서 앞서 받은 질문'")).toEqual([]); // 동의 1판은 범위 밖(E2 전 그대로 — J35)
@@ -435,11 +447,11 @@ const NOTE_EDITOR = join('studyNotes', 'NoteEditor.tsx');
 const BOOK = join('app', 'book', '[id].tsx');
 const LIBRARY = join('app', '(tabs)', 'library.tsx');
 
-/** 기존 쪽지 갈래에서 sync.current 대입이 GET · open · applyText 뒤에 있다(A1 리뷰 1 — 불러오기 전 정리는 일찍 빠진다). */
+/** 기존 쪽지 갈래에서 sync.current 대입이 GET · open · applyDoc 뒤에 있다(A1 리뷰 1 — 불러오기 전 정리는 일찍 빠진다). 여백 채팅 PR-3에서 applyText → applyDoc */
 const syncAfterLoad = (s: string) => {
   const branch = bodyOf(s, 'if (route.noteId !== null)');
   const assign = branch.indexOf('sync.current = s');
-  return assign > branch.indexOf('margins.get(id)') && assign > branch.indexOf('applyText(') && assign > 0;
+  return assign > branch.indexOf('margins.get(id)') && branch.indexOf('applyDoc(') > 0 && assign > branch.indexOf('applyDoc(') && assign > 0;
 };
 test('A1 리뷰 1 · 12 · 쪽지 화면 정리는 leaveAction대로 · 떠날 때 저장을 pendingLeave에 · 기존 쪽지는 불러온 뒤에 sync를 잡는다(옛 꼴을 심으면 잡힌다)', () => {
   const s = srcOf(NOTE);
@@ -594,7 +606,9 @@ test('A1 리뷰 4 · 서재 포커스가 savedNotice를 소비한다 · 알림�
 
 // REQ-221 — 질문 고르기(pick)는 생각 칸을 건드리지 않는다: 칸 패치는 lib pickPatch(키 focus뿐 — questions.test)만, 본문엔 생각 칸을 바꾸는 호출 0(A1 리뷰 3).
 // 화면 edit(…) 호출은 잡고, 칸 패치(sync.current?.edit(id, pickPatch(q)))는 앞의 「.」로 뺀다(재리뷰 D)
-const PICK_WRITES = /applyText\(|setThoughtText\(|setQuoteText\(|setInitial\(|(?:textRef|quoteRef)\.current\s*(?:\+=|=(?!=))|(?<![.\w])edit\(|\b(?:body|title)\s*:|[{,]\s*(?:body|title)\s*[,}]|setNativeProps\(/;
+// 여백 채팅 PR-3 — 차례 문서(docRef · applyDoc · 차례 함수)와 칸의 turns · unsent 키를 더했다(설계 2026-12-13 §6 ② · REQ-729 ①). 옛 갈래는 둔다
+const PICK_WRITES =
+  /applyText\(|setThoughtText\(|setQuoteText\(|setInitial\(|(?:textRef|quoteRef)\.current\s*(?:\+=|=(?!=))|(?<![.\w])edit\(|\b(?:body|title)\s*:|[{,]\s*(?:body|title)\s*[,}]|setNativeProps\(|applyDoc\(|setDoc\(|editTurn\(|withTyped\(|sendTurn\(|docRef\.current(?:\.\w+)*\s*(?:\+=|=(?!=))|\b(?:turns|unsent)\s*:|[{,]\s*(?:turns|unsent)\s*[,}]/;
 test('REQ-221 · 쪽지 화면 pick 본문에 생각 칸을 바꾸는 호출이 없다 · 칸 패치는 pickPatch(질문 글자를 생각에 넣는 꼴을 심으면 잡힌다)', () => {
   const s = srcOf(NOTE);
   const pick = bodyOf(s, 'function pick(');
@@ -615,6 +629,11 @@ test('REQ-221 · 쪽지 화면 pick 본문에 생각 칸을 바꾸는 호출이 
     'textInput.current?.setNativeProps({ text: q.text });',
     'void sync.current?.edit(id, { ...pickPatch(q), body });', // 3차 6 — 단축 속성
     'void sync.current?.edit(id, { title, ...pickPatch(q) });',
+    // 여백 채팅 PR-3 — 차례 문서 꼴(설계 §6 ②)
+    "applyDoc(withTyped(docRef.current, 'unsent', docRef.current.unsent + q.text));",
+    'docRef.current.unsent += q.text;',
+    'void sync.current?.edit(id, { ...pickPatch(q), unsent: q.text });',
+    'applyDoc(sendTurn({ ...docRef.current, unsent: q.text }, log, q.text));',
   ]) expect([line, PICK_WRITES.test(planted(line))]).toEqual([line, true]);
   expect(planted('x();')).toContain('x();'); // 심기가 실제로 들어갔다
 });
@@ -627,8 +646,9 @@ test('A1 리뷰 13 · runAi는 한 번에 하나(aiOnce) 안에서 돈다(빼면
 });
 
 // A1 리뷰 11 — 자동저장 응답 비교는 Java strip 집합(keptBody)으로. JS trim() 비교로 되돌리면 잡힌다.
-test('A1 리뷰 11 · 쪽지 화면 put 어댑터는 keptBody로 비교한다(trim 비교를 심으면 잡힌다)', () => {
-  const uses = (s: string) => s.includes('body: keptBody(b.body, v.text)') && !/v\.text === b\.body\.trim\(\)/.test(s);
+// 여백 채팅 PR-3 — 차례까지 대조하는 keptDoc(안에서 keptBody · keptTurns — marginSave.test)으로 옮겼다(설계 §6 ②)
+test('A1 리뷰 11 · 쪽지 화면 put 어댑터는 keptDoc으로 비교한다(trim 비교를 심으면 잡힌다)', () => {
+  const uses = (s: string) => s.includes('return { ...toDoc(v), ...keptDoc(b, v) };') && !/v\.text === b\.body\.trim\(\)/.test(s);
   expect(uses(srcOf(NOTE))).toBe(true);
   expect(uses("return { ...toDoc(v), body: v.text === b.body.trim() ? b.body : v.text };")).toBe(false);
 });
@@ -640,7 +660,7 @@ test('재리뷰 B · save는 만드는 중이면 flush 대신 createFirst를 기
   // POST 중(id === null) · adopt 창(creating) 둘 다 같은 갈래다. not-dirty면 flush는 PUT 없이 칸의 판(= takeTheirs가 넣은 서버 판)을 돌려준다.
   // 4차 — 만드는 동안 다 지웠으면 flush하지 않는다(빈 PUT → 서버 400 오류 알림). 떠날 때 runLeave가 지운다.
   const waits = (s: string) =>
-    /const r =\s*id === null \|\| creating\.current\s*\?\s*await createFirst\(\)\.then\(\(c\) =>\s*\(c\.kind === 'saved' && noteId\.current !== null && !shouldDiscard\(\{ title: quoteRef\.current, body: textRef\.current, rounds: roundsRef\.current \}\)\s*\? s\.flush\(noteId\.current, opts\)\s*: c\),?\s*\)\s*:\s*await s\.flush\(id, opts\);/.test(
+    /const r =\s*id === null \|\| creating\.current\s*\?\s*await createFirst\(\)\.then\(\(c\) =>\s*\(c\.kind === 'saved' && noteId\.current !== null && !shouldDiscard\(\{ title: quoteRef\.current, body: noteText\(\), rounds: roundsRef\.current \}\)\s*\? s\.flush\(noteId\.current, opts\)\s*: c\),?\s*\)\s*:\s*await s\.flush\(id, opts\);/.test(
       bodyOf(s, 'async function save('),
     );
   expect(waits(srcOf(NOTE))).toBe(true);
@@ -666,7 +686,7 @@ test('재리뷰 G2 · confirmRemoveNote는 deleteNote에 userId를 넘긴다(nul
 // A1 리뷰 15 — 화면이 lib 판정을 쓰는가(돌연변이 M2b · M3d · M7b · M9b · M10b가 살던 자리). 각 줄에 리뷰 때 돌연변이를 실제 소스에 심어 양성 대조.
 const WIRES: { id: string; rel: string; needle: string; n: number; mutant: string }[] = [
   { id: 'M2b 옮긴 문장 칸 = hasQuoteField', rel: NOTE, needle: 'hasQuoteField(v)', n: 1, mutant: 'v.bookId !== null' },
-  { id: 'M3d C2 띠 = quoteOnlyBand', rel: NOTE, needle: 'quoteOnlyBand(aiInput) ?', n: 1, mutant: 'true ?' },
+  // M3d(C2 띠 = quoteOnlyBand)는 여백 채팅 PR-3에서 은퇴 — 옮긴 문장만 있는 쪽지는 「질문 받기」 단추(askButton · REQ-734 chat.test)가 잇는다
   // 여백 오프라인 열기에서 재료 처리를 takeMaterials 한 곳으로 모았다(n 2 → 1 — 새 쪽지 머리는 캐시 머리 cachedHead가 먼저 그린다)
   { id: 'M7b 내보내기 책 줄 = bookSourceLine(재료 — takeMaterials 한 곳)', rel: NOTE, needle: 'bookSourceLine(m.book)', n: 1, mutant: 'null' },
   { id: 'M9b AI 배지 = noteRow().ai', rel: join('components', 'NoteRow.tsx'), needle: 'r.ai ?', n: 1, mutant: 'true ?' },
@@ -697,7 +717,16 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   // 여백 오프라인 열기(설계 2026-11-10 §8 T7) — 쪽지 화면이 오프라인 갈래를 실제로 쓰는가
   { id: 'REQ-392 오프라인 열기 알림', rel: NOTE, needle: 'setNotice({ message: OFFLINE_OPEN })', n: 1, mutant: '' },
   { id: 'REQ-393 질문 끄기 입력', rel: NOTE, needle: 'offline: route.noteId !== null && note === null', n: 1, mutant: 'offline: false' },
-  { id: 'REQ-393 꺼진 단추 힌트', rel: NOTE, needle: "aiInput.offline ? '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요'", n: 1, mutant: "false ? '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요'" },
+  // 여백 채팅 PR-3 — 꺼진 단추 힌트는 askButton이 낸다(설계 §6 ②) · 화면은 askButton 한 곳으로 단추를 그린다
+  { id: 'REQ-393 꺼진 단추 힌트', rel: join('lib', 'chat.ts'), needle: "hint: '인터넷에 연결된 뒤 쪽지를 다시 열면 켜져요'", n: 1, mutant: 'hint: null' },
+  { id: 'REQ-393 · 733 · 734 질문 받기 단추 = askButton', rel: NOTE, needle: 'askButton(', n: 1, mutant: 'null && (' },
+  // 기기 확인 U-490 — 비제어 multiline은 iOS에서 스스로 자라지 않았고, 높이를 박으면 onContentSizeChange도 안 온다(새 아키텍처):
+  // 숨은 거울 글의 onLayout 높이를 composerHeight로 넘긴다
+  { id: 'REQ-735 입력칸 내용 높이 = 거울 글 onLayout', rel: join('components', 'Composer.tsx'), needle: 'onLayout={(e) => setContentH(e.nativeEvent.layout.height)}', n: 1, mutant: '' },
+  // 빈 칸이면 자리글자로 잰다 — 큰 글자에서 두 줄로 꺾이는 자리글자가 한 줄 높이에 잘리지 않게(옛 onContentSizeChange도 자리글자 크기를 최소로 삼았다)
+  { id: 'REQ-735 거울 글 = 입력칸 글(mirrorText) · 빈 칸은 자리글자', rel: join('components', 'Composer.tsx'), needle: '{mirrorText(p.typed) || p.placeholder}', n: 1, mutant: '{mirrorText(p.typed)}' },
+  { id: 'REQ-735 입력칸 높이 = composerHeight', rel: join('components', 'Composer.tsx'), needle: 'height: composerHeight(contentH, editing)', n: 1, mutant: 'maxHeight: 156' },
+  { id: 'REQ-749 고치는 중엔 대화 목록 숨김(마운트 유지)', rel: NOTE, needle: "display: editing ? 'none' : 'flex'", n: 1, mutant: "display: 'flex'" },
   { id: 'REQ-395 떠날 때 loaded(기기 칸으로 연 쪽지도 판정한다)', rel: NOTE, needle: 'loaded: route.noteId === null || serverRef.current !== null || fromDevice.current', n: 1, mutant: 'loaded: route.noteId === null || serverRef.current !== null' },
   { id: 'REQ-395 떠날 때 device', rel: NOTE, needle: 'device: fromDevice.current && serverRef.current === null', n: 1, mutant: 'device: false' },
   { id: 'REQ-396 오프라인 질문 누름', rel: NOTE, needle: "if (r?.kind === 'offline') setNotice({ message: AI_OFFLINE, tone: 'error' })", n: 1, mutant: '' },
@@ -739,6 +768,48 @@ const WIRES: { id: string; rel: string; needle: string; n: number; mutant: strin
   { id: 'REQ-271 서재 목표 줄 = libraryGoalLine', rel: LIBRARY, needle: 'libraryGoalLine(', n: 1, mutant: 'goalStatus(' },
   { id: 'REQ-275 책 화면 읽기 시작 = startFromBook', rel: BOOK, needle: 'await startFromBook({ store: measureStore, load: loadDashboard }, book)', n: 1, mutant: '({ started: false })' },
   { id: 'REQ-275 시작하면 홈으로', rel: BOOK, needle: "else if (r.started) router.dismissTo('/')", n: 1, mutant: 'else if (r.started) undefined' },
+  // 여백 채팅 PR-3 리뷰 — 화면 배선 돌연변이 R1 · R2 · R7 · R8 · R9 · R10이 lib 시험을 그대로 통과했다
+  { id: 'R9 칸 = slotOf(차례 없는 서버면 옛 글 전체 — REQ-748)', rel: NOTE, needle: "revision: v.revision, ...slotOf(v) });", n: 1, mutant: "revision: v.revision, body: v.unsent ?? '' });" },
+  { id: 'R1 내보내기 = 이은 글', rel: NOTE, needle: 'buildNoteExport({ quote: quoteRef.current, quoteSource: source, text: noteText() })', n: 1, mutant: 'buildNoteExport({ quote: quoteRef.current, quoteSource: source, text: docRef.current.unsent })' },
+  { id: 'R7 말로 쓰기 = 입력칸 대상 글 끝(REQ-737)', rel: NOTE, needle: 'const before = typedOf(docRef.current, t, quoteRef.current);', n: 1, mutant: 'const before = noteText();' },
+  { id: 'R8 보낸 뒤 올빼미 = 이은 글(보낸 직후 unsent는 빈칸)', rel: NOTE, needle: 'quote: quoteRef.current, text: noteText() });', n: 1, mutant: 'quote: quoteRef.current, text: docRef.current.unsent });' },
+  { id: 'R10 기다리는 동안 보내기 꺼짐(REQ-731)', rel: NOTE, needle: 'sendOn={canSend({ typed, waiting: waiting !== null, target })}', n: 1, mutant: 'sendOn={canSend({ typed, waiting: false, target })}' },
+  { id: 'R2 만드는 동안 더 쓴 것 = 문서 동일성', rel: NOTE, needle: 'docRef.current !== sent.doc) {', n: 1, mutant: 'docRef.current.unsent !== sent.doc.unsent) {' },
+  // 동의는 사용자 단위 — 새 쪽지도 재료 응답의 동의를 쓴다(리뷰 Important — 미동의 새 쪽지에 「물어요」를 약속했다)
+  { id: '새 쪽지 동의 = 재료 응답 · 동의 응답의 동의', rel: NOTE, needle: 'consent: note?.aiConsent ?? userConsent ?? false,', n: 1, mutant: 'consent: note?.aiConsent ?? false,' },
+  { id: '재료 응답의 동의 값을 그대로 넣는다', rel: NOTE, needle: 'setUserConsent(m.aiConsent);', n: 1, mutant: 'setUserConsent(true);' },
+  // 책 없는 새 쪽지는 재료를 안 부른다 — 동의 응답(GET /api/app/ai-consent)으로 안다(재리뷰 Minor 1)
+  { id: '책 없는 새 쪽지 동의 = 동의 응답의 값', rel: NOTE, needle: 'void account.consent().then((c) => setUserConsent(c.aiConsent), () => undefined);', n: 1, mutant: 'void account.consent().then((c) => setUserConsent(true), () => undefined);' },
+  { id: '도구 줄 힌트 = toolHint(§5.4 문구 표)', rel: NOTE, needle: 'const hint = toolHint({ ...aiArgs, editing });', n: 1, mutant: "const hint = editing ? '고친 내용은 바로 저장돼요' : '보내면 올빼미가 이어서 물어요';" },
+  // 2026-12-14 기기 확인(설계 §17) — 누르기 = 이어 쓰기 · 길게 누르기 = 고치기 · 오프라인 질문 기록 사본. CHAT_TURNS 상수는 아래(:1420)라 여기선 경로를 직접 쓴다(TDZ)
+  { id: 'REQ-752 내 차례 누르기 = 입력칸 끝으로(이어 쓰기)', rel: NOTE, needle: 'onPress={focusEnd}', n: 1, mutant: 'onPress={() => retarget(it.index)}' },
+  { id: 'REQ-753 내 차례 길게 누르기 = 고치기', rel: NOTE, needle: 'onEdit={() => retarget(it.index)}', n: 1, mutant: 'onEdit={focusEnd}' },
+  { id: 'REQ-753 길게 누르기는 onEdit', rel: join('components', 'ChatTurns.tsx'), needle: 'onLongPress={p.onEdit}', n: 1, mutant: 'onLongPress={p.onPress}' },
+  { id: 'REQ-753 누르기는 onPress(옮긴 문장 · 내 차례)', rel: join('components', 'ChatTurns.tsx'), needle: 'onPress={p.onPress}', n: 2, mutant: 'onPress={p.onEdit}' },
+  { id: 'REQ-753 VoiceOver 작업 「고치기」는 onEdit', rel: join('components', 'ChatTurns.tsx'), needle: "e.nativeEvent.actionName === 'edit' && p.onEdit()", n: 1, mutant: "e.nativeEvent.actionName === 'edit' && p.onPress()" },
+  {
+    id: 'REQ-753 기다리는 중엔 작업 「고치기」가 없다',
+    rel: join('components', 'ChatTurns.tsx'),
+    needle: "accessibilityActions={p.disabled ? undefined : [{ name: 'edit', label: '고치기' }]}",
+    n: 1,
+    mutant: "accessibilityActions={[{ name: 'edit', label: '고치기' }]}",
+  },
+  { id: 'REQ-754 오프라인 열기는 기기 사본을 읽는다', rel: NOTE, needle: 'const log = v?.questions ?? (await deviceLog(AsyncStorage, userId, id));', n: 1, mutant: 'const log = v?.questions ?? null;' },
+  { id: 'REQ-754 읽은 사본을 그리기에 넘긴다', rel: NOTE, needle: 'if (!v) setKeptLog(log);', n: 1, mutant: '' },
+  { id: 'REQ-754 그리기는 사본 질문 기록도 쓴다', rel: NOTE, needle: 'const log = note?.questions ?? keptLog ?? { rounds: [] };', n: 1, mutant: 'const log = note?.questions ?? { rounds: [] };' },
+  { id: 'REQ-754 보내기 질문 참조도 사본에서', rel: NOTE, needle: 'const log = serverRef.current?.questions ?? keptLog ?? { rounds: [] };', n: 1, mutant: 'const log = serverRef.current?.questions ?? { rounds: [] };' },
+  { id: 'REQ-754 서버 질문 기록을 기기 사본으로', rel: NOTE, needle: 'void keepLog(AsyncStorage, userIdRef.current, note.id, note.questions);', n: 1, mutant: '' },
+  // 리뷰 minor — 「이어진 질문」 줄은 지난 FOLLOW 라운드에도(Q6 (나)) · 밑줄은 그 차례에만
+  { id: 'REQ-716 이어진 질문 줄 = 차례마다 aboutOf', rel: NOTE, needle: 'about={aboutOf(log, it.round, doc, focus)}', n: 1, mutant: 'about={it.round === rounds - 1 ? aboutOf(log, it.round, doc, focus) : null}' },
+  { id: 'REQ-716 밑줄 = hitOf의 그 차례만', rel: NOTE, needle: 'hit={hit?.turn === it.index ? hit : null}', n: 1, mutant: 'hit={null}' },
+  // 머지 전 확인(2026-12-26) — 듣는 동안의 「완료」 · 질문 받기, 늦게 온 글자, 겹친 창, 다시 연 쪽지의 고른 질문
+  { id: 'REQ-737 듣는 동안 고치기 「완료」는 잠긴다', rel: join('components', 'Composer.tsx'), needle: 'accessibilityState={{ disabled: locked }} disabled={locked} onPress={p.onDone}', n: 1, mutant: 'onPress={p.onDone}' },
+  { id: 'REQ-719 옛 입력칸에서 늦게 온 글자는 버린다', rel: NOTE, needle: 'onType={(t) => live.current === initial && onType(t)}', n: 1, mutant: 'onType={onType}' },
+  { id: 'REQ-719 취소는 고치던 차례가 그대로일 때만 되돌린다', rel: NOTE, needle: 'if (keep && targetRef.current === t) {', n: 1, mutant: 'if (keep) {' },
+  { id: 'REQ-715 열 때 고른 질문 = openPick', rel: NOTE, needle: 'openPick(log ?? { rounds: [] }, opened, slot.focus)', n: 1, mutant: 'slot.focus' },
+  { id: 'REQ-509 듣는 동안 「질문 받기」 없음', rel: NOTE, needle: '{ask && !editing && !locked ? (', n: 1, mutant: '{ask && !editing ? (' },
+  { id: 'REQ-509 듣는 동안 알림 줄 단추 없음', rel: NOTE, needle: 'action={locked ? undefined : notice.action}', n: 1, mutant: 'action={notice.action}' },
+  { id: 'REQ-749 머리 줄 라벨 = 고치기 전 글로', rel: NOTE, needle: 'editing={editHead(doc, log.rounds, target, editOrig.current)}', n: 1, mutant: 'editing={editHead(doc, log.rounds, target, typed)}' },
   // 공부 필기(2026-12-21) — 입구 · 화면 묶기(순서는 noteScreen 시험이 잡고, 여기는 「화면이 제어기에 넘기는가」만)
   { id: '필기 REQ-01 공부 1행 필기 = rowBook 필기 주소', rel: join('components', 'Study.tsx'), needle: 'router.push(studyNoteHref(rowBook.id))', n: 1, mutant: '' },
   { id: '필기 REQ-06 필기 화면 정리 = ctl.leave()', rel: NOTES, needle: 'return () => ctl.leave();', n: 1, mutant: 'return () => undefined;' },
@@ -761,6 +832,29 @@ test.each(WIRES)('A1 리뷰 15 · $id — 화면이 lib 판정을 쓴다(돌연�
   const mutated = s.replace(needle, mutant); // 첫 자리 하나만 — 둘인 줄은 하나만 바뀌어도 잡혀야 한다
   expect(mutated).not.toBe(s); // 심기가 실제로 들어갔다
   expect(count(mutated, needle)).not.toBe(n);
+});
+
+// 리뷰 minor — 위 WIRES는 keepLog 한 줄만 본다. deps가 []면 열 때 한 번만 써서 질문 도착 · 다시 연결 뒤 기록이 사본에 안 남는다(REQ-754)
+const KEEP_EFFECT = /useEffect\(\(\) => \{\s*if \(note !== null\) void keepLog\(AsyncStorage, userIdRef\.current, note\.id, note\.questions\);\s*\}, \[note\?\.questions\]\);/;
+test('REQ-754 · 기기 사본 쓰기 효과의 deps = [note?.questions](deps를 []로 심으면 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(KEEP_EFFECT.test(s)).toBe(true);
+  const planted = s.replace('}, [note?.questions]);', '}, []);');
+  expect(planted).not.toBe(s); // 심기가 실제로 들어갔다
+  expect(KEEP_EFFECT.test(planted)).toBe(false);
+});
+
+// 리뷰 minor — 내 차례 누르기(REQ-752)는 이어 쓰기만: focusEnd 본문은 고른 질문(focus)도 칸도 건드리지 않는다
+const FOCUS_END_WRITES = /setFocus\(|focusRef\.current\s*(?:\+=|=(?!=))|sync\.current/;
+test('REQ-752 · focusEnd 본문에 setFocus · focusRef · sync.current 쓰기가 없다(setFocus(null)을 심으면 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  const body = bodyOf(s, 'function focusEnd(');
+  expect(body).toContain('composer.current?.focus()');
+  expect(FOCUS_END_WRITES.test(body)).toBe(false);
+  const planted = (line: string) => bodyOf(s.replace('function focusEnd() {', `function focusEnd() {\n    ${line}`), 'function focusEnd(');
+  for (const line of ['setFocus(null);', 'focusRef.current = null;', 'void sync.current?.edit(id, { focus: null });'])
+    expect([line, FOCUS_END_WRITES.test(planted(line))]).toEqual([line, true]);
+  expect(planted('x();')).toContain('x();'); // 심기가 실제로 들어갔다
 });
 
 // 여백 오프라인 열기(설계 2026-11-10 §5.1 · §5.2 · §5.3 · §5.4) — 갈래 본문 · 순서는 한 줄 WIRES로 못 본다
@@ -845,7 +939,7 @@ test('REQ-398 · 다른 기기가 고친 뒤의 빈 칸은 그리기 전에 서�
   const before = (x: string) => {
     const b = bodyOf(x, 'if (route.noteId !== null)');
     const at = b.indexOf(L);
-    return count(b, L) === 1 && at > b.indexOf('if (slot === null) throw new NetworkError();') && at < b.indexOf('applyText(');
+    return count(b, L) === 1 && at > b.indexOf('if (slot === null) throw new NetworkError();') && at < b.indexOf('applyDoc('); // 여백 채팅 PR-3 — applyText → applyDoc
   };
   expect(before(s)).toBe(true);
   expect(before(cut(s, L, ''))).toBe(false);
@@ -1446,95 +1540,126 @@ test('U-268 · 서재 href에 제목 · 표지를 싣고 책 화면이 bookSeed�
 });
 
 // ── UI 개편 U6 ──
-// 쓰는 띠(68)도 질문 자리다 — 「AI 질문」 배지를 단다(REQ-461 · 계약 8). 띠 누름의 VoiceOver 라벨은 펼친 띠 · 쓰는 띠가 한 식이다
-const BAND = join('components', 'QuestionBand.tsx');
-const BAND_LABEL = 'accessibilityLabel={p.question ? `AI 질문: ${p.question}. 지금 답하는 질문` : (p.waiting ?? p.hint)}';
-const compactBadge = (s: string) => bodyOf(s, 'function Compact(').includes('<AiBadge />') && count(s, '<Compact ') === 1 && count(s, BAND_LABEL) === 1;
-test('REQ-461 · 쓰는 띠도 AiBadge와 같은 라벨 꼴을 쓴다(compact 갈래에서 AiBadge를 뺀 견본 · 라벨을 따로 단 견본은 잡힌다)', () => {
-  const s = srcOf(BAND);
-  expect(compactBadge(s)).toBe(true);
-  const c = bodyOf(s, 'function Compact(');
-  expect(compactBadge(s.replace(c, cut(c, '<AiBadge />', '<Badge label="질문" />')))).toBe(false);
-  expect(compactBadge(cut(s, BAND_LABEL, 'accessibilityLabel={p.question ?? p.hint}'))).toBe(false);
-  expect(compactBadge(cut(s, '<Compact question={p.question} />', '<Txt v="aux">{p.question}</Txt>'))).toBe(false); // Compact를 죽은 코드로 둔 견본
+// 여백 채팅 PR-3(설계 2026-12-13 §6 ③) — 띠 · 쓰는 모드 가드 REQ-461 · 462 · 458 · 459는 은퇴했다(띠 · writeMode · 칸 둘이 없다).
+// 뜻은 아래 새 가드가 잇는다: 질문 자리의 AI 표시 = REQ-727 · 입력칸 다시 마운트 = REQ-730.
+
+// ── 여백 채팅 PR-3 ──
+const OWL = join('components', 'OwlTurn.tsx');
+const COMPOSER = join('components', 'Composer.tsx');
+const CHAT_TURNS = join('components', 'ChatTurns.tsx');
+
+// 올빼미 차례 = 질문을 그리는 자리 — OwlTurn 함수 본문이 AiBadge를 단다(REQ-727 · R-12). 같은 파일 다른 함수로 옮기면 본문에서 빠진 것이다
+const owlBadge = (s: string) => bodyOf(s, 'export function OwlTurn(').includes('<AiBadge');
+test('REQ-727 · OwlTurn 본문이 AiBadge를 단다(본문에서 뺀 견본 · 같은 파일 다른 함수로 옮긴 견본은 잡힌다)', () => {
+  const s = srcOf(OWL);
+  expect(owlBadge(s)).toBe(true);
+  const body = bodyOf(s, 'export function OwlTurn(');
+  const badge = /<AiBadge\b[^>]*\/>/.exec(body)![0];
+  expect(owlBadge(s.replace(body, body.replace(badge, '')))).toBe(false);
+  expect(owlBadge(`${s.replace(body, body.replace(badge, ''))}\nfunction Who() {\n  return ${badge};\n}`)).toBe(false);
 });
 
-// 접힘은 입력칸을 다시 마운트하지 않는다(REQ-462 — 비제어 입력이 defaultValue로 돌아가 쓰던 글 · 조합 음절이 사라진다).
-// 두 TextInput을 감싼 JSX 식의 머리(「{」부터 첫 「(」 · 「<」까지)와 key 값이 허용 목록 밖에 없다 — 숨김은 display로만
-function inputWrappers(s: string): string[] {
-  const heads: string[] = [];
-  for (const m of s.matchAll(/<TextInput\b/g)) {
-    let depth = 0;
-    for (let i = m.index! - 1; i >= 0; i--) {
-      if (s[i] === '}') depth++;
-      else if (s[i] === '{' && depth > 0) depth--;
-      else if (s[i] === '{' && !/(\)|=>)\s*$/.test(s.slice(Math.max(0, i - 200), i))) heads.push(s.slice(i, i + Math.max(1, s.slice(i).search(/[(<]/)))); // 바로 앞 토큰이 「)」 · 「=>」인 「{」 = 함수 몸통이라 뺀다
-    }
-  }
-  return heads;
-}
-// 허용 목록 — TextInput을 감싸는 JSX 식은 `{head.field ? ` 하나 · 화면의 key 값은 editorKey 하나(함수 몸통은 inputWrappers가 뺀다).
-// key 값은 한 겹 안쪽 중괄호(템플릿 `${…}`)까지 본다
-const remounts = (s: string) =>
-  inputWrappers(s).some((h) => h !== '{head.field ? ') ||
-  /\{head\.field \? (?!\(\s*<)/.test(s) || // 허용 머리 뒤는 바로 JSX — 안쪽 괄호의 삼항으로 언마운트하는 꼴을 막는다
-  [...s.matchAll(/\bkey=\{((?:[^{}]|\{[^{}]*\})*)\}/g)].some((m) => m[1] !== 'editorKey');
-test('REQ-462 · 접힘은 입력칸을 다시 마운트하지 않는다 — 옮긴 문장 · 생각 TextInput을 감싸는 조건식 · key에 writeMode 값이 없다(감싼 견본은 잡힌다)', () => {
-  const s = srcOf(NOTE);
-  expect(s.match(/<TextInput\b/g)).toHaveLength(2); // useRef<TextInputInstance>는 세지 않는다
-  expect(count(s, 'writeMode(')).toBe(1);
-  expect(inputWrappers(s).some((h) => h.includes('head.field'))).toBe(true); // 스캐너가 실제로 감싼 식을 읽는다(옮긴 문장 칸의 head.field 갈래)
-  expect(remounts(s)).toBe(false);
-  expect(remounts(cut(s, '{head.field ? (', "{head.field && mode.quote !== 'line' ? ("))).toBe(true);
-  expect(remounts(cut(s, /(<View\s+)key=\{editorKey\}/, '$1key={`${editorKey}-${mode.quote}`}'))).toBe(true);
-  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{mode.aiKey !== 'ink' && $2"))).toBe(true);
-  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{mode.quote === 'line' ? null : null}$1$2"))).toBe(false); // 감싸지 않은 옆 식은 걸리지 않는다
-  // 별칭(mode를 다른 이름에 담기) · 포커스 칸 key도 잡힌다 — 허용 목록이라 낱말을 바꿔도 빠지지 않는다
-  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, '$1{!collapsed && $2'))).toBe(true);
-  expect(remounts(cut(s, /(<TextInput\s+ref=\{textInput\})/, '$1 key={String(field)}'))).toBe(true);
-  expect(remounts(cut(s, /(\s*)(<TextInput\s+ref=\{textInput\})/, "$1{$1mode.aiKey === 'ink' && $2"))).toBe(true); // 「{」 바로 뒤 줄바꿈인 JSX 식도 잡힌다(함수 몸통만 뺀다)
-  // 허용 머리 안쪽 괄호에 조건을 넣은 꼴도 잡힌다 — `{head.field ? (` 바로 뒤는 JSX여야 한다(U6 리뷰 3 Minor 1)
-  expect(remounts(cut(s, '{head.field ? (', "{head.field ? (mode.quote === 'line' ? null : "))).toBe(true);
-});
-// 띠 배선 — 쓰는 띠(규칙 ②)와 판(규칙 ③)이 writeMode 값을 받는다(U6 리뷰 3 Nit 2). pane은 띠와 Lifted 두 곳이다
-test('REQ-458 · REQ-459 · 쪽지 띠가 compact · pane을 writeMode에서 받는다(끊은 견본은 잡힌다)', () => {
-  const bandOk = (t: string) => count(t, "compact={mode.band === 'compact'}") === 1 && count(t, 'pane={mode.pane}') === 2;
-  const s = srcOf(NOTE);
-  expect(bandOk(s)).toBe(true);
-  expect(bandOk(cut(s, "compact={mode.band === 'compact'}", 'compact={false}'))).toBe(false);
-  expect(bandOk(cut(s, 'pane={mode.pane}', 'pane'))).toBe(false); // 띠 판 늘 켬
+// 올빼미 말풍선 = 질문뿐(REQ-728) — OwlTurn.tsx의 한글 문구는 허용 목록 안에만 있다. 긴 조각부터 걷는다(「개」가 「개 중 」을 먼저 먹지 않게)
+const OWL_COPY = ['개를 보냈어요(오래된 여백부터 뺐어요)', '하나를 고르면 그 질문에 답해요', '에 이어진 질문', '다른 질문 ', '개 중 ', '올빼미', '재료 ', '개'];
+const owlCopyLeft = (s: string) => OWL_COPY.reduce((t, w) => t.split(w).join(''), s).match(/[가-힣]+/g) ?? [];
+test('REQ-728 · 올빼미 차례 소스의 한글 문구가 허용 목록 안이다(「좋은 생각이에요!」를 심은 견본은 잡힌다)', () => {
+  const s = srcOf(OWL);
+  expect(owlCopyLeft(s)).toEqual([]);
+  expect(/[가-힣]/.test(s)).toBe(true); // 스캐너가 실제로 한글 문구를 읽는다(빈 파일 초록 방지)
+  expect(owlCopyLeft(`${s}\n<Txt v="aux">좋은 생각이에요!</Txt>`)).toEqual(['좋은', '생각이에요']);
+  expect(owlCopyLeft(cut(s, '하나를 고르면 그 질문에 답해요', '하나를 고르면 그 질문에 답해요 — 잘하고 있어요'))).toEqual(['잘하고', '있어요']);
 });
 
-// 진입 직후 덮는 것 0(T-183 · REQ-437) — 쪽지 화면 시트는 누른 결과로만 열린다: 마운트 때 시트 state는 null
-const NOTE_SHEET = "useState<'questions' | 'consent' | null>(null)";
-test("REQ-437 · 쪽지 화면 마운트 때 시트 state는 null(심은 'questions' 처음 값은 잡힌다)", () => {
+// 질문 글자 → 입력칸 · 차례 · 칸 0(REQ-729 · 설계 §5.7) — 쪽지 화면 파일의 줄마다 「쓰기」(SINK)와 「질문 글자 출처」(SRC)가 함께 있는 줄이 0
+const SINK = /applyDoc\(|setDoc\(|setInitial\(|setQuoteText\(|editTurn\(|withTyped\(|appendSpoken\(|(?:docRef|quoteRef)\.current(?:\.\w+)*\s*(?:\+=|=(?!=))|(?<![.\w])edit\(|\.edit\(/;
+const SRC = /\b(?:q|first)\.text\b|\.questions\b|\bfocusRef\.current\b|(?<![\w.])focus\b(?!\s*[:(])|\bquestion\b/;
+const lines = (s: string) => s.split(/\r?\n/);
+const leakLines = (s: string) => lines(s).filter((l) => SINK.test(l) && SRC.test(l));
+const SEND_LINE = 'const next = sendTurn(docRef.current, log, was);';
+test('REQ-729 · 쪽지 화면에 질문 글자를 입력칸 · 차례 · 칸에 넣는 줄이 없다(심은 견본 4개는 잡힌다 · SINK 줄이 3개 이상 읽힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(leakLines(s)).toEqual([]);
+  expect(lines(s).filter((l) => SINK.test(l)).length).toBeGreaterThanOrEqual(3); // 스캐너가 헛돌지 않는다
+  expect([count(s, SEND_LINE), count(s, 'sendTurn(')]).toEqual([1, 1]); // 보내기는 한 줄 — 질문 글자는 참조로만(sendTurn · chat.test REQ-717)
+  expect(lines(srcOf(COMPOSER)).filter((l) => SRC.test(l))).toEqual([]); // 입력칸 부품은 질문 출처를 모른다
+  for (const planted of [
+    'applyDoc(editTurn(docRef.current, i, q.text));',
+    'docRef.current = { ...docRef.current, unsent: focusRef.current };',
+    'edit({ doc: withTyped(docRef.current, 0, focus) });',
+    'applyDoc(withTyped(docRef.current, "unsent", log.rounds[0].questions[0].text));',
+    "applyDoc(withTyped(docRef.current, 'unsent', first.text));", // FOLLOW 처리의 변수 이름(리뷰 R5 — 한 줄 누출이 살아남았다)
+  ]) expect([planted, leakLines(`${s}\n${planted}`).length]).toEqual([planted, 1]);
+  // 음성 대조 — 칸에 focus만 쓰는 꼴은 걸리지 않는다(설계 §5.7 구현 규칙)
+  expect(leakLines('void sync.current?.edit(id, pickPatch(first));\nvoid sync.current?.edit(id, { focus: null });')).toEqual([]);
+});
+
+// 입력칸은 하나 — Composer(REQ-730). 다시 마운트(key)는 조합 음절을 잃는다 — 글을 갈아 끼우는 네 함수에서만(옛 REQ-462의 뜻)
+const REMOUNT_FNS = ['async function resolveConflict(', 'function putSpoken(', 'async function send(', 'function retarget('];
+const remountsOnlyIn = (s: string) => {
+  const per = REMOUNT_FNS.map((f) => count(bodyOf(s, f), 'setEditorKey('));
+  return per.every((n) => n >= 1) && per.reduce((a, b) => a + b, 0) === count(s, 'setEditorKey(');
+};
+test('REQ-730 · 쪽지 화면의 입력칸은 Composer 하나다(둘째를 심으면 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(s.match(/<TextInput\b/g)).toBeNull();
+  expect(srcOf(COMPOSER).match(/<TextInput\b/g)).toHaveLength(1);
+  expect(count(s, '<Composer')).toBe(1);
+  expect(`${s}\n<TextInput defaultValue={quoteText} />`.match(/<TextInput\b/g)).toHaveLength(1);
+  expect(count(s, 'key={editorKey}')).toBe(1);
+});
+test('REQ-730 · 입력칸 다시 마운트는 네 함수에서만(onType에 심은 견본은 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(remountsOnlyIn(s)).toBe(true);
+  expect(remountsOnlyIn(cut(s, /(function onType\(t: string\) \{)/, '$1\n    setEditorKey((k) => k + 1);'))).toBe(false);
+  expect(remountsOnlyIn(cut(s, /(function retarget\(t: Target\) \{[\s\S]*?)setEditorKey\(\(k\) => k \+ 1\);/, '$1'))).toBe(false); // 고치기 시작이 새 처음 값을 안 싣는다
+});
+
+// 새 처음 값은 live와 함께 바뀐다 — 한 자리라도 빠지면 그 입력칸의 글자가 전부 버려진다
+const liveWithInitial = (s: string) => count(s, 'setInitial((live.current = {') === 2 && count(s, 'setInitial(') === 2;
+test('REQ-719 · setInitial은 늘 live와 함께(live 없는 자리를 더하면 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(liveWithInitial(s)).toBe(true);
+  expect(liveWithInitial(cut(s, 'setInitial((live.current = {', 'setInitial(({'))).toBe(false);
+  expect(liveWithInitial(`${s}\nsetInitial({ doc: d, quote });`)).toBe(false);
+});
+
+// 쪽지 전체 글은 이은 글로만 판정한다(REQ-747) — 빈 쪽지 판정 3곳(떠날 때 · save · 만드는 중 저장)이 noteText()
+const DISCARD = 'shouldDiscard({ title: quoteRef.current, body: noteText(), rounds: roundsRef.current })';
+const discardOk = (s: string) =>
+  count(s, DISCARD) === 3 && count(s, 'shouldDiscard(') === 3 && count(s, 'const noteText = () => joinText(docRef.current);') === 1 && !/\btextRef\b/.test(s);
+test('REQ-747 · 쪽지 화면의 빈 쪽지 판정 3곳이 이은 글을 본다(textRef · unsent를 심은 견본은 잡힌다)', () => {
+  const s = srcOf(NOTE);
+  expect(discardOk(s)).toBe(true);
+  expect(discardOk(cut(s, 'body: noteText(), rounds: roundsRef.current', 'body: docRef.current.unsent, rounds: roundsRef.current'))).toBe(false);
+  expect(discardOk(cut(s, 'body: noteText(), rounds: roundsRef.current', 'body: textRef.current, rounds: roundsRef.current'))).toBe(false);
+  expect(discardOk(cut(s, 'const noteText = () => joinText(docRef.current);', 'const noteText = () => docRef.current.unsent;'))).toBe(false);
+});
+// 진입 직후 덮는 것 0(T-183 · REQ-437) — 쪽지 화면 시트는 누른 결과로만 열린다: 마운트 때 시트 state는 null. 여백 채팅 PR-3 — 질문 시트가 없어 동의 시트 하나
+const NOTE_SHEET = "useState<'consent' | null>(null)";
+test("REQ-437 · 쪽지 화면 마운트 때 시트 state는 null(심은 'consent' 처음 값은 잡힌다)", () => {
   const s = srcOf(NOTE);
   expect(count(s, NOTE_SHEET)).toBe(1);
-  expect(count(cut(s, NOTE_SHEET, "useState<'questions' | 'consent' | null>('questions')"), NOTE_SHEET)).toBe(0);
+  expect(count(cut(s, NOTE_SHEET, "useState<'consent' | null>('consent')"), NOTE_SHEET)).toBe(0);
 });
 
-// 쪽지 채움 키는 AI 키 하나 · 그 재료는 writeMode가 고른다(키보드면 보조 — REQ-450 · M9). 화면에 kind="ink" 리터럴 0
-const noteKeysOk = (s: string) => count(s, 'kind="ink"') === 0 && count(s, 'kind={mode.aiKey}') === 1;
-test('REQ-450 · 쪽지 채움 키 — AI 키 = kind={mode.aiKey} 한 곳 · kind="ink" 리터럴 0(심은 견본은 잡힌다)', () => {
-  const s = srcOf(NOTE);
-  expect(noteKeysOk(s)).toBe(true);
-  expect(noteKeysOk(cut(s, 'kind={mode.aiKey}', 'kind="ink"'))).toBe(false); // 쓰는 중에도 채움
-  expect(noteKeysOk(cut(s, 'kind={mode.aiKey}', "kind={keyboard ? 'outline' : 'ink'}"))).toBe(false); // 화면이 스스로 판정
+// 쪽지 채움 키는 Composer의 보내기 원형 키 하나(REQ-450 · 여백 채팅 PR-3 — 설계 §6 ②). 화면 · 채팅 부품에 kind="ink" 리터럴 0 · 「질문 받기」는 보조 키
+const NOTE_PARTS = [NOTE, CHAT_TURNS, OWL, COMPOSER];
+const noteKeysOk = (src: (rel: string) => string) =>
+  NOTE_PARTS.every((rel) => count(src(rel), 'kind="ink"') === 0) &&
+  count(src(COMPOSER), 'accessibilityLabel="보내기"') === 1 &&
+  count(src(NOTE), '<Button kind="outline" label={ask.label}') === 1;
+test('REQ-450 · 쪽지 채움 키 — 보내기 원형 키 하나 · kind="ink" 리터럴 0 · 질문 받기는 보조(심은 견본은 잡힌다)', () => {
+  expect(noteKeysOk(srcOf)).toBe(true);
+  const plant = (at: string, f: (s: string) => string) => (rel: string) => (rel === at ? f(srcOf(rel)) : srcOf(rel));
+  expect(noteKeysOk(plant(NOTE, (s) => cut(s, '<Button kind="outline" label={ask.label}', '<Button kind="ink" label={ask.label}')))).toBe(false); // 질문 받기를 채움으로
+  expect(noteKeysOk(plant(OWL, (s) => `${s}\n<Button kind="ink" label="고르기" onPress={go} />`))).toBe(false);
+  expect(noteKeysOk(plant(COMPOSER, (s) => `${s}\n<Pressable accessibilityLabel="보내기" />`))).toBe(false); // 보내기 둘
 });
 
-// 쓰는 모드 배선 — 키보드가 없을 때 누른 칸이 포커스 칸을 먼저 정하고(네이티브 포커스 · keyboardWillShow보다 먼저 — 남은 칸 값이 받는 칸을 숨기지 않게),
-// 키보드가 내려가면 비운다(VoiceOver처럼 누름이 없는 길). 키보드 곡선은 보임이 바뀔 때만(칸을 옮길 때 다시 오는 keyboardWillShow가 접힘 커밋에 실리지 않게 · REQ-474).
-// 접힌 줄 라벨은 전체 글(REQ-461) · 질문 시트 동안 막대 누름 0(M3)
-const NOTE_WRITE_WIRES = [
-  "onPressIn={() => !keyboard && setField('quote')}",
-  "onPressIn={() => !keyboard && setField('thought')}",
-  'if (!up) setField(null);',
-  'if (up !== kbUp.current) curve(e);',
-  'accessibilityLabel={quoteLineLabel(quoteText)}',
-  "pointerEvents={sheetOver ? 'none' : 'auto'}",
-  'accessibilityElementsHidden={sheetOver}',
-];
-test.each(NOTE_WRITE_WIRES)('REQ-474 · REQ-461 · M3 · 쪽지 화면 쓰는 모드 배선 한 번: %s', (needle) => {
+// 키보드 곡선은 보임이 바뀔 때만(REQ-474) — 칸을 옮길 때 다시 오는 keyboardWillShow가 다음 커밋에 실리지 않게.
+// 여백 채팅 PR-3 — 나머지 6줄(칸 둘 setField · 접힌 줄 quoteLineLabel · 질문 시트 sheetOver)은 구조가 없어져 은퇴(입력칸 하나는 REQ-730)
+const NOTE_WRITE_WIRES = ['if (up !== kbUp.current) curve(e);'];
+test.each(NOTE_WRITE_WIRES)('REQ-474 · 쪽지 화면 키보드 곡선 배선 한 번: %s', (needle) => {
   expect(count(srcOf(NOTE), needle)).toBe(1);
 });
 
@@ -1840,12 +1965,13 @@ test('REQ-508 · REQ-509 · 듣기 연결 — 넣은 뒤엔 TAKEN · 떠난 뒤�
 });
 
 // 쪽지 화면 말로 쓰기 연결(REQ-502 · REQ-509) — 들은 말은 저장 길(edit)을 탄다(빠지면 칸엔 보이고 기존 쪽지를 떠날 때 옛 칸이 간다) ·
-// 듣는 동안 두 칸 · 내보내기 잠금 · 키보드가 있으면 마이크 숨김 · 누르면 칸을 놓고 한 틱 뒤 듣는다(하드웨어 키보드)
-const noteVoiceWiresOk = (s: string) => {
+// 듣는 동안 입력칸 · 내보내기 잠금 · 누르면 칸을 놓고 한 틱 뒤 듣는다(하드웨어 키보드).
+// 여백 채팅 PR-3 — applyText → applyDoc · 입력칸은 Composer 하나 · 마이크는 입력칸 도구 줄로 옮겨 키보드 위에도 보인다(시안 ② — `{!keyboard && dict.ready ? (` 은퇴)
+const noteVoiceWiresOk = (s: string, composer: string) => {
   const put = bodyOf(s, 'function putSpoken(');
-  const a = put.indexOf('applyText(');
+  const a = put.indexOf('applyDoc(');
   const b = put.indexOf('setEditorKey(');
-  const c = put.indexOf('edit({ text })');
+  const c = put.indexOf('edit({ doc: next })');
   const go = bodyOf(s, 'async function startDictation(');
   const d = go.indexOf('Keyboard.dismiss()');
   const t = go.indexOf('await nextTick()');
@@ -1853,17 +1979,19 @@ const noteVoiceWiresOk = (s: string) => {
   return (
     a >= 0 && a < b && b < c &&
     d >= 0 && d < t && t < st &&
-    count(s, 'editable={!locked}') === 2 &&
-    count(s, 'const exportOff = !canExport || locked;') === 1 &&
-    count(s, '{!keyboard && dict.ready ? (') === 1
+    count(composer, 'editable={!locked}') === 1 &&
+    count(s, 'locked={locked}') === 1 &&
+    count(s, 'const exportOff = !canExport || locked;') === 1
   );
 };
-test('REQ-502 · REQ-509 · 쪽지 화면 말로 쓰기 — 들은 말은 applyText → setEditorKey → edit 순 · 마이크 키는 칸을 놓고 한 틱 뒤 듣는다 · 듣는 동안 두 칸 · 내보내기 잠금 · 키보드가 있으면 마이크 숨김(지운 견본은 잡힌다)', () => {
+test('REQ-502 · REQ-509 · 쪽지 화면 말로 쓰기 — 들은 말은 applyDoc → setEditorKey → edit 순 · 마이크 키는 칸을 놓고 한 틱 뒤 듣는다 · 듣는 동안 입력칸 · 내보내기 잠금(지운 견본은 잡힌다)', () => {
   const s = srcOf(NOTE);
-  expect(noteVoiceWiresOk(s)).toBe(true);
-  expect(noteVoiceWiresOk(cut(s, /\n[^\n]*edit\(\{ text \}\);/, ''))).toBe(false); // 저장 길을 안 탄다
-  expect(noteVoiceWiresOk(cut(s, /(async function startDictation\(\) \{\s*)Keyboard\.dismiss\(\);/, '$1'))).toBe(false); // 하드웨어 키보드 칸을 안 놓는다
-  expect(noteVoiceWiresOk(cut(s, 'editable={!locked}', 'editable'))).toBe(false); // 한 칸이 안 잠긴다
-  expect(noteVoiceWiresOk(cut(s, 'const exportOff = !canExport || locked;', 'const exportOff = !canExport;'))).toBe(false); // 듣는 동안 내보내기
-  expect(noteVoiceWiresOk(cut(s, '{!keyboard && dict.ready ? (', '{dict.ready ? ('))).toBe(false); // 키보드 위에도 마이크
+  const c = srcOf(COMPOSER);
+  expect(noteVoiceWiresOk(s, c)).toBe(true);
+  const put = bodyOf(s, 'function putSpoken(');
+  expect(noteVoiceWiresOk(s.replace(put, cut(put, /\n[^\n]*edit\(\{ doc: next \}\);/, '')), c)).toBe(false); // 저장 길을 안 탄다
+  expect(noteVoiceWiresOk(cut(s, /(async function startDictation\(\) \{\s*)Keyboard\.dismiss\(\);/, '$1'), c)).toBe(false); // 하드웨어 키보드 칸을 안 놓는다
+  expect(noteVoiceWiresOk(s, cut(c, 'editable={!locked}', 'editable'))).toBe(false); // 입력칸이 안 잠긴다
+  expect(noteVoiceWiresOk(cut(s, 'locked={locked}', 'locked={false}'), c)).toBe(false); // 화면이 잠금을 안 넘긴다
+  expect(noteVoiceWiresOk(cut(s, 'const exportOff = !canExport || locked;', 'const exportOff = !canExport;'), c)).toBe(false); // 듣는 동안 내보내기
 });
