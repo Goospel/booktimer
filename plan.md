@@ -366,11 +366,11 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - [x] 별건: `/favicon.ico`가 로컬 · 운영 모두 404 — SSR 페이지에 아이콘 선언이 없어 브라우저 첫 방문마다 서버 WARN(`NoResourceFoundException`)이 찍힌다(PR-A U-410 실측 2026-12-09 — 로그 게이트가 처음 잡은 줄) → 2026-12-09 `static/favicon.ico`(기존 웹 아이콘 `icons/icon-192.png`를 16 · 32 · 48px ICO로)를 루트에 둬 모든 페이지를 덮음 · `PwaStaticAccessTest`가 미인증 200 · `image/*`를 잠근다
   - [x] 별건: Caddy가 클라이언트의 `X-Forwarded-Prefix` · `-Port` · `-Ssl`을 그대로 앱에 넘긴다(2026-12-10 실측) — `ForwardedHeaderFilter`가 Prefix를 contextPath로 삼아, 요청 ID 상태 줄을 `/actuator`로 숨기거나 경로를 위조할 수 있었다(PR-D 리뷰 1회차). 앱 쪽 방어는 PR-D, 프록시 쪽은 Caddyfile `header_up -X-Forwarded-Prefix · -Port · -Ssl` + `deploy/tests/test-caddy-forwarded.sh` 단언 셋(Red → Green)
 
-- **🔜 개발 빌드 로그 중계 — 백그라운드를 다녀와도 Metro 판정 줄이 온다 (설계 2026-12-21 · 기기 확인 끝 12-22)**: 발단 = PiP 기기 확인 중 앱이 백그라운드(홈 · 다른 앱 · PiP)를 한 번 다녀오면 Metro에 앱 줄이 더 오지 않았다 — JS는 돌았다(Metro 이벤트 로그 `client_log`가 실림 순간 4줄 뒤 0건 · 같은 구간 요청은 서버에 남음). 원인: RN 개발 빌드는 console 줄을 RN 자체 HMR 소켓 하나로 보내는데, 그 소켓은 끊기면 다시 붙지 않고 닫힌 뒤 줄을 조용히 버린다(metro-runtime `HMRClient`).
+- **✅ 개발 빌드 로그 중계 — 백그라운드를 다녀와도 Metro 판정 줄이 온다 (설계 2026-12-21 · 기기 확인 끝 12-22 · #1531 머지)**: 발단 = PiP 기기 확인 중 앱이 백그라운드(홈 · 다른 앱 · PiP)를 한 번 다녀오면 Metro에 앱 줄이 더 오지 않았다 — JS는 돌았다(Metro 이벤트 로그 `client_log`가 실림 순간 4줄 뒤 0건 · 같은 구간 요청은 서버에 남음). 원인: RN 개발 빌드는 console 줄을 RN 자체 HMR 소켓 하나로 보내는데, 그 소켓은 끊기면 다시 붙지 않고 닫힌 뒤 줄을 조용히 버린다(metro-runtime `HMRClient`).
   설계 `claude-docs/plans/2026-12-21-dev-log-background.md`(로컬 전용). 안 A: 개발 빌드에서만 앱이 Metro `/hot`에 소켓을 하나 더 열고(`app/src/lib/devLogRelay.ts` · `devLogBoot.ts` · `_layout.tsx` 첫 줄), 줄마다 실림 안 번호 `#n`을 끝 칸에 달며, Metro가 heartbeat 원문을 되돌려 주는 것으로 받았음을 확인하고, 진전이 없으면 다시 열어 확인 안 된 줄부터 다시 보낸다. 앞으로 올 때마다 꼬리 표지 `[devlog] active`. 서버 코드 0 · 운영 번들 0(`__DEV__` 접힘) · 앱 지문 그대로(새 EAS 빌드 불필요). CLAUDE.md 「Metro 로그 판정」을 번호 연속 · 꼬리 표지 · 다시 실림 판정 불가 · 예상 줄 둘로 바꿨다.
   - [x] 단위 · 정적 시험 20개(중계 REQ-01~12 — 상태 기계 14 · 설치 3 · 가드 3: boot만 `__DEV__` 안 · 루트 레이아웃 첫 import · RN · Metro · Expo CLI 모양 여섯 군데)
   - [x] 원장 U-624~U-629 6/6 — U-628 · U-629: 2026-12-22 13:04~13:07 KST 아이폰(1.3.5 개발 빌드 · PiP 판 + 중계 파일 · 8082 Metro) — `[api] base … #1` · `[fonts] ok 4/4 #2`부터 #64까지 빈 번호 0 · 같은 번호 두 번 0 · 다시 실림 0, 백그라운드 4회 왕복(최장 78초 · YES24 위)에 `[devlog] active` 4줄(#12 · #25 · #43 · #60). PiP 창이 앱을 깨워 둔 왕복이라 완전히 잠든 뒤의 재연결은 단위 시험까지만
-  - [ ] 머지 뒤(각 세션 몫): PiP · 공부 필기 워크트리가 main을 병합하고 각자 원장의 「Metro 판정」 줄을 설계 §8.2 · §8.3대로 바꾼 뒤 Metro 줄로 판정한 몫만 다시 잰다
+  - [x] (12-24 닫음 — 두 PR 머지 · 남은 기기 확인은 사용자 결정으로 접음) 머지 뒤(각 세션 몫): PiP · 공부 필기 워크트리가 main을 병합하고 각자 원장의 「Metro 판정」 줄을 설계 §8.2 · §8.3대로 바꾼 뒤 Metro 줄로 판정한 몫만 다시 잰다
   - ⏸ RN이 레거시 로그 전달을 걷어 낼 예정(`TODO(T214991636)`) — 왜 지금 안 하나: 지금 판에선 돈다. 재개 조건: 업그레이드로 중계 REQ-12 시험이 깨질 때(가장 가까운 것: dependabot `@expo/cli` 58.1.22) — 전송만 HTTP · CDP로 바꾸고 번호 · 꼬리 표지 · 판정 문구는 그대로
 
 - **⏸ 보류한 것 — Prometheus + Grafana self-host**: 운영은 **Lightsail 2GB 1대**(2026-12-04 전엔 EC2 t3.small — 같은 2GB)이고 메모리 예산이
@@ -850,9 +850,9 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
 > 측정(독서 · 공부)이 도는 채 앱을 나가면 iOS PiP 창이 저절로 뜬다. 독서 창은 정사각형에 오늘 시계 · 책 제목 · 「읽는 중」 · 목표 눈금 · 「오늘 24분」 · 「목표 1시간」, 공부 창은 이번 공부 시계 · 「공부 중」만 보인다(창 그림 12-22).
 > 창 ‖/▶ = 측정 정지/시작(누른 시각으로 기록). 확대 단추 = 앱만 연다 — 아이콘과 같고, 나가기 전 화면 그대로다(사용자 결정 12-22). ✕ = 창만 닫기.
 > 창이 떠 있을 때 전화가 오면 벨이 울린 시각으로 측정을 멈춘다. 통화가 끝나도 저절로 다시 시작하지 않는다 — 창의 ▶를 누르면 새 측정이다(사용자 요구 12-22). 알람 · 시리 · 다른 앱 소리 · 잠금 · ✕는 멈추지 않는다.
-> 창 단추는 누르면 곧바로 바뀌고 기록은 판정 뒤 누른 시각으로 남는다. 설계 = `claude-docs/plans/2026-12-22-pip-feedback-restore.md`(즉시 반응) · `2026-12-22-pip-call-open-look.md`(전화 · 확대 · 창 그림 — 앞의 것과 다르면 이것이 이긴다). 둘 다 gitignore — jovial-torvalds-4716c7 워크트리에만 있다.
+> 창 단추는 누르면 곧바로 바뀌고 기록은 판정 뒤 누른 시각으로 남는다. 설계 = `claude-docs/plans/2026-12-22-pip-feedback-restore.md`(즉시 반응) · `2026-12-22-pip-call-open-look.md`(전화 · 확대 · 창 그림 — 앞의 것과 다르면 이것이 이긴다). 둘 다 gitignore — 메인 체크아웃 `claude-docs/plans/`에 있다.
 > 판단은 전부 JS(`app/src/lib/pip.ts` · `pipSync.ts` — OTA로 고친다), 네이티브(`app/modules/pip`)는 그리기 · 1초 시계 · 시스템 신호만 한다.
-> 설계 = `claude-docs/plans/2026-12-20-pip-floating-timer.md`(gitignore — app-pip · jovial-torvalds-4716c7 워크트리에 있다. **2단계(시리)가 끝날 때까지 파일을 지우지 않는다**) · 공부 필기 짝 설계 `2026-12-21-app-study-notes.md`. 시리(①)는 2단계.
+> 설계 = `claude-docs/plans/2026-12-20-pip-floating-timer.md`(gitignore — 메인 체크아웃 `claude-docs/plans/`에 있다. **2단계(시리)가 끝날 때까지 파일을 지우지 않는다**) · 공부 필기 짝 설계 `2026-12-21-app-study-notes.md`. 시리(①)는 2단계.
 - [x] ✅ **PR-1 `feat/app-pip`** (2026-12-24 머지 `2fe51f1b`) — 차례:
   - 구현 ✅ — 모듈 pip · `UIBackgroundModes audio` · version 1.3.5 · T1~T6.
   - 리뷰 1회 반영 ✅ — 짝 없는 끼어들기 만료 · 시험 보강 · 틱 · 신뢰 경계.
@@ -873,7 +873,7 @@ HTTP→HTTPS 301 리다이렉트 + Route 53 alias. 배경 개념 **N-021**.
   - ✅ 심사 통과 메일 2026-12-25 14:23 KST → 출시 2026-12-26 14:34 KST(사용자 「출시해」 · 대한민국): App Store Connect 「1.3.5 배포 준비됨」. **main OTA 멈춤이 풀렸다** — 이제 게시는 runtime 1.3.5로 간다(1.3.3 · 1.3.4에 남은 사용자는 스토어 업데이트로만 받는다).
   - ⚠️ 빌드가 Apple 401로 접수 전에 다섯 번 멈췄다 — eas-cli가 ASC API 토큰을 한도인 1200초로 꽉 채워 서명해, PC 시계가 Apple보다 1~2초만 빨라도 거절된다(expo/eas-cli#4623 · 28.5.0에도 그대로). `eas-cli/build/credentials/ios/appstore/authenticate.js`의 `jwtDurationSeconds`를 1140으로 줄인 사본으로 통과. 키 문제가 아니다 — 새 키로 바꿔도 같은 401이었다. **다음 빌드부터는 `node app/scripts/eas-cli.js build --platform ios --profile production --auto-submit`** — 그 고침을 스크립트가 한다(2026-12-26 · 도구 실행까지만 확인 · 실제 빌드는 2027-01 첫 빌드에서).
 - [ ] (12-24 리뷰 Minor · 드묾) 웹에서 시작한 측정이 자정을 넘기는 순간 폰이 오프라인이면 창이 「멈춤」이 되고 서버 측정은 계속 돈다(기록은 안 지워지고 온라인에서 앱을 열면 바로잡힌다). 고칠 곳 `useMeasureDashboard.ts` 자정 다시 읽기 — 백그라운드면 `loadDashboard(true)`(JS). 안 고친 까닭: 조건 셋이 겹쳐야 하고 PiP 전부터 있던 규칙(REQ-378)이다
-- [ ] 2단계 — 시리 「여백 남기기」(설계 §12)
+- [ ] 2단계 — 시리 「여백 남기기」(설계 §12) — **다음 세션 시작점**: 「시리로 여백 남기기 설계하자」로 시작한다. designer가 §12 스케치를 정식 설계로 바꾸고, 기기에서 U-615 · U-616부터 잰다. 네이티브라 새 iOS 빌드가 필요하다 — 12월 횟수를 다 써서 2027-01-01부터다(설계는 그 전에 할 수 있다). 2026-12-26 사용자 결정으로 PiP 세션은 닫고 여기 남긴다
 
 - **머지 선행 조건(PR-1 — 이 순서)**
   - ① ✅ #1522(1.3.4 복귀) 머지 — 2026-12-21, main을 이 브랜치에 병합(자동 수정 · rebase 대신 merge)
