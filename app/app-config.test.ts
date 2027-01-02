@@ -97,9 +97,9 @@ test('REQ-103 · iPad를 지원하고 전체 화면을 강제하지 않으며 iP
   expect(c.orientation).toBe('portrait');
 });
 
-test('REQ-188 · REQ-192 · REQ-634 · PiP REQ-16 · version은 1.3.5이고 지문 잠금 파일의 version과 같다', () => {
-  expect(configWith(undefined).version).toBe('1.3.5');
-  expect(require('./fingerprint.lock.json').version).toBe('1.3.5');
+test('REQ-188 · REQ-192 · REQ-634 · PiP REQ-16 · version은 1.3.6이고 지문 잠금 파일의 version과 같다', () => {
+  expect(configWith(undefined).version).toBe('1.3.6');
+  expect(require('./fingerprint.lock.json').version).toBe('1.3.6');
 });
 
 // ── 여백 말로 쓰기 1단계 네이티브(U1b · 1.3.1) ──
